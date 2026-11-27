@@ -107,7 +107,7 @@ spec:
           resources: {{- toYaml $d.resources | nindent 12 }}
           securityContext: {{- include "stratum.containerSecurity" . | nindent 12 }}
           volumeMounts: {{- $mounts | nindent 12 }}
-        {{- if .Values.bootstrap.spec }}
+        {{- if or .Values.bootstrap.spec .Values.bootstrap.specTemplate }}
         # What applications next to the console need (bootstrap.spec), in
         # the demo organization.
         - name: spec
@@ -115,7 +115,7 @@ spec:
           command: [node, scripts/stratum-admin.mjs, bootstrap, --org-name, {{ .Values.demo.orgName | quote }}]
           env:
             {{- $env | nindent 12 }}
-            - { name: STRATUM_BOOTSTRAP_SPEC, value: {{ toJson .Values.bootstrap.spec | quote }} }
+            - { name: STRATUM_BOOTSTRAP_SPEC, value: {{ include "stratum.bootstrapSpec" . | quote }} }
             {{- with .Values.bootstrap.env }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

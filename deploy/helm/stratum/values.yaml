@@ -50,6 +50,10 @@ secrets:
   gateway: stratum-gateway
   postgresql: stratum-postgresql
   valkey: stratum-valkey
+  # More Secrets with a database's address (generate and demo), for the
+  # other databases of postgresql.databases; Stratum Enterprise's chart
+  # sets its portal's:  stratum-portal-db: { key: url, database: stratum_portal }
+  databaseUrls: {}
 
 # ── First run ───────────────────────────────────────────────────────────────
 # A Job, after every install and upgrade, that prepares an empty console
@@ -70,8 +74,11 @@ bootstrap:
   # (stratum-admin bootstrap --spec): teams, agents, applications that sign
   # people in, service tokens, each secret in an environment variable of
   # env. Stratum Enterprise's chart sets both. With the demo, the demo Job
-  # applies it to the demo organization.
+  # applies it to the demo organization. specTemplate: the name of a
+  # template that renders it (JSON) from this chart's context, where the
+  # public addresses are known (stratum.url); it wins over spec.
   spec: {}
+  specTemplate: ""
   env: []
   #  - name: PORTAL_SECRET
   #    valueFrom: { secretKeyRef: { name: stratum-portal-oidc, key: client-secret } }
@@ -280,6 +287,8 @@ networkPolicy:
   # Stratum Enterprise's portal and app add theirs.
   consoleClients: []
   databaseClients: []
+  # And Valkey (6379): Stratum Enterprise's guard, with several replicas.
+  valkeyClients: []
 
 # ── External Secrets Operator ───────────────────────────────────────────────
 # With secrets.mode existing: an ExternalSecret for each Secret, from your
