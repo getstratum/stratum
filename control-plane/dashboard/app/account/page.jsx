@@ -249,6 +249,44 @@ function SecondFactor({ me, reload }) {
   )
 }
 
+// ── Language ─────────────────────────────────────────────────────────────────
+// For the applications next to the console (the portal, Stratum Enterprise):
+// they get it at the next sign-in. The console is in Spanish for now.
+const LANGUAGES = { es: 'Español', en: 'English' }
+
+function LanguageForm({ me, reload }) {
+  const [state, setState] = useState({ saving: false, error: '', ok: '' })
+  const value = me.user.locale ?? ''
+
+  async function change(e) {
+    const locale = e.target.value || null
+    setState({ saving: true, error: '', ok: '' })
+    try {
+      const r = await send('/api/session/locale', 'PUT', { locale })
+      if (!r.ok) return setState({ saving: false, error: r.data.message ?? 'No se pudo guardar el idioma.', ok: '' })
+      setState({ saving: false, error: '', ok: 'Guardado. Las aplicaciones lo usan desde tu próximo ingreso.' })
+      reload()
+    } catch {
+      setState({ saving: false, error: 'No se pudo conectar con la consola.', ok: '' })
+    }
+  }
+
+  return (
+    <section className="bg-card border border-border rounded-xl p-6">
+      <h2 className="text-sm font-semibold text-strong mb-1">Idioma</h2>
+      <p className="text-xs text-muted mb-4">
+        El del portal y de Stratum Enterprise. La consola, por ahora, está solo en español.
+      </p>
+      <label htmlFor="locale" className={label}>Idioma de las aplicaciones</label>
+      <select id="locale" value={value} onChange={change} disabled={state.saving} className={input}>
+        <option value="">El de la organización ({LANGUAGES[me.org.locale] ?? me.org.locale})</option>
+        {Object.entries(LANGUAGES).map(([k, v]) => <option key={k} value={k} lang={k}>{v}</option>)}
+      </select>
+      <div className="mt-3"><Message error={state.error} ok={state.ok} /></div>
+    </section>
+  )
+}
+
 export default function AccountPage() {
   const [me, setMe] = useState(null)
   const [notice, setNotice] = useState('')
@@ -278,6 +316,7 @@ export default function AccountPage() {
       {notice && <p role="status" className="text-sm bg-raised border border-border rounded-lg px-4 py-3">{notice}</p>}
       {me && <SecondFactor me={me} reload={load} />}
       {me && !me.mfa?.enrollmentRequired && <PasswordForm />}
+      {me && !me.mfa?.enrollmentRequired && <LanguageForm me={me} reload={load} />}
     </div>
   )
 }

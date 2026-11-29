@@ -22,6 +22,48 @@ const ROWS = [
   { key: 'monthly_budget_usd', label: 'Gasto este mes',     fmt: v => formatCost(v), hint: 'Costo estimado, todos los equipos juntos. Al llegar, los gateways rechazan los pedidos hasta el mes siguiente.' },
 ]
 
+const LANGUAGES = { es: 'Español', en: 'English' }
+
+// The language of whoever has not chosen one (Mi cuenta, or an Admin in
+// Usuarios): the portal and Stratum Enterprise use it. Owner and Admin change it.
+function Language({ org, canManage, onSaved }) {
+  const [state, setState] = useState({ saving: false, error: '', ok: '' })
+  async function change(e) {
+    const locale = e.target.value
+    setState({ saving: true, error: '', ok: '' })
+    try {
+      const r = await fetch('/api/org', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locale }) })
+      const body = await r.json().catch(() => ({}))
+      if (!r.ok) return setState({ saving: false, error: body.message ?? 'No se pudo guardar el idioma.', ok: '' })
+      onSaved(body.locale)
+      setState({ saving: false, error: '', ok: 'Guardado. Quienes no eligieron uno lo ven desde su próximo ingreso.' })
+    } catch {
+      setState({ saving: false, error: 'No se pudo conectar con la consola.', ok: '' })
+    }
+  }
+  return (
+    <section className="bg-card border border-border rounded-[10px] mt-6 px-5 py-4" data-testid="language">
+      <h2 className="text-base font-semibold text-strong mb-1">Idioma</h2>
+      <p className="text-xs text-muted mb-3">
+        El del portal y de Stratum Enterprise para quienes no eligieron uno en Mi cuenta. La consola, por ahora, está solo en español.
+      </p>
+      {canManage ? (
+        <>
+          <label htmlFor="org-locale" className="sr-only">Idioma de la organización</label>
+          <select id="org-locale" value={org.locale ?? 'es'} onChange={change} disabled={state.saving}
+            className="bg-raised border border-border rounded-lg px-3 py-2 text-sm text-strong">
+            {Object.entries(LANGUAGES).map(([k, v]) => <option key={k} value={k} lang={k}>{v}</option>)}
+          </select>
+          {state.error && <p role="alert" className="text-xs text-err mt-2">{state.error}</p>}
+          {state.ok && <p role="status" className="text-xs text-ok mt-2">{state.ok}</p>}
+        </>
+      ) : (
+        <p className="text-sm text-default">{LANGUAGES[org.locale] ?? org.locale}</p>
+      )}
+    </section>
+  )
+}
+
 // The paid functions a plan may include (Enterprise reads them; the console
 // only shows what the plan says).
 const FEATURES = {
@@ -43,8 +85,11 @@ function Meter({ have, max }) {
 export default function OrganizationPage() {
   const [org, setOrg] = useState(null)
   const [error, setError] = useState('')
+  const [canManage, setCanManage] = useState(false)
 
   useEffect(() => {
+    fetch('/api/session').then(r => (r.ok ? r.json() : null))
+      .then(s => setCanManage(Boolean(s?.permissions?.['org.manage']))).catch(() => {})
     fetch('/api/org').then(async r => {
       const body = await r.json().catch(() => ({}))
       if (!r.ok) setError(body.message ?? 'No se pudo cargar la organización.')
@@ -118,6 +163,8 @@ export default function OrganizationPage() {
               )}
             </ul>
           </section>
+
+          <Language org={org} canManage={canManage} onSaved={locale => setOrg(o => ({ ...o, locale }))} />
 
           {org.features && (
             <section className="bg-card border border-border rounded-[10px] mt-6 px-5 py-4" data-testid="features">

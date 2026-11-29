@@ -11,6 +11,16 @@ every pod), by `make up` with Docker Compose, or by you with the
 ([chart README](../deploy/helm/stratum-control-plane/README.md#migrations)).
 Back up the database before you upgrade.
 
+## From 1.0 to 1.1
+
+- **A language for each person and organization** (migration 055,
+  additive): Mi cuenta → Idioma, Mi organización → Idioma (Owner and
+  Admin), and Usuarios → Editar for people who only use applications. The
+  applications next to the console get it in the OpenID Connect claim
+  `locale` (scope `profile`); Spanish when nobody chose. The console stays
+  in Spanish for now. API: `PUT /api/session/locale`, `PATCH /api/org`,
+  `locale` in `PATCH /api/users/:id` (null: the organization's).
+
 ## From 0.9 to 1.0
 
 - **One chart for demo, non-production and production**

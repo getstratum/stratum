@@ -6,6 +6,7 @@ import { USER_COLUMNS, newApiKey, loadManagedUser, assertAnotherOwner } from '..
 import { revokeUserSessions } from '../../../../lib/session.js'
 import { audit } from '../../../../lib/audit.js'
 import { assertRoom } from '../../../../lib/org-limits.js'
+import { parseLocale } from '../../../../lib/locale.js'
 
 async function reload(db, id) {
   const { rows } = await db.query(
@@ -58,6 +59,9 @@ export const PATCH = route('users.manage', async (req, { session, db: pool, para
       if (typeof body.appAccess !== 'boolean') throw badRequest('appAccess tiene que ser true o false.')
       set('app_access', body.appAccess, 'appAccess')
     }
+    // The person's language for the applications (migration 055): Members,
+    // who cannot use the console, get theirs set here. null: the organization's.
+    if (body.locale !== undefined) set('locale', parseLocale(body.locale, { nullable: true }), 'locale')
     if (body.name !== undefined) {
       if (typeof body.name !== 'string' || !body.name.trim()) throw badRequest('Nombre inválido.')
       set('name', body.name.trim().slice(0, 255), 'name')
@@ -100,6 +104,7 @@ export const PATCH = route('users.manage', async (req, { session, db: pool, para
         ...(changed.isActive ? { isActive: body.isActive } : {}),
         ...(changed.teamId ? { teamId: body.teamId || null } : {}),
         ...(changed.appAccess ? { appAccess: body.appAccess } : {}),
+        ...(changed.locale ? { locale: body.locale } : {}),
       },
     })
     return target.id

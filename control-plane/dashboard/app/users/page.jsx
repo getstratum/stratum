@@ -98,6 +98,7 @@ function UserModal({ user, teams, onSave, onClose }) {
     name:       user?.name    ?? '',
     teamId:     user?.team_id ?? '',
     role:       user?.role    ?? 'member',
+    locale:     user?.locale  ?? '',
     password:   '',
     giveApiKey: false,
   })
@@ -116,7 +117,8 @@ function UserModal({ user, teams, onSave, onClose }) {
       const url    = isEdit ? `/api/users/${user.id}` : '/api/users'
       const method = isEdit ? 'PATCH' : 'POST'
       const payload = isEdit
-        ? { name: form.name, teamId: form.teamId, role: form.role }
+        ? { name: form.name, teamId: form.teamId, role: form.role,
+            ...((form.locale || null) !== (user.locale ?? null) ? { locale: form.locale || null } : {}) }
         : { email: form.email, name: form.name, teamId: form.teamId,
             role: form.role, password: form.password || null, giveApiKey: form.giveApiKey }
 
@@ -156,6 +158,16 @@ function UserModal({ user, teams, onSave, onClose }) {
             </Select>
           </Field>
         </div>
+
+        {isEdit && (
+          <Field label="Idioma de las aplicaciones">
+            <Select value={form.locale} onChange={e => set('locale', e.target.value)}>
+              <option value="">El de la organización</option>
+              <option value="es" lang="es">Español</option>
+              <option value="en" lang="en">English</option>
+            </Select>
+          </Field>
+        )}
 
         {!isEdit && (
           <div className="border border-border rounded-xl p-4 space-y-3">

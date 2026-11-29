@@ -24,6 +24,7 @@
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, timingSafeEqual, verify } from 'node:crypto'
 import { encryptSecret, decryptSecret } from './secrets.js'
 import { badRequest } from './route.js'
+import { effectiveLocale } from './locale.js'
 
 export const INTERACTION_MINUTES = 10
 export const CODE_SECONDS = 60
@@ -68,7 +69,7 @@ export function discovery(iss) {
     code_challenge_methods_supported: ['S256'],
     scopes_supported: SCOPES,
     claims_supported: ['sub', 'iss', 'aud', 'exp', 'iat', 'auth_time', 'nonce', 'amr',
-      'email', 'name', 'org_id', 'team_id'],
+      'email', 'name', 'locale', 'org_id', 'team_id'],
   }
 }
 
@@ -278,12 +279,16 @@ export async function redeemCode(db, { code, client, redirectUri, verifier }) {
 /** The person as an application sees them, if they may still sign in. */
 export async function appUser(db, userId, orgId) {
   const { rows: [u] } = await db.query(
-    `SELECT u.id, u.email, u.name, u.team_id::text AS team_id, u.org_id::text AS org_id
+    `SELECT u.id, u.email, u.name, u.team_id::text AS team_id, u.org_id::text AS org_id,
+            u.locale AS user_locale, o.locale AS org_locale
        FROM users u JOIN organizations o ON o.id = u.org_id
       WHERE u.id = $1 AND u.org_id = $2 AND o.status = 'active'
         AND COALESCE(u.is_active, true) AND COALESCE(u.app_access, true)`,
     [userId, orgId])
-  return u ?? null
+  if (!u) return null
+  // The language the person chose, or else the organization's (migration 055).
+  const { user_locale: own, org_locale: org, ...rest } = u
+  return { ...rest, locale: effectiveLocale(own, org) }
 }
 
 // ── Keys and tokens ──────────────────────────────────────────────────────
@@ -393,7 +398,7 @@ export async function issueTokens(db, { client, user, code }) {
   const scope = (code.params.scope ?? 'openid').split(' ')
   const profile = {
     ...(scope.includes('email') ? { email: user.email } : {}),
-    ...(scope.includes('profile') ? { name: user.name || user.email } : {}),
+    ...(scope.includes('profile') ? { name: user.name || user.email, locale: user.locale } : {}),
     org_id: user.org_id,
     team_id: user.team_id ?? null,
   }
