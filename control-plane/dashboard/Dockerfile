@@ -27,11 +27,12 @@ COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/public ./public
 # The account CLI (scripts/stratum-admin.mjs) runs from source, so it gets
-# lib/ whole: a list of files fell behind once (model-feed.js) and the CLI
-# could not start. pg is already in the standalone output. CI runs the CLI
-# in the built image.
+# lib/ whole, and messages/ that lib/i18n.js reads: a list of files fell behind
+# once (model-feed.js) and the CLI could not start. pg is already in the
+# standalone output. CI runs the CLI in the built image.
 COPY --from=builder --chown=node:node /app/scripts ./scripts
 COPY --from=builder --chown=node:node /app/lib ./lib
+COPY --from=builder --chown=node:node /app/messages ./messages
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
