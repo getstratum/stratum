@@ -50,6 +50,8 @@ gateway:
     limits: { memory: 384Mi }
 
 control-plane:
+  valkey:
+    url: redis://stratum-valkey:6379/0
   replicaCount: 1
   allowSingleReplica: true
   podDisruptionBudget:

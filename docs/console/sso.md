@@ -65,8 +65,8 @@ and teams from the provider's groups.
 
 ## API
 
-`GET /api/sso` (Owner, Admin, Auditor), `PUT /api/sso`
-`{ kind: "google" | "oidc", issuer?, clientId, clientSecret?, domains, enforce?, enabled? }`
-and `DELETE /api/sso` (Owner). The client secret is stored encrypted with
+`GET /api/v1/sso` reads it (`sso.read`: Owner, Admin, Auditor, or a
+service token). Setting it up and removing it is done in the console
+(Owner), never by a token. The client secret is stored encrypted with
 `STRATUM_ENCRYPTION_KEY` and never shown again (only its last characters).
 A domain belongs to one organization's provider.

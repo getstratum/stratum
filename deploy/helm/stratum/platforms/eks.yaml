@@ -39,6 +39,11 @@ externalSecrets:
     kind: ClusterSecretStore
     name: aws-secrets-manager
 
+# The same Valkey for both: the console's replicas share the API's rate limit.
+control-plane:
+  valkey:
+    url: ""   # the gateway's
+
 gateway:
   quota:
     valkey:

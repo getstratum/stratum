@@ -52,7 +52,8 @@ helm install stratum oci://ghcr.io/getstratum/charts/stratum -n stratum \
   --set global.domain=stratum.example.com \
   --set 'control-plane.sidecars[0].args[3]=my-project:us-central1:stratum' \
   --set control-plane.serviceAccount.annotations.iam\.gke\.io/gcp-service-account=stratum-cp@my-project.iam.gserviceaccount.com \
-  --set gateway.quota.valkey.url=rediss://10.0.0.5:6379/0
+  --set gateway.quota.valkey.url=rediss://10.0.0.5:6379/0 \
+  --set control-plane.valkey.url=rediss://10.0.0.5:6379/0
 ```
 
 `DATABASE_URL` through the proxy: `postgresql://stratum:<password>@127.0.0.1:5432/stratum?sslmode=disable`.

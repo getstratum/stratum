@@ -1,5 +1,5 @@
 # Everything turned on: digests, ingress, autoscaling, a Cloud SQL Auth Proxy
-# sidecar, Workload Identity, the feed off.
+# sidecar, Workload Identity, the feed off, Valkey with a private CA.
 existingSecret: stratum-control-plane
 image:
   digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
@@ -9,6 +9,11 @@ migrations:
 console:
   trustedProxyHops: 2
   modelCatalogUrl: "off"
+  api:
+    ratePerMinute: 1200
+valkey:
+  url: rediss://10.0.0.5:6379/0
+  caConfigMap: stratum-valkey-ca
 autoscaling:
   enabled: true
   minReplicas: 2

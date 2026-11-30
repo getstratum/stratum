@@ -94,6 +94,22 @@ kubectl -n stratum create secret generic stratum-control-plane ... \
 Set `console.publicUrl` for a link to the console in the messages. See
 [docs/console/teams.md](../../../docs/console/teams.md#alerts).
 
+## The API v1 and Valkey
+
+The API for integrations ([docs/console/api-v1.md](../../../docs/console/api-v1.md))
+allows `console.api.ratePerMinute` requests a minute per credential (600;
+0 turns it off). With more than one replica, give the console the same
+Valkey as the gateways so the replicas count together:
+
+```yaml
+valkey:
+  url: redis://stratum-valkey:6379/0   # or rediss:// with valkey.caConfigMap
+```
+
+and `STRATUM_VALKEY_PASSWORD` in `existingSecret`. Without it, or while it
+does not answer, each replica counts on its own. Nothing else in the
+console uses it.
+
 ## Behind a proxy or a cloud load balancer
 
 `console.trustedProxyHops` is how many proxies append to `X-Forwarded-For`

@@ -19,7 +19,8 @@ helm install stratum oci://ghcr.io/getstratum/charts/stratum -n stratum --create
   -f values-prod.yaml -f platforms/aks.yaml \
   --set global.domain=stratum.example.com \
   --set-string 'expose.annotations.kubernetes\.azure\.com/tls-cert-keyvault-uri=https://<vault>.vault.azure.net/certificates/stratum' \
-  --set gateway.quota.valkey.url=rediss://stratum.redis.cache.windows.net:6380/0
+  --set gateway.quota.valkey.url=rediss://stratum.redis.cache.windows.net:6380/0 \
+  --set control-plane.valkey.url=rediss://stratum.redis.cache.windows.net:6380/0
 ```
 
 Not yet installed on AKS by the project: rendered in CI.

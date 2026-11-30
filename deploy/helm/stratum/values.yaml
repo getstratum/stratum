@@ -39,6 +39,7 @@ global:
 #   demo      fixed values, written in this chart and public. DEMO ONLY.
 # Names, and what each holds:
 #   controlPlane  DATABASE_URL, STRATUM_ENCRYPTION_KEY
+#                 (and STRATUM_VALKEY_PASSWORD with Valkey)
 #   gateway       STRATUM_INSTANCE_ID, STRATUM_SYNC_TOKEN, STRATUM_SNAPSHOT_KEY
 #                 (and STRATUM_VALKEY_PASSWORD with Valkey)
 #   postgresql    username, password (kubernetes.io/basic-auth)
@@ -174,11 +175,13 @@ backup:
 
 # ── Valkey ──────────────────────────────────────────────────────────────────
 # Valkey's own chart (https://valkey.io/valkey-helm/): the gateways' shared
-# quotas and snapshot copy. Every value of that chart works here. Its
-# password: secrets.valkey (key default). Then:
+# quotas and snapshot copy, and the console's shared rate limit of the API
+# v1. Every value of that chart works here. Its password: secrets.valkey
+# (key default). Then:
 #   gateway.quota.valkey.url: redis://stratum-valkey:6379/0
+#   control-plane.valkey.url: redis://stratum-valkey:6379/0
 # A managed Valkey or Redis instead (ElastiCache, Memorystore, Azure Cache):
-# leave this off and point gateway.quota.valkey.url at it.
+# leave this off and point both URLs at it.
 valkey:
   enabled: false
   auth:

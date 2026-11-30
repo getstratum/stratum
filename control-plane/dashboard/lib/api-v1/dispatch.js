@@ -13,6 +13,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getDb } from '../db.js'
 import { COOKIE } from '../session-cookie.js'
 import { clientIp } from '../audit.js'
+import { VIA_API_V1 } from '../route.js'
 import { bearerToken } from '../service-tokens.js'
 import { match, byId, OPERATIONS } from './routes.js'
 import { problem, etagOf, tagMatches, encodeCursor, decodeCursor, sha256, camel, renameKeys } from './http.js'
@@ -78,7 +79,9 @@ async function runLegacy(req, op, { params, query, body }) {
   } else {
     headers.delete('content-type')
   }
-  const res = await mod[method](new NextRequest(url, { method, headers, body: text }), { params: Promise.resolve(legacyParams) })
+  const inner = new NextRequest(url, { method, headers, body: text })
+  VIA_API_V1.add(inner)
+  const res = await mod[method](inner, { params: Promise.resolve(legacyParams) })
   const raw = await res.text()
   let json
   try {
@@ -269,7 +272,7 @@ async function perform(req, url, op, params, headers) {
 export async function dispatch(req) {
   const url = new URL(req.url)
   const path = url.pathname.slice(PREFIX.length) || '/'
-  const limited = take(principalOf(req))
+  const limited = await take(principalOf(req))
   const headers = { ...limited.headers }
   try {
     if (!limited.ok) {

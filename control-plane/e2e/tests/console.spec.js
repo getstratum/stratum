@@ -1006,6 +1006,10 @@ test('api v1: a service token manages a team through /api/v1, with the contract\
     expect(page1.next_cursor).toBeTruthy()
     // Outside its permissions: 403 as a problem.
     expect((await client.get('/api/v1/users', { headers: auth })).status()).toBe(403)
+    // The console's own routes are not for tokens.
+    const legacy = await client.get('/api/teams', { headers: auth })
+    expect(legacy.status()).toBe(404)
+    expect((await legacy.json()).error).toBe('use_api_v1')
 
     expect((await client.delete(`/api/v1/teams/${team.id}`, { headers: auth })).status()).toBe(204)
     expect((await client.get(`/api/v1/teams/${team.id}`, { headers: auth })).status()).toBe(404)

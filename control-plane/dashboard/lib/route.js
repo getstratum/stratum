@@ -11,7 +11,8 @@
  *
  * A service token (Authorization: Bearer stsvc_…, lib/service-tokens.js)
  * stands in for a session on routes whose permission is one of its scopes,
- * with scope 'org', unless the route says { serviceTokens: false }.
+ * with scope 'org', unless the route says { serviceTokens: false }; and
+ * only when the API v1 runs the route (VIA_API_V1).
  *
  * publicRoute() and tokenRoute() mark the few routes that do not use a
  * console session, and platformRoute() the platform API's (lib/platform.js),
@@ -31,6 +32,13 @@ import { L } from './i18n.js'
 import { enterLocale, requestLocale, integrationLocale } from './locale-server.js'
 
 export const GUARD = Symbol.for('stratum.route.guard')
+
+/**
+ * The requests the API v1 runs through these routes (lib/api-v1/dispatch.js).
+ * A service token works only there: the routes under /api are the
+ * console's own and change with it; integrations have /api/v1.
+ */
+export const VIA_API_V1 = new WeakSet()
 
 export { HttpError }
 
@@ -124,6 +132,9 @@ export function route(permission, handler, { duringEnrollment = false, serviceTo
       if (bearer) {
         // Integrations read English (or the language they ask for).
         enterLocale(integrationLocale(req))
+        if (!VIA_API_V1.has(req)) {
+          return json({ error: 'use_api_v1', message: L('Los tokens de servicio se usan en /api/v1 (docs/console/api-v1.md).') }, 404)
+        }
         const session = await loadServiceSession(db, bearer)
         if (!session) return json({ error: 'invalid_token', message: L('El token no existe, venció o fue revocado.') }, 401)
         const allowed = serviceTokens && session.service.scopes.includes(permission) && scopeFor('owner', permission) === 'org'
