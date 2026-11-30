@@ -87,7 +87,7 @@ export const DELETE = route('teams.manage', async (req, { session, db, params })
         t.members ? (t.members === 1 ? L('1 persona') : L('{n} personas', { n: t.members })) : null,
         t.agents ? (t.agents === 1 ? L('1 agente') : L('{n} agentes', { n: t.agents })) : null,
       ].filter(Boolean).join(L(' y '))
-      throw conflict(L('{name} todavía tiene {parts}. Movelos a otro equipo antes de eliminarlo.', { name: t.name, parts }))
+      throw conflict(L('{name} todavía tiene {parts}. Muévelos a otro equipo antes de eliminarlo.', { name: t.name, parts }))
     }
     await tx.query('DELETE FROM alerts WHERE team_id = $1 AND org_id = $2', [id, session.orgId])
     await tx.query('DELETE FROM teams WHERE id = $1 AND org_id = $2', [id, session.orgId])

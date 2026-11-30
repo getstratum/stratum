@@ -102,7 +102,7 @@ export function retiringMessage(orgName, models, { consoleUrl = null } = {}) {
     if (m.routes.length) lines.push('  ' + L('Rutas que lo usan: {list}.', { list: m.routes.map(r => `stratum/${r}`).join(', ') }))
     if (m.used) lines.push('  ' + L('Pedidos en los últimos {days} días: {n}.', { days: USED_DAYS, n: m.used }))
   }
-  lines.push('', L('Después de esa fecha el proveedor rechaza los pedidos a ese modelo. Pasá las políticas y las rutas a otro modelo antes.'))
+  lines.push('', L('Después de esa fecha el proveedor rechaza los pedidos a ese modelo. Pasa las políticas y las rutas a otro modelo antes.'))
   if (consoleUrl) lines.push(L('Modelos: {url}', { url: `${consoleUrl}/models` }))
   return { subject, text: lines.join('\n') }
 }

@@ -128,7 +128,7 @@ export function planLimitError(kind, max, plan) {
   const which = plan ? L('tu plan ({plan})', { plan }) : L('tu plan')
   return new HttpError(409, 'plan_limit',
     L('Llegaste al límite de {which}: {max} {max2}. ', { which, max, max2: LIMITS[kind].label(max) }) +
-    L('Para sumar más, pedile un cambio de plan a quien administra Stratum.'))
+    L('Para agregar más, pídele un cambio de plan a quien administra Stratum.'))
 }
 
 /**

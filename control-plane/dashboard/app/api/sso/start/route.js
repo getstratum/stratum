@@ -33,9 +33,9 @@ export const POST = publicRoute(async (req) => {
   } catch (err) {
     if (!(err instanceof SsoError)) throw err
     if (err.code === 'no_provider') {
-      return json({ error: 'no_sso', message: L('Tu organización no tiene ingreso con SSO para ese dominio. Entrá con tu contraseña.') }, 400)
+      return json({ error: 'no_sso', message: L('Tu organización no tiene ingreso con SSO para ese dominio. Entra con tu contraseña.') }, 400)
     }
     console.error(`[sso] cannot start a sign-in: ${err.message}`)
-    return json({ error: 'sso_unavailable', message: L('El proveedor de identidad de tu organización no responde. Probá de nuevo en un rato.') }, 502)
+    return json({ error: 'sso_unavailable', message: L('El proveedor de identidad de tu organización no responde. Vuelve a intentarlo en unos minutos.') }, 502)
   }
 })

@@ -18,7 +18,7 @@ function ApiKeyReveal({ apiKey, onClose }) {
     <Modal title={L('API key generada')} onClose={onClose} width="max-w-md">
       <div className="space-y-4">
         <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-          {L('⚠ Esta es la única vez que se muestra esta key. Copiala ahora.')}
+          {L('⚠ Esta es la única vez que se muestra esta key. Cópiala ahora.')}
         </p>
         <div className="flex gap-2 items-center">
           <code data-testid="revealed-key" className="flex-1 bg-raised border border-border rounded-lg px-3 py-2.5 text-xs text-accent font-mono break-all">
@@ -46,7 +46,7 @@ function ResetPasswordModal({ user, onClose }) {
   const [done,     setDone]     = useState(false)
 
   async function submit() {
-    if (!password) return setError(L('Ingresá una contraseña'))
+    if (!password) return setError(L('Ingresa una contraseña'))
     if (password !== confirm) return setError(L('Las contraseñas no coinciden'))
     if (password.length < 12) return setError(L('Mínimo 12 caracteres'))
     setSaving(true); setError('')
@@ -240,8 +240,8 @@ function InviteModal({ teams, onDone, onClose }) {
         <div className="space-y-4">
           <p className="text-sm text-default">
             {result.sent
-              ? <>{L('Le enviamos el enlace a')} <b>{result.invitation.email}</b>{L('. Si no le llega, pasale este:')}</>
-              : <>{L('La consola no tiene email configurado: pasale este enlace a')} <b>{result.invitation.email}</b> {L('por otro medio.')}</>}
+              ? <>{L('Le enviamos el enlace a')} <b>{result.invitation.email}</b>{L('. Si no le llega, pásale este:')}</>
+              : <>{L('La consola no tiene email configurado: pásale este enlace a')} <b>{result.invitation.email}</b> {L('por otro medio.')}</>}
           </p>
           <div className="flex gap-2 items-center">
             <code data-testid="invite-link" className="flex-1 bg-raised border border-border rounded-lg px-3 py-2.5 text-xs text-accent font-mono break-all">
@@ -501,7 +501,7 @@ export default function UsersPage() {
                 <span className="font-semibold text-strong">{inv.email}</span>
                 <span className="text-xs text-muted">{ROLE_LABEL[inv.role] ?? inv.role}{inv.team_name ? ` · ${inv.team_name}` : ''}</span>
                 <span className={`text-xs ${inv.expired ? 'text-err' : 'text-subtle'}`}>
-                  {inv.expired ? L('Venció: invitá de nuevo') : L('Vence {date}', { date: new Date(inv.expires_at).toLocaleString(intlLocale(), { dateStyle: 'short', timeStyle: 'short' }) })}
+                  {inv.expired ? L('Venció: invita de nuevo') : L('Vence {date}', { date: new Date(inv.expires_at).toLocaleString(intlLocale(), { dateStyle: 'short', timeStyle: 'short' }) })}
                 </span>
                 <span className="text-xs text-subtle">{L('por {email}', { email: inv.invited_by })}</span>
                 {canManage && (

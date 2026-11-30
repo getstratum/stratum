@@ -24,7 +24,7 @@ export function encrypt(value) {
   try {
     return encryptSecret(value)
   } catch {
-    throw new HttpError(500, 'encryption_failed', L('No se pudo cifrar la credencial: revisá STRATUM_ENCRYPTION_KEY.'))
+    throw new HttpError(500, 'encryption_failed', L('No se pudo cifrar la credencial: revisa STRATUM_ENCRYPTION_KEY.'))
   }
 }
 
@@ -42,7 +42,7 @@ export const GET = route('providers.read', async (req, { session, db }) => {
 
 export const POST = route('providers.manage', async (req, { session, db }) => {
   const f = serverFields(await readJson(req), { create: true })
-  if (f.secret && !f.authHeader) throw badRequest(L('Indicá en qué encabezado va la credencial (por ejemplo Authorization).'))
+  if (f.secret && !f.authHeader) throw badRequest(L('Indica en qué encabezado va la credencial (por ejemplo Authorization).'))
   const id = `mcp_${randomBytes(8).toString('hex')}`
   try {
     const { rows: [row] } = await db.query(`

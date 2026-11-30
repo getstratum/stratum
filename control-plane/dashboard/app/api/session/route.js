@@ -63,7 +63,7 @@ export const POST = publicRoute(async (req) => {
   // after a right password, so this says nothing about who has an account.
   if (await passwordRefused(db, { email: u.email, orgId: u.org_id, role: u.role })) {
     await audit(db, { req, orgId: u.org_id, actor: u.email, action: 'session.login', result: 'failed', details: { reason: 'sso_required' } })
-    return json({ error: 'sso_required', message: L('Tu organización ingresa con su proveedor de identidad: usá «Entrar con SSO».') }, 401)
+    return json({ error: 'sso_required', message: L('Tu organización ingresa con su proveedor de identidad: usa «Entrar con SSO».') }, 401)
   }
 
   // Second factor set up: the password only earns a challenge. The attempt

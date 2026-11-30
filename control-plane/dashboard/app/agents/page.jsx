@@ -157,7 +157,7 @@ function KeyReveal({ apiKey, onClose }) {
     <Modal title={L('Key del agente generada')} onClose={onClose} width="max-w-md">
       <div className="space-y-4">
         <p className="text-sm text-muted">
-          {L('Es la única vez que se muestra. Copiala ahora y guardala en un lugar seguro.')}
+          {L('Es la única vez que se muestra. Cópiala ahora y guárdala en un lugar seguro.')}
         </p>
         <div className="flex gap-2">
           <code data-testid="revealed-key" className="flex-1 bg-app border border-border rounded-md px-3 py-2 text-xs text-strong font-mono break-all select-all">
@@ -201,7 +201,7 @@ function AgentModal({ agent, teams, models, aliases = [], canDelegate, onSave, o
 
   async function submit() {
     if (!form.name.trim()) { setError(L('El nombre es obligatorio.')); return }
-    if (!form.teamId) { setError(L('Elegí un equipo: el agente trabaja bajo su política.')); return }
+    if (!form.teamId) { setError(L('Elige un equipo: el agente trabaja bajo su política.')); return }
     setSaving(true); setError('')
     try {
       const res  = await fetch(
@@ -261,7 +261,7 @@ function AgentModal({ agent, teams, models, aliases = [], canDelegate, onSave, o
               set('defaultProvider', '')
             }}
           >
-            <option value="" disabled>{L('Elegí un equipo')}</option>
+            <option value="" disabled>{L('Elige un equipo')}</option>
             {teams.map(t => (
               <option key={t.id} value={t.id}>
                 {t.name} {t.policy_name ? `· ${t.policy_name}` : ''}
@@ -272,7 +272,7 @@ function AgentModal({ agent, teams, models, aliases = [], canDelegate, onSave, o
 
         <Field
           label={L('Modelo fijo')}
-          hint={L('Los gateways mandan todos los pedidos del agente a este modelo, pida el que pida: cambiándolo acá cambia para todas sus llamadas. Tiene que estar permitido por la política del equipo. Vacío: el agente elige.')}
+          hint={L('Los gateways envían todos los pedidos del agente a este modelo, pida el que pida: cambiándolo aquí cambia para todas sus llamadas. Tiene que estar permitido por la política del equipo. Vacío: el agente elige.')}
         >
           <Select
             value={value}
@@ -284,7 +284,7 @@ function AgentModal({ agent, teams, models, aliases = [], canDelegate, onSave, o
             }}
           >
             <option value="">
-              {!form.teamId ? L('Primero elegí un equipo') : L('Ninguno: el agente elige')}
+              {!form.teamId ? L('Primero elige un equipo') : L('Ninguno: el agente elige')}
             </option>
             {availableAliases.length > 0 && (
               <optgroup label={L('Rutas')}>
@@ -336,7 +336,7 @@ function AgentModal({ agent, teams, models, aliases = [], canDelegate, onSave, o
               <label htmlFor="agent-delegates">{L('Actúa por personas')}</label>
               <p id="agent-delegates-hint" className="text-xs text-muted mt-0.5">
                 {L('Para aplicaciones como un portal de chat: con el header')}{' '}
-                <code className="text-default font-mono">X-Stratum-User</code> {L('cada pedido sigue la política del equipo de esa persona y su consumo queda registrado como suyo. La key puede actuar por cualquier persona de la organización: guardala como un secreto del servidor, nunca en un navegador.')}
+                <code className="text-default font-mono">X-Stratum-User</code> {L('cada pedido sigue la política del equipo de esa persona y su consumo queda registrado como suyo. La key puede actuar por cualquier persona de la organización: guárdala como un secreto del servidor, nunca en un navegador.')}
               </p>
             </div>
           </div>
@@ -545,15 +545,15 @@ export default function AgentsPage() {
         <h2 className="text-sm font-semibold text-strong">{L('Cómo funcionan')}</h2>
         <div className="grid gap-5 md:grid-cols-3 text-sm text-muted">
           <div className="space-y-1">
-            <div className="text-strong font-medium">{L('1. Creá el agente')}</div>
+            <div className="text-strong font-medium">{L('1. Crea el agente')}</div>
             {L('Se genera una key')} <code className="text-default font-mono">aig_agt_</code>{L('. El agente usa la política de su equipo: los mismos modelos permitidos y cuotas.')}
           </div>
           <div className="space-y-1">
-            <div className="text-strong font-medium">{L('2. Configuralo')}</div>
-            {L('Poné la key en su entorno y apuntá la URL base al gateway. Si ya usa los SDK de OpenAI o Anthropic, no hace falta cambiar código.')}
+            <div className="text-strong font-medium">{L('2. Configúralo')}</div>
+            {L('Pon la key en su entorno y apunta la URL base al gateway. Si ya usa los SDK de OpenAI o Anthropic, no hace falta cambiar código.')}
           </div>
           <div className="space-y-1">
-            <div className="text-strong font-medium">{L('3. Seguí su consumo')}</div>
+            <div className="text-strong font-medium">{L('3. Sigue su consumo')}</div>
             {L('Cada request queda con el agente que lo hizo. En Consumo lo ves por agente, con su evolución, errores y latencia.')}
           </div>
         </div>

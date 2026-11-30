@@ -51,7 +51,7 @@ export default function SsoPage() {
       })
       const d = await res.json()
       if (!res.ok) { setError(d.message ?? L('No se pudo guardar.')); return }
-      setNotice(L('Guardado. Probalo desde otra ventana antes de exigirlo.'))
+      setNotice(L('Guardado. Pruébalo desde otra ventana antes de exigirlo.'))
       await load()
     } catch { setError(L('No se pudo conectar con la consola.')) }
     finally { setSaving(false) }
@@ -72,13 +72,13 @@ export default function SsoPage() {
       <div className="space-y-1">
         <h1 className="text-[26px] font-semibold text-strong tracking-tight">{L('Ingreso con SSO')}</h1>
         <p className="text-sm text-muted">
-          {L('Las personas entran a la consola y a las aplicaciones (como el portal de chat) con la cuenta de la organización. Solo entra quien ya está en Usuarios con ese mail: nadie se crea al ingresar. El segundo factor es el del proveedor: exigilo ahí (en Google Workspace, la verificación en 2 pasos).')}
+          {L('Las personas entran a la consola y a las aplicaciones (como el portal de chat) con la cuenta de la organización. Solo entra quien ya está en Usuarios con ese correo: nadie se crea al ingresar. El segundo factor es el del proveedor: exígelo ahí (en Google Workspace, la verificación en 2 pasos).')}
         </p>
       </div>
 
       {!data.callbackUrl ? (
         <p role="status" className="text-sm text-warn bg-warn-light rounded-[10px] px-4 py-3">
-          {L('Falta la dirección pública de la consola: definí')} <code className="font-mono">STRATUM_CONSOLE_URL</code> {L('(https).')}
+          {L('Falta la dirección pública de la consola: define')} <code className="font-mono">STRATUM_CONSOLE_URL</code> {L('(https).')}
         </p>
       ) : (
         <div className="bg-card border border-border rounded-[10px] px-5 py-4 text-sm space-y-1">
@@ -114,10 +114,10 @@ export default function SsoPage() {
         <Field label={L('Client ID')}>
           <Input value={form.clientId} onChange={e => set('clientId', e.target.value)} />
         </Field>
-        <Field label={L('Client secret')} hint={p ? L('Guardado ({clientSecretHint}). Dejalo vacío para no cambiarlo.', { clientSecretHint: p.clientSecretHint }) : L('Se guarda cifrado.')}>
+        <Field label={L('Client secret')} hint={p ? L('Guardado ({clientSecretHint}). Déjalo vacío para no cambiarlo.', { clientSecretHint: p.clientSecretHint }) : L('Se guarda cifrado.')}>
           <Input type="password" value={form.clientSecret} onChange={e => set('clientSecret', e.target.value)} autoComplete="off" />
         </Field>
-        <Field label={L('Dominios')} hint={L('Los del mail de las personas, separados por comas: acme.com, acme.com.uy. Un correo público (gmail.com, outlook.com…) solo se acepta con la consola en localhost, para probar.')}>
+        <Field label={L('Dominios')} hint={L('Los del correo de las personas, separados por comas: acme.com, acme.com.uy. Un correo público (gmail.com, outlook.com…) solo se acepta con la consola en localhost, para probar.')}>
           <Input value={form.domains} onChange={e => set('domains', e.target.value)} placeholder="acme.com" />
         </Field>
         <label className="flex items-start gap-2.5 text-sm text-default">

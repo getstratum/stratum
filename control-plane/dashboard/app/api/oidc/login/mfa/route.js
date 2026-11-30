@@ -11,7 +11,7 @@ import { audit } from '../../../../../lib/audit.js'
 import { loadInteraction, finishInteraction, appUser, EXPIRED, NO_APPS, CODE_SECONDS, CODE_SECONDS_AFTER_SETUP } from '../../../../../lib/oidc.js'
 import { L, M } from '../../../../../lib/i18n.js'
 
-const INVALID_CODE = M('Código incorrecto o vencido. Si pasaron más de 5 minutos, volvé a ingresar la contraseña.')
+const INVALID_CODE = M('Código incorrecto o vencido. Si pasaron más de 5 minutos, vuelve a ingresar la contraseña.')
 
 export const POST = publicRoute(async (req) => {
   const db = getDb()

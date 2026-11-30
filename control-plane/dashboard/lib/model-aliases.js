@@ -75,13 +75,13 @@ export async function assertUnused(db, orgId, name) {
     `SELECT name FROM agents WHERE org_id = $1 AND default_provider = $2 AND default_model = $3 ORDER BY name`,
     [orgId, PREFIX, name])
   if (rows.length) {
-    throw conflict(L('La usan como modelo fijo: {v1}. Cambiales el modelo primero.', { v1: rows.map(r => r.name).join(', ') }))
+    throw conflict(L('La usan como modelo fijo: {v1}. Cámbiales el modelo primero.', { v1: rows.map(r => r.name).join(', ') }))
   }
   // A policy's default (migration 039).
   const { rows: policies } = await db.query(
     'SELECT name FROM policies WHERE org_id = $1 AND default_model = $2 ORDER BY name', [orgId, `${PREFIX}/${name}`])
   if (policies.length) {
-    throw conflict(L('Es el modelo predeterminado de: {v1}. Cambiá el predeterminado primero.', { v1: policies.map(r => r.name).join(', ') }))
+    throw conflict(L('Es el modelo predeterminado de: {v1}. Cambia el predeterminado primero.', { v1: policies.map(r => r.name).join(', ') }))
   }
 }
 

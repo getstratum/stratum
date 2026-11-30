@@ -21,12 +21,12 @@ const idOf = (params) => {
 export const PATCH = route('providers.manage', async (req, { session, db, params }) => {
   const id = idOf(await params)
   const body = await readJson(req)
-  if (body.name !== undefined) throw badRequest(L('El nombre no cambia: lo usan los agentes y las políticas. Creá otro servidor.'))
+  if (body.name !== undefined) throw badRequest(L('El nombre no cambia: lo usan los agentes y las políticas. Crea otro servidor.'))
   const f = serverFields(body)
   const { rows: [now] } = await db.query('SELECT auth_header, secret_hint FROM mcp_servers WHERE id = $1 AND org_id = $2', [id, session.orgId])
   if (!now) throw notFound(L('Servidor MCP no encontrado.'))
   const header = 'authHeader' in f ? f.authHeader : now.auth_header
-  if ((f.secret || ('secret' in f ? false : now.secret_hint)) && !header) throw badRequest(L('Indicá en qué encabezado va la credencial.'))
+  if ((f.secret || ('secret' in f ? false : now.secret_hint)) && !header) throw badRequest(L('Indica en qué encabezado va la credencial.'))
 
   const sets = ['updated_by = $3', 'updated_at = now()']
   const values = [id, session.orgId, session.email]
@@ -52,7 +52,7 @@ export const DELETE = route('providers.manage', async (req, { session, db, param
     SELECT name FROM policies
      WHERE org_id = $1 AND EXISTS (SELECT 1 FROM unnest(mcp_tools) t WHERE t LIKE $2 || '/%')
      ORDER BY name`, [session.orgId, s.name])
-  if (using.length) throw conflict(L('Lo permiten las políticas {v1}. Quitalo de ellas primero.', { v1: using.map(p => p.name).join(', ') }))
+  if (using.length) throw conflict(L('Lo permiten las políticas {v1}. Quítalo de ellas primero.', { v1: using.map(p => p.name).join(', ') }))
   await db.query('DELETE FROM mcp_servers WHERE id = $1 AND org_id = $2', [id, session.orgId])
   await audit(db, { req, session, action: 'mcp_server.delete', targetType: 'mcp_server', targetId: s.name })
   return json({ ok: true })

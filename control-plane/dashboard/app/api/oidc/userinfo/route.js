@@ -30,4 +30,4 @@ export const GET = publicRoute(async (req) => {
     org_id: user.org_id,
     team_id: user.team_id ?? null,
   }, { headers: { 'Cache-Control': 'no-store' } })
-})
+}, { integration: true })

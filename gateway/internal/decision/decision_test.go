@@ -163,7 +163,7 @@ func TestAServiceThatDoesNotAnswerFailsOpenOrClosed(t *testing.T) {
 	}
 	slowURL := start(t, slow)
 	c1 := New(Options{URLs: []string{slowURL}, ToolTimeout: 50 * time.Millisecond})
-	if d := c1.Check(context.Background(), tool); d.Allow || d.Status != 503 || d.Code != "decision_unavailable" || !strings.Contains(d.Message, "no se hizo") {
+	if d := c1.Check(context.Background(), tool); d.Allow || d.Status != 503 || d.Code != "decision_unavailable" || !strings.Contains(d.Message, "the tool was not called") {
 		t.Errorf("a tool call fails closed by default: %+v", d)
 	}
 	c2 := New(Options{URLs: []string{slowURL}, ToolTimeout: 50 * time.Millisecond, ToolFailOpen: true})

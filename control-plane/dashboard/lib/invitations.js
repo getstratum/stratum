@@ -50,7 +50,7 @@ export function baseUrl(req, env = process.env) {
 export const linkFor = (base, raw) => `${base}/invite#${raw}`
 
 const invalid = () => new HttpError(410, 'invitation_invalid',
-  L('La invitación no sirve: ya se usó, venció o la reemplazaron por otra. Pedile una nueva a quien te invitó.'))
+  L('La invitación no sirve: ya se usó, venció o la reemplazaron por otra. Pídele una nueva a quien te invitó.'))
 
 /**
  * Creates an invitation, replacing the open one for the same email in the
@@ -96,11 +96,11 @@ export function invitationMessage({ orgName, role, link, expiresAt }) {
     text: [
       L('Te invitaron a la organización {orgName} en Stratum, como {v2}.', { orgName, v2: ROLE_NAMES[role] }),
       '',
-      L('Para entrar, abrí este enlace y elegí tu contraseña:'),
+      L('Para entrar, abre este enlace y elige tu contraseña:'),
       link,
       '',
       L('Sirve una sola vez, hasta el {until} (UTC). Nadie más conoce la contraseña que elijas.', { until }),
-      L('Si no esperabas esta invitación, ignorá este mensaje.'),
+      L('Si no esperabas esta invitación, ignora este mensaje.'),
     ].join('\n'),
   }
 }
@@ -158,7 +158,7 @@ export async function acceptInvitation(pool, { raw, name, password }) {
     // The same lock as adding a person, so the plan's limit holds.
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [lockKey('people', i.org_id)])
     const { rows: [taken] } = await client.query('SELECT 1 FROM users WHERE lower(email) = $1', [i.email])
-    if (taken) throw new HttpError(409, 'email_taken', L('Ya existe una cuenta con ese email: ingresá con ella.'))
+    if (taken) throw new HttpError(409, 'email_taken', L('Ya existe una cuenta con ese email: ingresa con ella.'))
     await assertRoom(client, i.org_id, 'people')
 
     const sso = await passwordRefused(client, { email: i.email, orgId: i.org_id, role: i.role })

@@ -27,7 +27,7 @@ function encrypt(value) {
   try {
     return encryptSecret(value)
   } catch {
-    throw new HttpError(500, 'encryption_failed', L('No se pudo cifrar la credencial: revisá STRATUM_ENCRYPTION_KEY.'))
+    throw new HttpError(500, 'encryption_failed', L('No se pudo cifrar la credencial: revisa STRATUM_ENCRYPTION_KEY.'))
   }
 }
 
@@ -113,7 +113,7 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
          values.base_url, JSON.stringify(values.extra_config), secretHint(key), session.email]))
     }
   } catch (err) {
-    if (err.code === '23505') throw conflict(L('Otra persona configuró este proveedor recién. Recargá la página.'))
+    if (err.code === '23505') throw conflict(L('Otra persona acaba de configurar este proveedor. Recarga la página.'))
     throw err
   }
 

@@ -389,7 +389,8 @@ func refusal(m mcpMessage, text string) map[string]any {
 }
 
 func policyRefusal(tool string) string {
-	return "Stratum: la política de este equipo no permite la herramienta " + tool + ". (This team's policy does not allow this tool.)"
+	// The model reads it: English, the same for every provider.
+	return "Stratum: this team's policy does not allow the tool " + tool + "."
 }
 
 // allTools: the policy allows the server as a whole ("server/*").

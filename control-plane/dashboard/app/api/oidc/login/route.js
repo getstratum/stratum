@@ -61,7 +61,7 @@ export const POST = publicRoute(async (req) => {
       req, orgId: interaction.org_id, actor: u.email, action: 'app.login', result: 'failed',
       targetType: 'oidc_client', targetId: interaction.client_id, details: { reason: 'sso_required' },
     })
-    return json({ error: 'sso_required', message: L('Tu organización ingresa con su proveedor de identidad: usá «Entrar con SSO».') }, 401)
+    return json({ error: 'sso_required', message: L('Tu organización ingresa con su proveedor de identidad: usa «Entrar con SSO».') }, 401)
   }
 
   if (needsRehash(u.password_hash)) {

@@ -67,7 +67,7 @@ function TeamModal({ team, policies, canManage, onSave, onClose }) {
           hint={team?.budget_enforced
             ? (canManage
                 ? L('Vacío: se toma el de la política. La política corta al llegar al presupuesto.')
-                : L('Vacío: se toma el de la política. La política corta al llegar: podés bajarlo, no subirlo por encima del de la política.'))
+                : L('Vacío: se toma el de la política. La política corta al llegar: puedes bajarlo, no subirlo por encima del de la política.'))
             : L('Vacío: se toma el de la política. Es una referencia para seguir el gasto; no corta pedidos salvo que la política lo indique.')}
         >
           <Input
@@ -175,7 +175,7 @@ export default function TeamsPage() {
           <div className="text-sm font-medium text-strong">{L('Todavía no hay equipos')}</div>
           <div className="text-sm text-muted">
             {canManage
-              ? L('Creá el primero y asignale una política; después sumá personas y agentes.')
+              ? L('Crea el primero y asígnale una política; después agrega personas y agentes.')
               : L('Una persona con rol de administración tiene que crearlos.')}
           </div>
         </div>
@@ -213,7 +213,7 @@ export default function TeamsPage() {
                         <button
                           type="button" onClick={() => remove(team)}
                           disabled={!empty}
-                          title={empty ? undefined : L('Mové sus personas y agentes a otro equipo primero')}
+                          title={empty ? undefined : L('Mueve sus personas y agentes a otro equipo primero')}
                           className={`${action} !text-err hover:!bg-err-light`}
                         >
                           {L('Eliminar')}

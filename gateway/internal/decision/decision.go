@@ -248,8 +248,8 @@ func (c *Client) Check(ctx context.Context, req Request) Decision {
 			c.Counters.Denied.Add(1)
 			msg := "a decision service did not answer; the request was not sent"
 			if tool {
-				msg = "no se pudo decidir sobre esta llamada a tiempo, así que no se hizo: probá de nuevo." +
-					" (A decision service did not answer; the tool was not called. Try again.)"
+				// The model reads it: English, the same for every provider.
+				msg = "A decision service did not answer in time; the tool was not called. Try again."
 			}
 			return Decision{Status: http.StatusServiceUnavailable, Code: "decision_unavailable", Message: msg}
 		}

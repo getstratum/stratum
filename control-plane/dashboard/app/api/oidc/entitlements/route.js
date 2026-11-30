@@ -31,4 +31,4 @@ export const GET = publicRoute(async (req) => {
   return NextResponse.json({
     org_id: c.org_id, plan, features, portal_seats: limits.portal_seats ?? null,
   }, { headers: NO_STORE })
-})
+}, { integration: true })

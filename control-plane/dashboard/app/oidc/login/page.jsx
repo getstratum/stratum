@@ -39,7 +39,7 @@ export default function AppSignIn() {
     const q = new URLSearchParams(window.location.search)
     if (q.get('error')) { setFatal(FATAL[q.get('error')] ?? FATAL.unknown_client); return }
     const i = q.get('i')
-    if (!i) { setFatal(L('Falta el ingreso. Volvé a la aplicación y empezá de nuevo.')); return }
+    if (!i) { setFatal(L('Falta el ingreso. Vuelve a la aplicación y empieza de nuevo.')); return }
     setInteraction(i)
     if (q.get('sso')) setError(SSO_MESSAGES[q.get('sso')] ?? SSO_MESSAGES.provider)
     fetch(`/api/oidc/interaction?i=${encodeURIComponent(i)}`)
@@ -122,7 +122,7 @@ export default function AppSignIn() {
             <p className="text-sm text-muted">{L('Cargando…')}</p>
           ) : step === 'password' ? (
             <>
-              <h1 className="text-xl font-semibold text-strong mb-1">{L('Ingresá a {client}', { client: info.client })}</h1>
+              <h1 className="text-xl font-semibold text-strong mb-1">{L('Ingresa a {client}', { client: info.client })}</h1>
               <p className="text-sm text-muted mb-6">{L('Con tu cuenta de Stratum en {org}.', { org: info.org })}</p>
               <form onSubmit={submitPassword} className="space-y-4">
                 <div>
@@ -147,7 +147,7 @@ export default function AppSignIn() {
                 className="w-full border border-border-strong bg-card hover:bg-raised disabled:opacity-40 text-strong font-semibold rounded-lg py-2.5 text-sm transition-colors">
                 {L('Entrar con SSO')}
               </button>
-              <p className="text-xs text-subtle mt-2">{L('Con la cuenta de tu organización (Google Workspace, Microsoft…): escribí tu email y tocá el botón.')}</p>
+              <p className="text-xs text-subtle mt-2">{L('Con la cuenta de tu organización (Google Workspace, Microsoft…): escribe tu email y pulsa el botón.')}</p>
             </>
           ) : step === 'code' ? (
             <>
@@ -169,13 +169,13 @@ export default function AppSignIn() {
             </>
           ) : step === 'setup' ? (
             <>
-              <h1 className="text-base font-semibold text-strong mb-1">{L('Configurá la verificación en dos pasos')}</h1>
+              <h1 className="text-base font-semibold text-strong mb-1">{L('Configura la verificación en dos pasos')}</h1>
               <p className="text-sm text-muted mb-4">
-                {L('{client} la pide. Escaneá el código con tu aplicación de autenticación (Google Authenticator, 1Password, Authy) e ingresá el primer código que muestre.', { client: info.client })}</p>
+                {L('{client} la pide. Escanea el código con tu aplicación de autenticación (Google Authenticator, 1Password, Authy) e ingresa el primer código que muestre.', { client: info.client })}</p>
               <div className="flex justify-center mb-3" aria-hidden="true"
                 dangerouslySetInnerHTML={{ __html: setup.qr_svg }} />
               <p className="text-xs text-muted mb-5 break-all">
-                {L('Si no podés escanearlo:')} <code className="font-mono text-default">{setup.secret}</code>
+                {L('Si no puedes escanearlo:')} <code className="font-mono text-default">{setup.secret}</code>
               </p>
               <form onSubmit={submitCode} className="space-y-4">
                 <div>
@@ -193,7 +193,7 @@ export default function AppSignIn() {
             <>
               <h1 className="text-base font-semibold text-strong mb-1">{L('Tus códigos de recuperación')}</h1>
               <p className="text-sm text-muted mb-4">
-                {L('Sirven una vez cada uno si perdés el teléfono. Guardalos en un lugar seguro: no se vuelven a mostrar.')}
+                {L('Sirven una vez cada uno si pierdes el teléfono. Guárdalos en un lugar seguro: no se vuelven a mostrar.')}
               </p>
               <ul className="grid grid-cols-2 gap-2 font-mono text-sm text-strong bg-raised border border-border rounded-lg p-3 mb-5">
                 {recovery.map(c => <li key={c}>{c}</li>)}

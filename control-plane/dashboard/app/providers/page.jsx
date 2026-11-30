@@ -155,7 +155,7 @@ function AddModal({ presets, existing, onClose, onSaved }) {
             )}
             {preset.category === 'router' && (
               <p className="text-warn bg-warn-light rounded-lg px-3 py-2">
-                {L('Un router revende acceso a modelos de otros proveedores: los datos pasan también por él. Revisá sus términos antes de habilitarlo.')}
+                {L('Un router revende acceso a modelos de otros proveedores: los datos pasan también por él. Revisa sus términos antes de habilitarlo.')}
               </p>
             )}
           </div>
@@ -172,7 +172,7 @@ function AddModal({ presets, existing, onClose, onSaved }) {
           label={needsUrl ? L('URL base') : L('URL base (opcional)')}
           hint={needsUrl
             ? L('La resuelven los gateways, no la consola: puede ser una dirección interna de tu red.')
-            : L('Por defecto {v1}. Cambiala solo para pasar por un proxy corporativo.', { v1: preset?.base })}
+            : L('Por defecto {v1}. Cámbiala solo para pasar por un proxy corporativo.', { v1: preset?.base })}
         >
           <Input value={form.baseUrl} onChange={e => set('baseUrl', e.target.value)} placeholder={needsUrl ? 'http://vllm.interno:8000' : preset?.base} />
         </Field>
@@ -336,7 +336,7 @@ export default function ProvidersPage() {
           <p className="p-6 text-sm text-muted">{L('Cargando…')}</p>
         ) : providers.length === 0 ? (
           <div className="p-8 text-sm text-muted">
-            {L('Todavía no hay proveedores.')} {canManage ? L('Agregá uno para que los gateways puedan atender requests.') : ''}
+            {L('Todavía no hay proveedores.')} {canManage ? L('Agrega uno para que los gateways puedan atender requests.') : ''}
           </div>
         ) : (
           <table className="stack w-full min-w-[980px] text-sm">

@@ -28,7 +28,7 @@ import { audit } from './audit.js'
 import { bearerToken, loadServiceSession } from './service-tokens.js'
 import { platformBearer, loadPlatformToken, actorOf } from './platform.js'
 import { L } from './i18n.js'
-import { enterLocale, requestLocale } from './locale-server.js'
+import { enterLocale, requestLocale, integrationLocale } from './locale-server.js'
 
 export const GUARD = Symbol.for('stratum.route.guard')
 
@@ -36,7 +36,7 @@ export { HttpError }
 
 export const badRequest = (message) => new HttpError(400, 'bad_request', message)
 export const notFound   = (what = 'Not found') => new HttpError(404, 'not_found', what)
-export const forbidden  = (message = L('No tenés permiso para esto.')) => new HttpError(403, 'forbidden', message)
+export const forbidden  = (message = L('No tienes permiso para esto.')) => new HttpError(403, 'forbidden', message)
 export const conflict   = (message) => new HttpError(409, 'conflict', message)
 
 export const json = (body, status = 200) => NextResponse.json(body, { status })
@@ -122,6 +122,8 @@ export function route(permission, handler, { duringEnrollment = false, serviceTo
       const db = getDb()
       const bearer = bearerToken(req)
       if (bearer) {
+        // Integrations read English (or the language they ask for).
+        enterLocale(integrationLocale(req))
         const session = await loadServiceSession(db, bearer)
         if (!session) return json({ error: 'invalid_token', message: L('El token no existe, venció o fue revocado.') }, 401)
         const allowed = serviceTokens && session.service.scopes.includes(permission) && scopeFor('owner', permission) === 'org'
@@ -137,12 +139,12 @@ export function route(permission, handler, { duringEnrollment = false, serviceTo
       }
       const session = await loadSession(db, req.cookies?.get(COOKIE)?.value)
       if (!session) {
-        return json({ error: 'unauthorized', message: L('Iniciá sesión.') }, 401)
+        return json({ error: 'unauthorized', message: L('Inicia sesión.') }, 401)
       }
       enterLocale(session.locale)
       if (session.enrollmentOnly && !duringEnrollment) {
         return json({ error: 'mfa_enrollment_required',
-          message: L('Configurá la verificación en dos pasos para seguir: es obligatoria para tu rol.') }, 403)
+          message: L('Configura la verificación en dos pasos para seguir: es obligatoria para tu rol.') }, 403)
       }
       const scope = scopeFor(session.role, permission)
       if (!scope) {
@@ -171,11 +173,15 @@ export function route(permission, handler, { duringEnrollment = false, serviceTo
   return wrapped
 }
 
-/** A route anyone may call (health check, sign-in). */
-export function publicRoute(handler) {
+/**
+ * A route anyone may call (health check, sign-in). `integration`: one that
+ * applications call from their servers (the OpenID Connect back channel),
+ * which reads English unless it asks for another language.
+ */
+export function publicRoute(handler, { integration = false } = {}) {
   const wrapped = async (req, ctx) => {
     try {
-      enterLocale(requestLocale(req))
+      enterLocale(integration ? integrationLocale(req) : requestLocale(req))
       if (crossSite(req)) {
         return json({ error: 'forbidden', message: L('Pedido de otro sitio rechazado.') }, 403)
       }
@@ -237,14 +243,14 @@ export function platformRoute(handler) {
  */
 export async function assertTeamInScope(db, session, teamId) {
   if (teamId == null || teamId === '') {
-    if (session.scope !== 'org') throw forbidden(L('Solo podés gestionar tu propio equipo.'))
+    if (session.scope !== 'org') throw forbidden(L('Solo puedes gestionar tu propio equipo.'))
     return
   }
   if (!isUuid(teamId)) throw badRequest(L('Equipo inválido.'))
   const { rows } = await db.query('SELECT 1 FROM teams WHERE id = $1 AND org_id = $2', [teamId, session.orgId])
   if (!rows[0]) throw notFound(L('Equipo no encontrado.'))
   if (session.scope === 'team' && teamId !== session.teamId) {
-    throw forbidden(L('Solo podés gestionar tu propio equipo.'))
+    throw forbidden(L('Solo puedes gestionar tu propio equipo.'))
   }
 }
 

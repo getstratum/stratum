@@ -155,7 +155,7 @@ function Who({ log }) {
 
 function Cost({ log }) {
   return log.cost_usd == null
-    ? <span className="text-muted" title={L('El modelo no tiene precio: poné uno en Modelos para que cuente.')}>{L('Sin precio')}</span>
+    ? <span className="text-muted" title={L('El modelo no tiene precio: asigna uno en Modelos para que cuente.')}>{L('Sin precio')}</span>
     : formatCost(log.cost_usd)
 }
 
@@ -199,7 +199,7 @@ export default function RequestsLog({ logs }) {
   if (!logs?.length) {
     return (
       <div className="bg-card border border-border rounded-[10px] px-5 py-10 text-center text-muted text-sm">
-        {L('Todavía no hay requests. Cuando un cliente llame al gateway, aparecen acá.')}
+        {L('Todavía no hay requests. Cuando un cliente llame al gateway, aparecen aquí.')}
       </div>
     )
   }

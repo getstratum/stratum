@@ -10,4 +10,4 @@ export const GET = publicRoute(async () => {
   const db = getDb()
   await signingKey(db) // the first one is made on first use
   return NextResponse.json({ keys: await publicKeys(db) }, { headers: { 'Cache-Control': 'public, max-age=300' } })
-})
+}, { integration: true })

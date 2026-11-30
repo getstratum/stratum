@@ -36,7 +36,7 @@ export const PATCH = route('users.manage', async (req, { session, db: pool, para
     }
     if (body.role !== undefined) {
       if (!ROLES.includes(body.role)) throw badRequest(L('Rol inválido.'))
-      if (self) throw forbidden(L('No podés cambiar tu propio rol.'))
+      if (self) throw forbidden(L('No puedes cambiar tu propio rol.'))
       if (!assignableRoles(session.role).includes(body.role)) throw forbidden(L('Tu rol no puede asignar ese rol.'))
       if (target.role === 'owner' && body.role !== 'owner') await assertAnotherOwner(db, session.orgId, target.id)
       set('role', body.role, 'role')
@@ -47,7 +47,7 @@ export const PATCH = route('users.manage', async (req, { session, db: pool, para
 
     if (body.isActive !== undefined) {
       if (typeof body.isActive !== 'boolean') throw badRequest(L('isActive tiene que ser true o false.'))
-      if (self && !body.isActive) throw forbidden(L('No podés desactivarte a vos mismo.'))
+      if (self && !body.isActive) throw forbidden(L('No puedes desactivarte a ti mismo.'))
       if (target.role === 'owner' && !body.isActive) await assertAnotherOwner(db, session.orgId, target.id)
       // Turning someone back on counts against the plan (ADR-0020); the lock
       // above is the one people's limit uses.

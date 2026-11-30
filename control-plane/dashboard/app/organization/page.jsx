@@ -117,7 +117,7 @@ export default function OrganizationPage() {
               <h2 className="text-base font-semibold text-strong">
                 {org.plan ? L('Plan {plan}', { plan: org.plan }) : L('Tu plan')}
               </h2>
-              <p className="text-xs text-muted">{L('Lo fija quien administra Stratum. Para cambiarlo, pedíselo.')}</p>
+              <p className="text-xs text-muted">{L('Lo fija quien administra Stratum. Para cambiarlo, pídeselo.')}</p>
             </div>
             <ul className="divide-y divide-border">
               {ROWS.map(r => {
@@ -135,7 +135,7 @@ export default function OrganizationPage() {
                     </div>
                     {max != null && <div className="mt-2"><Meter have={have} max={max} /></div>}
                     {max != null && have >= max && ['people', 'agents', 'teams', 'gateways'].includes(r.key) && (
-                      <p className="text-xs text-err mt-1.5">{L('Llegaste al límite: no se pueden sumar más. Lo que ya existe sigue igual.')}</p>
+                      <p className="text-xs text-err mt-1.5">{L('Llegaste al límite: no se pueden agregar más. Lo que ya existe sigue igual.')}</p>
                     )}
                     {r.hint && <p className="text-xs text-subtle mt-1">{r.hint}</p>}
                   </li>

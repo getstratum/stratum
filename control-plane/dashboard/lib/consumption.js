@@ -81,7 +81,7 @@ export function parseQuery(searchParams) {
   for (const kind of DIMENSIONS) {
     const v = searchParams.get(kind)
     if (v == null || v === '') continue
-    if (filter) throw badRequest(L('Filtrá por una sola cosa a la vez.'))
+    if (filter) throw badRequest(L('Filtra por una sola cosa a la vez.'))
     if (IDS.includes(kind) && !isUuid(v)) throw badRequest(L('{kind} inválido.', { kind }))
     if (v.length > 200) throw badRequest(L('{kind} inválido.', { kind }))
     if (kind === 'label' && !LABEL_RE.test(v)) throw badRequest(L('label inválido.'))

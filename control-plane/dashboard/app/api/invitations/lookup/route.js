@@ -16,7 +16,7 @@ export const POST = publicRoute(async (req) => {
   const inv = await lookupInvitation(getDb(), token)
   if (!inv) {
     return json({ error: 'invitation_invalid',
-      message: L('La invitación no sirve: ya se usó, venció o la reemplazaron por otra. Pedile una nueva a quien te invitó.') }, 410)
+      message: L('La invitación no sirve: ya se usó, venció o la reemplazaron por otra. Pídele una nueva a quien te invitó.') }, 410)
   }
   return json(inv)
 })

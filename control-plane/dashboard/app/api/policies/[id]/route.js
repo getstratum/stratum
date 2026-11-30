@@ -24,7 +24,7 @@ export const PATCH = route('policies.manage', async (req, { session, db, params 
     if (st.state === 'unusable' && ('defaultModel' in f || defaultState(now, ctx).state !== 'unusable')) {
       throw badRequest('defaultModel' in f
         ? L('No se puede usar {default_model} como predeterminado: {detail}', { default_model: after.default_model, detail: st.detail })
-        : L('Con este cambio el predeterminado, {default_model}, deja de servir: {detail} Cambiá el predeterminado primero.', { default_model: after.default_model, detail: st.detail }))
+        : L('Con este cambio el predeterminado, {default_model}, deja de servir: {detail} Cambia el predeterminado primero.', { default_model: after.default_model, detail: st.detail }))
     }
   }
   const { rows } = await db.query(`
@@ -60,7 +60,7 @@ export const DELETE = route('policies.manage', async (req, { session, db, params
   const id = idParam(params)
   const { rows: using } = await db.query(
     'SELECT count(*)::int AS n FROM teams WHERE policy_id = $1 AND org_id = $2', [id, session.orgId])
-  if (using[0].n > 0) throw conflict(L('Esta política está asignada a uno o más equipos. Reasignalos primero.'))
+  if (using[0].n > 0) throw conflict(L('Esta política está asignada a uno o más equipos. Reasígnalos primero.'))
   const { rows } = await db.query(
     'DELETE FROM policies WHERE id = $1 AND org_id = $2 RETURNING name', [id, session.orgId])
   if (!rows[0]) throw notFound(L('Política no encontrada.'))

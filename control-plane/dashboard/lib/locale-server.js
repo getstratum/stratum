@@ -21,6 +21,14 @@ export function requestLocale(req) {
   return localeOf(req?.cookies?.get?.(LANG_COOKIE)?.value, req?.headers?.get?.('accept-language'))
 }
 
+/**
+ * An integration's (a service token, an application's back channel): English,
+ * unless it asks for another language with Accept-Language.
+ */
+export function integrationLocale(req) {
+  return localeOf(null, req?.headers?.get?.('accept-language'), 'en')
+}
+
 /** Runs fn in this language: an email to its recipient, a job for an organization. */
 export const withLocale = (locale, fn) => als.run(supported(locale) ?? 'es', fn)
 

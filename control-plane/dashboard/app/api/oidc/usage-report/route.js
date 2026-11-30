@@ -62,4 +62,4 @@ export const GET = publicRoute(async (req) => {
     if (err.status === 403) await record('denied', { reason: err.code })
     return fail(err.status, err.code, err.message, err.extra)
   }
-})
+}, { integration: true })

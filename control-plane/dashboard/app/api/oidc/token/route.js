@@ -47,4 +47,4 @@ export const POST = publicRoute(async (req) => {
     targetType: 'oidc_client', targetId: client.id,
   })
   return NextResponse.json(tokens, { headers: NO_STORE })
-})
+}, { integration: true })
