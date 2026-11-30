@@ -438,3 +438,59 @@ func TestIncidentService(t *testing.T) {
 		t.Fatalf("not a URL: %v", err)
 	}
 }
+
+func TestMetricsExport(t *testing.T) {
+	base := func(extra map[string]string) map[string]string {
+		m := map[string]string{"STRATUM_CONFIG_FILE": "/etc/stratum.yaml"}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	c, err := Load(envOf(base(nil)))
+	if err != nil || c.MetricsEndpoint != "" {
+		t.Fatalf("off by default: %q %v", c.MetricsEndpoint, err)
+	}
+	c, _ = Load(envOf(base(map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": "http://collector:4318"})))
+	if c.MetricsEndpoint != "" {
+		t.Fatal("the traces' endpoint alone does not push metrics")
+	}
+	c, err = Load(envOf(base(map[string]string{
+		"OTEL_METRICS_EXPORTER":              "otlp",
+		"OTEL_EXPORTER_OTLP_ENDPOINT":        "http://collector:4318/",
+		"OTEL_EXPORTER_OTLP_HEADERS":         "api-key=a%20b",
+		"OTEL_EXPORTER_OTLP_METRICS_HEADERS": "x-team=gw",
+		"OTEL_SERVICE_NAME":                  "gw-eu",
+		"OTEL_METRIC_EXPORT_INTERVAL":        "15000",
+	})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.MetricsEndpoint != "http://collector:4318/v1/metrics" || c.MetricsHeaders["api-key"] != "a b" || c.MetricsHeaders["x-team"] != "gw" {
+		t.Fatalf("%q %v", c.MetricsEndpoint, c.MetricsHeaders)
+	}
+	if c.MetricsInterval != 15*time.Second || c.MetricsTimeout != 30*time.Second {
+		t.Fatalf("%v %v", c.MetricsInterval, c.MetricsTimeout)
+	}
+	if len(c.MetricsResource) == 0 || c.MetricsResource[0] != [2]string{"service.name", "gw-eu"} {
+		t.Fatalf("%v", c.MetricsResource)
+	}
+	c, _ = Load(envOf(base(map[string]string{"OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "https://otlp.example.com/v1/metrics"})))
+	if c.MetricsEndpoint != "https://otlp.example.com/v1/metrics" {
+		t.Fatalf("its own endpoint, as is: %q", c.MetricsEndpoint)
+	}
+	c, _ = Load(envOf(base(map[string]string{"OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "https://x/v1/metrics", "OTEL_METRICS_EXPORTER": "none"})))
+	if c.MetricsEndpoint != "" {
+		t.Fatal("none turns it off")
+	}
+	for _, bad := range []map[string]string{
+		{"OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "collector:4318"},
+		{"OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "http://a:4318/v1/metrics", "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL": "grpc"},
+		{"OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "http://a:4318/v1/metrics", "OTEL_METRIC_EXPORT_INTERVAL": "10"},
+		{"OTEL_METRICS_EXPORTER": "console"},
+	} {
+		if _, err := Load(envOf(base(bad))); err == nil {
+			t.Errorf("accepted %v", bad)
+		}
+	}
+}

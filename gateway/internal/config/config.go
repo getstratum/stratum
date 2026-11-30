@@ -121,6 +121,15 @@ type Config struct {
 	TracesInterval   time.Duration
 	TracePropagation bool
 
+	// Metrics pushed to an OpenTelemetry collector (OTLP/HTTP, JSON), the
+	// same /metrics serves (internal/otlpmetrics). Empty MetricsEndpoint:
+	// only /metrics, for Prometheus to scrape.
+	MetricsEndpoint string
+	MetricsHeaders  map[string]string
+	MetricsResource [][2]string
+	MetricsInterval time.Duration
+	MetricsTimeout  time.Duration
+
 	// Shared quota store (optional). Empty ValkeyURL means local counters.
 	ValkeyURL         string
 	ValkeyPassword    string // overrides the password in ValkeyURL
@@ -224,6 +233,7 @@ func Load(getenv func(string) string) (*Config, error) {
 	}
 	c.validateDecision(e)
 	c.loadTraces(e)
+	c.loadMetricsExport(e)
 
 	if k := e.str("STRATUM_SNAPSHOT_KEY", ""); k != "" {
 		key, err := hex.DecodeString(k)
@@ -561,6 +571,24 @@ func (c *Config) loadTraces(e *env) {
 	if c.TracesSampler, err = trace.ParseSampler(e.str("OTEL_TRACES_SAMPLER", ""), e.str("OTEL_TRACES_SAMPLER_ARG", "")); err != nil {
 		e.fail(err.Error())
 	}
+	for _, kv := range resource(e) {
+		c.TracesResource = append(c.TracesResource, trace.Attr{Key: kv[0], Value: kv[1]})
+	}
+	c.TracesTimeout = e.millis("OTEL_EXPORTER_OTLP_TRACES_TIMEOUT", e.millis("OTEL_EXPORTER_OTLP_TIMEOUT", 10*time.Second))
+	c.TracesQueue = e.int("OTEL_BSP_MAX_QUEUE_SIZE", 2048)
+	c.TracesBatch = e.int("OTEL_BSP_MAX_EXPORT_BATCH_SIZE", 512)
+	c.TracesInterval = e.millis("OTEL_BSP_SCHEDULE_DELAY", 5*time.Second)
+	if c.TracesQueue < 1 || c.TracesBatch < 1 || c.TracesBatch > c.TracesQueue {
+		e.fail("OTEL_BSP_MAX_EXPORT_BATCH_SIZE must be between 1 and OTEL_BSP_MAX_QUEUE_SIZE")
+	}
+	if c.TracesTimeout <= 0 || c.TracesInterval <= 0 {
+		e.fail("OTEL_EXPORTER_OTLP_TIMEOUT and OTEL_BSP_SCHEDULE_DELAY must be positive (milliseconds)")
+	}
+}
+
+// resource is OTEL_RESOURCE_ATTRIBUTES with OTEL_SERVICE_NAME (default
+// stratum-gateway), sorted by key: the same for traces and metrics.
+func resource(e *env) [][2]string {
 	res := pairs(e, "OTEL_RESOURCE_ATTRIBUTES")
 	if name := e.str("OTEL_SERVICE_NAME", ""); name != "" {
 		res["service.name"] = name
@@ -573,18 +601,55 @@ func (c *Config) loadTraces(e *env) {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
+	out := make([][2]string, 0, len(keys))
 	for _, k := range keys {
-		c.TracesResource = append(c.TracesResource, trace.Attr{Key: k, Value: res[k]})
+		out = append(out, [2]string{k, res[k]})
 	}
-	c.TracesTimeout = e.millis("OTEL_EXPORTER_OTLP_TRACES_TIMEOUT", e.millis("OTEL_EXPORTER_OTLP_TIMEOUT", 10*time.Second))
-	c.TracesQueue = e.int("OTEL_BSP_MAX_QUEUE_SIZE", 2048)
-	c.TracesBatch = e.int("OTEL_BSP_MAX_EXPORT_BATCH_SIZE", 512)
-	c.TracesInterval = e.millis("OTEL_BSP_SCHEDULE_DELAY", 5*time.Second)
-	if c.TracesQueue < 1 || c.TracesBatch < 1 || c.TracesBatch > c.TracesQueue {
-		e.fail("OTEL_BSP_MAX_EXPORT_BATCH_SIZE must be between 1 and OTEL_BSP_MAX_QUEUE_SIZE")
+	return out
+}
+
+// loadMetricsExport reads the OpenTelemetry SDK's variables for metrics.
+// Unlike the SDKs, pushing them is asked for: OTEL_EXPORTER_OTLP_METRICS_ENDPOINT,
+// or OTEL_METRICS_EXPORTER=otlp with OTEL_EXPORTER_OTLP_ENDPOINT (plus
+// /v1/metrics). A collector set up for traces alone would refuse them every
+// minute. http/json only; its headers, OTEL_METRIC_EXPORT_INTERVAL (60 s)
+// and OTEL_METRIC_EXPORT_TIMEOUT (30 s).
+func (c *Config) loadMetricsExport(e *env) {
+	exporter := strings.ToLower(e.str("OTEL_METRICS_EXPORTER", ""))
+	if exporter != "" && exporter != "otlp" && exporter != "none" && exporter != "prometheus" {
+		e.fail("OTEL_METRICS_EXPORTER must be otlp, prometheus or none")
 	}
-	if c.TracesTimeout <= 0 || c.TracesInterval <= 0 {
-		e.fail("OTEL_EXPORTER_OTLP_TIMEOUT and OTEL_BSP_SCHEDULE_DELAY must be positive (milliseconds)")
+	endpoint := e.str("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "")
+	if endpoint == "" && exporter == "otlp" {
+		if base := strings.TrimRight(e.str("OTEL_EXPORTER_OTLP_ENDPOINT", ""), "/"); base != "" {
+			endpoint = base + "/v1/metrics"
+		}
+	}
+	// prometheus or none: only /metrics, which is always there.
+	if exporter == "none" || exporter == "prometheus" || endpoint == "" {
+		return
+	}
+	if u, err := url.Parse(endpoint); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		e.fail(fmt.Sprintf("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: %q is not an http(s) URL", endpoint))
+		return
+	}
+	proto := strings.ToLower(e.str("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", e.str("OTEL_EXPORTER_OTLP_PROTOCOL", "http/json")))
+	if proto != "http/json" {
+		e.fail(fmt.Sprintf("OTEL_EXPORTER_OTLP_PROTOCOL: %q is not supported; the gateway sends http/json (a collector takes it on its OTLP/HTTP port, 4318)", proto))
+	}
+	c.MetricsEndpoint = endpoint
+	c.MetricsHeaders = map[string]string{}
+	for k, v := range pairs(e, "OTEL_EXPORTER_OTLP_HEADERS") {
+		c.MetricsHeaders[k] = v
+	}
+	for k, v := range pairs(e, "OTEL_EXPORTER_OTLP_METRICS_HEADERS") {
+		c.MetricsHeaders[k] = v
+	}
+	c.MetricsResource = resource(e)
+	c.MetricsInterval = e.millis("OTEL_METRIC_EXPORT_INTERVAL", 60*time.Second)
+	c.MetricsTimeout = e.millis("OTEL_METRIC_EXPORT_TIMEOUT", e.millis("OTEL_EXPORTER_OTLP_METRICS_TIMEOUT", 30*time.Second))
+	if c.MetricsInterval < time.Second || c.MetricsTimeout <= 0 {
+		e.fail("OTEL_METRIC_EXPORT_INTERVAL must be at least 1000 (milliseconds) and OTEL_METRIC_EXPORT_TIMEOUT positive")
 	}
 }
 

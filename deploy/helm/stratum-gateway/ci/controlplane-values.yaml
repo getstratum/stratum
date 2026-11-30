@@ -6,6 +6,10 @@ metrics:
     enabled: true
   prometheusRule:
     enabled: true
+  otlp:
+    endpoint: http://otel-collector.observability:4318/v1/metrics
+    intervalSeconds: 30
+    headersSecret: otlp-headers
 quota:
   valkey:
     url: rediss://valkey.stratum.svc:6379/0

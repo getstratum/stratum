@@ -38,6 +38,10 @@ Back up the database before you upgrade.
   gateways and alerts ([console/metrics.md](console/metrics.md)). Grafana
   dashboards and alerting rules in `deploy/observability/`; the console's
   chart makes a ServiceMonitor with `metrics.serviceMonitor.enabled`.
+- **The gateways push their metrics over OTLP** when asked
+  (`OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`; the chart's
+  `metrics.otlp.endpoint`), for backends without a Prometheus. Off unless
+  set: the traces' endpoint alone does not turn it on.
 
 ## From 0.9 to 1.0
 

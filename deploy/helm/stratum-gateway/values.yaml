@@ -195,6 +195,18 @@ metrics:
     enabled: false
     interval: 30s
     labels: {}
+  # The same metrics pushed to an OpenTelemetry collector or any OTLP
+  # backend (OTLP/HTTP in JSON), besides /metrics: for Datadog, New Relic,
+  # Dynatrace or Azure Monitor without a Prometheus in the middle.
+  # docs/console/metrics.md.
+  otlp:
+    # The full URL, e.g. http://otel-collector.observability:4318/v1/metrics.
+    endpoint: ""
+    intervalSeconds: 60
+    # A Secret whose key holds OTEL_EXPORTER_OTLP_METRICS_HEADERS
+    # ("api-key=<key>"), for a backend that needs one.
+    headersSecret: ""
+    headersSecretKey: headers
   # Alerting rules (PrometheusRule, Prometheus Operator CRDs): burn-rate
   # alerts on the availability SLO, and gateway health. See README.
   prometheusRule:
