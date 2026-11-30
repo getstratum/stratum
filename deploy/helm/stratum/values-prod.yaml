@@ -6,13 +6,14 @@
 #
 # Before installing:
 #   - the Secrets (secrets.mode existing): stratum-control-plane
-#     (DATABASE_URL, STRATUM_ENCRYPTION_KEY) and stratum-gateway
+#     (DATABASE_URL, STRATUM_ENCRYPTION_KEY, STRATUM_VALKEY_PASSWORD) and stratum-gateway
 #     (STRATUM_INSTANCE_ID, STRATUM_SYNC_TOKEN, STRATUM_SNAPSHOT_KEY,
 #     STRATUM_VALKEY_PASSWORD), by kubectl or externalSecrets;
 #   - PostgreSQL 16 with high availability: a managed service (Multi-AZ,
 #     regional) or postgresql.mode cnpg with backups to object storage;
 #   - Valkey or Redis with a replica behind a stable endpoint (managed, or
-#     valkey.enabled with replicas): gateway.quota.valkey.url;
+#     valkey.enabled with replicas): gateway.quota.valkey.url and
+#     control-plane.valkey.url (STRATUM_VALKEY_PASSWORD in both Secrets);
 #   - the console's first Owner and this gateway's registration: bootstrap
 #     once (bootstrap.enabled with orgName and ownerEmail, then off), or
 #     stratum-admin create-owner and Gateways in the console.
@@ -45,6 +46,9 @@ gateway:
 
 control-plane:
   replicaCount: 2
+  # The same Valkey: the replicas share the API v1's rate limit.
+  valkey:
+    url: ""   # rediss://<your Valkey>:6379/0
 
 expose:
   type: ingress

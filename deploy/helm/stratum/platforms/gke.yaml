@@ -24,6 +24,10 @@ postgresql:
 # DATABASE_URL then points at 127.0.0.1:5432 with sslmode=disable (the
 # proxy encrypts). Workload Identity gives it the Cloud SQL Client role.
 control-plane:
+  # The gateway's Valkey: the console's replicas share the API's rate limit.
+  valkey:
+    url: ""   # rediss://<Memorystore IP>:6379/0
+    caConfigMap: valkey-ca
   sidecars:
     - name: cloud-sql-proxy
       image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.14.1

@@ -24,6 +24,7 @@ const { SCOPES } = await import('../lib/service-token-scopes.js')
 const { OPERATIONS, byId, match, handlerOf } = await import('../lib/api-v1/routes.js')
 const { dispatch } = await import('../lib/api-v1/dispatch.js')
 const { take, resetRateLimits } = await import('../lib/api-v1/rate-limit.js')
+const { Valkey, valkeyConfig, parseReply } = await import('../lib/valkey.js')
 const { tagMatches, etagOf, decodeCursor } = await import('../lib/api-v1/http.js')
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -106,20 +107,22 @@ test('paths: a literal segment wins, other methods are named, encoded parameters
   assert.equal(match('GET', '/teams/1/2'), null)
 })
 
-test('the rate limit: a window of 60 s per key, said in RateLimit fields', () => {
+test('the rate limit: windows of 60 s on the clock per key, said in RateLimit fields', async () => {
   resetRateLimits()
-  const t0 = 1_000_000
-  const a = take('k', { now: t0, quota: 2 })
+  const t0 = 60_000 * 1000 // the start of a window
+  const at = (dt, key = 'k', quota = 2) => take(key, { now: t0 + dt, quota, store: null })
+  const a = await at(0)
   assert.equal(a.ok, true)
   assert.equal(a.headers['RateLimit-Policy'], '"default";q=2;w=60')
   assert.equal(a.headers.RateLimit, '"default";r=1;t=60')
-  assert.equal(take('k', { now: t0 + 1000, quota: 2 }).headers.RateLimit, '"default";r=0;t=59')
-  const no = take('k', { now: t0 + 30_500, quota: 2 })
+  assert.equal((await at(1000)).headers.RateLimit, '"default";r=0;t=59')
+  const no = await at(30_500)
   assert.equal(no.ok, false)
   assert.equal(no.retryAfter, 30)
-  assert.equal(take('other', { now: t0 + 30_500, quota: 2 }).ok, true, 'per key')
-  assert.equal(take('k', { now: t0 + 60_000, quota: 2 }).ok, true, 'a new window')
-  assert.equal(take('k', { now: t0, quota: 0 }).ok, true, '0 turns it off')
+  assert.equal(no.headers.RateLimit, '"default";r=0;t=30')
+  assert.equal((await at(30_500, 'other')).ok, true, 'per key')
+  assert.equal((await at(60_000)).ok, true, 'the next window')
+  assert.equal((await take('k', { now: t0, quota: 0, store: null })).ok, true, '0 turns it off')
   resetRateLimits()
 })
 

@@ -54,6 +54,9 @@ cnpg:
 # requests), so one instance that restarts with its data is enough.
 valkey:
   enabled: true
+control-plane:
+  valkey:
+    url: redis://stratum-valkey:6379/0
 gateway:
   quota:
     valkey:

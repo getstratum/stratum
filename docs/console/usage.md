@@ -30,7 +30,7 @@ dimension: team, agent, application, person, model, provider or label.
 - **Who sees what:** the same as the rest of the usage views. A team manager
   sees their team only.
 
-API: `GET /api/consumption?by=team|agent|app|user|model|provider|label` with
+API: `GET /api/v1/usage?by=team|agent|app|user|model|provider|label` with
 the period (`from`/`to` or `period`) and at most one filter (`team`, `agent`,
 `app`, `user`, `model` as `provider/model`, `provider`, `label`). Rows by
 `app` carry `people`. Permission `usage.read`.
@@ -71,7 +71,7 @@ They are stored in `request_logs` (`impact_*`, migration 032) and shown:
   price, to compare models for the same job.
 - **Inicio:** the period's emissions.
 
-`GET /api/consumption` returns them as `impact` on the totals and on each
+`GET /api/v1/usage` returns them as `impact` on the totals and on each
 row: `gwp_g`, `energy_wh` and `water_ml` as `{min, max}` (null when nothing
 in the group has an estimate), `estimated` and `missing` (requests with
 output and no estimate), and `co2` (the middle, in g) per day.

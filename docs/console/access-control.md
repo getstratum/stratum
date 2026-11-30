@@ -155,8 +155,9 @@ What a token does is in the audit log as `token:<name>`, role `service`,
 refusals included. Revoking takes effect at the next request; an expired
 token answers 401 like an unknown one.
 
-Integrations use the [console API v1](api-v1.md) (`/api/v1`), whose
-contract names the permission each operation needs.
+A token works only through the [console API v1](api-v1.md) (`/api/v1`),
+whose contract names the permission each operation needs; the console's
+own routes under `/api` refuse it.
 
 ## Enforcement
 
@@ -293,8 +294,8 @@ console, and every request refused by a permission check, with who, when, from
 which address and on what. It never holds passwords, keys or credentials.
 Rows cannot be updated or deleted (a trigger refuses it), except those of an
 organization whose deletion is due, which go with it; retention is done by
-an operator with `TRUNCATE` or partition drops. `GET /api/audit` reads an
-organization's log (Owner, Admin, Auditor); the console's **Audit log** page
+an operator with `TRUNCATE` or partition drops. `GET /api/v1/audit-events`
+reads an organization's log (Owner, Admin, Auditor); the console's **Audit log** page
 shows it, newest first, with a filter for refusals and failures.
 
 Pages hide the buttons for changes the signed-in person may not make (they

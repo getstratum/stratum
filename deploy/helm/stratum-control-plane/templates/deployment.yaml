@@ -117,6 +117,18 @@ spec:
             - name: STRATUM_ALERT_FROM
               value: {{ . | quote }}
             {{- end }}
+            - name: STRATUM_API_RATE_PER_MIN
+              value: {{ .Values.console.api.ratePerMinute | toString | quote }}
+            {{- with .Values.valkey.url }}
+            - name: STRATUM_VALKEY_URL
+              value: {{ . | quote }}
+            {{- end }}
+            - name: STRATUM_VALKEY_KEY_PREFIX
+              value: {{ .Values.valkey.keyPrefix | quote }}
+            {{- if .Values.valkey.caConfigMap }}
+            - name: STRATUM_VALKEY_CA_FILE
+              value: /etc/stratum-valkey-ca/ca.crt
+            {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -168,6 +180,11 @@ spec:
               mountPath: /app/.next/cache
             - name: tmp
               mountPath: /tmp
+            {{- if .Values.valkey.caConfigMap }}
+            - name: valkey-ca
+              mountPath: /etc/stratum-valkey-ca
+              readOnly: true
+            {{- end }}
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -182,6 +199,14 @@ spec:
         - name: migrate-tmp
           emptyDir:
             sizeLimit: 16Mi
+        {{- end }}
+        {{- with .Values.valkey.caConfigMap }}
+        - name: valkey-ca
+          configMap:
+            name: {{ . }}
+            items:
+              - key: ca.crt
+                path: ca.crt
         {{- end }}
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}

@@ -14,6 +14,7 @@ const pg = (await import('pg')).default
 const { hashPassword } = await import('../lib/password.js')
 const { closeDb } = await import('../lib/db.js')
 const { parseNewToken, bearerToken, SCOPES } = await import('../lib/service-tokens.js')
+const { VIA_API_V1 } = await import('../lib/route.js')
 
 const url = process.env.DATABASE_URL
 const skip = url ? false : 'DATABASE_URL not set'
@@ -23,7 +24,9 @@ const orgs = []
 const sql = async (text, params = []) => (await db.query(text, params)).rows
 
 const mods = {}
-async function call(path, method, { as, token, body, params = {} } = {}) {
+// With a token, the route runs as the API v1 runs it (lib/api-v1/dispatch.js):
+// the only way a token reaches it. direct: as a request to /api itself.
+async function call(path, method, { as, token, body, params = {}, direct = false } = {}) {
   mods[path] ??= await import(`../app/api/${path}/route.js`)
   const headers = {}
   if (as) headers.cookie = `stratum_session=${as}`
@@ -32,6 +35,7 @@ async function call(path, method, { as, token, body, params = {} } = {}) {
   const req = new NextRequest(`http://console.test/api/${path}`, {
     method, headers, body: body !== undefined ? JSON.stringify(body) : undefined,
   })
+  if (token && !direct) VIA_API_V1.add(req)
   const res = await mods[path][method](req, { params: Promise.resolve(params) })
   const text = await res.text()
   return { status: res.status, body: text ? JSON.parse(text) : null, res }
@@ -121,6 +125,16 @@ test('a token reaches what its permissions allow, in its organization, recorded 
   assert.deepEqual(entry, { actor_label: 'token:scim', actor_role: 'service' })
   const ana = made.body.user.id
   assert.equal((await call('users/[id]', 'PATCH', { token, params: { id: ana }, body: { isActive: false } })).status, 200)
+})
+
+test('a token works only through /api/v1: the routes under /api are the console\'s', { skip }, async () => {
+  const r = await call('users', 'GET', { token, direct: true })
+  assert.equal(r.status, 404)
+  assert.equal(r.body.error, 'use_api_v1')
+  assert.match(r.body.message, /\/api\/v1/)
+  const { dispatch } = await import('../lib/api-v1/dispatch.js')
+  const v1 = await dispatch(new NextRequest('http://console.test/api/v1/users', { headers: { authorization: `Bearer ${token}` } }))
+  assert.equal(v1.status, 200)
 })
 
 test('a token is never a person: no Owners, passwords, personal keys, MFA resets or tokens', { skip }, async () => {

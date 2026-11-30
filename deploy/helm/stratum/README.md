@@ -55,9 +55,11 @@ and after an uninstall. **Copy `stratum-control-plane` somewhere safe**: its
    `postgresql.mode: cnpg` (the CloudNativePG operator in the cluster) with
    `cnpg.backups`.
 2. Valkey or Redis with a replica behind one endpoint, for
-   `gateway.quota.valkey.url`.
+   `gateway.quota.valkey.url` and `control-plane.valkey.url` (the console's
+   replicas share the API v1's rate limit through it).
 3. The Secrets, by `kubectl` or `externalSecrets`:
-   `stratum-control-plane` (`DATABASE_URL`, `STRATUM_ENCRYPTION_KEY`) and
+   `stratum-control-plane` (`DATABASE_URL`, `STRATUM_ENCRYPTION_KEY`,
+   `STRATUM_VALKEY_PASSWORD`) and
    `stratum-gateway` (`STRATUM_INSTANCE_ID`, `STRATUM_SYNC_TOKEN`,
    `STRATUM_SNAPSHOT_KEY`, `STRATUM_VALKEY_PASSWORD`). The instance id and
    sync token are yours to choose (`dp_` and 32 hex characters;

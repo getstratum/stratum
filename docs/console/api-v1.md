@@ -45,24 +45,14 @@ new values of an enum may come in any release: clients ignore fields they do
 not know. A change that breaks this is v2, and v1 then stays for at least
 two minor releases.
 
-The console's routes (`/api/teams`, `/api/internal/providers`, ...) keep
-working as before for at least two minor releases after 1.1. They change
-with the console; integrations use `/api/v1`.
-
-| v1 | console route |
-|----|---------------|
-| `/gateways` | `/api/internal/instances` |
-| `/providers`, `/provider-types` | `/api/internal/providers` (`providers`, `presets`) |
-| `/usage` | `/api/consumption` |
-| `/requests` | `/api/logs` |
-| `/audit-events` | `/api/audit` |
-| `/agents/{id}/rotate-key`, `DELETE /agents/{id}/key` | `POST /api/agents/{id}` with `action` |
-| the rest | the same name under `/api` |
+The API v1 is the only way in for integrations. The routes under `/api`
+(`/api/teams`, `/api/internal/providers`, ...) are the console's own: they
+change with its screens, promise nothing, and refuse service tokens
+(`404`, `use_api_v1`).
 
 ## Bodies and answers
 
-JSON, `snake_case`: `team_id`, `monthly_budget_usd`, `is_active` (the
-console's routes take some in camelCase). Amounts of money and prices are
+JSON, `snake_case`: `team_id`, `monthly_budget_usd`, `is_active`. Amounts of money and prices are
 **strings** (`"12.500000"`), and so are counts that may pass 2^53
 (`requests_month`, `monthly_token_quota`): parse them as decimals. Times are
 RFC 3339 in UTC.
@@ -124,10 +114,15 @@ Every answer says the limit and what is left
     RateLimit: "default";r=599;t=60
 
 600 requests per minute per credential by default
-(`STRATUM_API_RATE_PER_MIN` in the console; `0` turns it off). Past it,
-`429` with `Retry-After` in seconds. It is counted in each console
-replica's memory: behind a balancer with N replicas a client may get up to
-N times as much. It keeps a runaway script from taking the console down; it
+(`STRATUM_API_RATE_PER_MIN` in the console; `0` turns it off), in windows
+of 60 seconds on the clock. Past it, `429` with `Retry-After` in seconds.
+
+With more than one console replica, give the console the gateways' Valkey
+(`STRATUM_VALKEY_URL`, `STRATUM_VALKEY_PASSWORD`; in the chart
+`control-plane.valkey.url`) and the replicas count together. Without it,
+or while it does not answer (it is given 250 ms), each replica counts on
+its own: behind a balancer with N replicas a client may get up to N times
+as much. The limit keeps a runaway script from taking the console down; it
 is not a quota, and a public console still wants a limit at its proxy.
 
 ## Problems
@@ -162,6 +157,7 @@ the console's routes name them.
 | <a id="invalid_token"></a>`invalid_token` | 401 | The token does not exist, expired or was revoked. |
 | <a id="forbidden"></a>`forbidden` | 403 | The token lacks the permission, or the role cannot do it. |
 | <a id="not_found"></a>`not_found` | 404 | No such object in the organization, or no such operation. |
+| <a id="use_api_v1"></a>`use_api_v1` | 404 | A service token sent to the console's own routes (`/api/...` outside `/api/v1`). |
 | <a id="method_not_allowed"></a>`method_not_allowed` | 405 | `Allow` lists what the path takes. |
 | <a id="conflict"></a>`conflict` | 409 | It clashes with what exists (a name in use, a policy still assigned). |
 | <a id="idempotency_key_in_use"></a>`idempotency_key_in_use` | 409 | The first request with this key is still running. |

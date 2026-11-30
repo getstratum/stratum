@@ -148,6 +148,12 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U stratum" --health-interval 2s --health-timeout 2s --health-retries 15
+      # Real Valkey for the API v1's shared rate limit (test/valkey.test.mjs).
+      valkey:
+        image: valkey/valkey:8.1-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "valkey-cli ping" --health-interval 2s --health-timeout 2s --health-retries 15
     defaults:
       run:
         working-directory: control-plane/dashboard
@@ -176,6 +182,7 @@ jobs:
       - name: tests against PostgreSQL (sync, console access control)
         env:
           DATABASE_URL: postgres://stratum:stratum@localhost:5432/stratum
+          STRATUM_TEST_VALKEY_URL: redis://localhost:6379/0
           SYNC_EXAMPLES_DIR: ${{ runner.temp }}/sync-responses
         run: mkdir -p "$SYNC_EXAMPLES_DIR" && npm test
       - name: sync responses from the tests match the contract

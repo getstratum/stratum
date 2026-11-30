@@ -1515,6 +1515,7 @@ export default {
   "se retira el {date}, en 1 día": "retires on {date}, in 1 day",
   "se retira el {date}, en {days} días": "retires on {date}, in {days} days",
   // lib/route
+  "Los tokens de servicio se usan en /api/v1 (docs/console/api-v1.md).": "Service tokens work through /api/v1 (docs/console/api-v1.md).",
   "Error interno.": "Internal error.",
   "Pedido de otro sitio rechazado.": "Request from another site rejected.",
   "El token no existe, venció o fue revocado.": "The token does not exist, expired or was revoked.",
