@@ -136,7 +136,7 @@ function UserModal({ user, teams, onSave, onClose }) {
       <div className="space-y-4">
         {!isEdit && (
           <Field label={L('Email *')}>
-            <Input type="email" placeholder="usuario@empresa.com" value={form.email}
+            <Input type="email" placeholder={L('usuario@empresa.com')} value={form.email}
               onChange={e => set('email', e.target.value)} autoFocus />
           </Field>
         )}
@@ -263,7 +263,7 @@ function InviteModal({ teams, onDone, onClose }) {
     <Modal title={L('Invitar por email')} onClose={onClose} width="max-w-lg">
       <div className="space-y-4">
         <Field label={L('Email *')}>
-          <Input type="email" placeholder="persona@empresa.com" value={form.email}
+          <Input type="email" placeholder={L('persona@empresa.com')} value={form.email}
             onChange={e => set('email', e.target.value)} autoFocus />
         </Field>
         <div className="grid grid-cols-2 gap-3">

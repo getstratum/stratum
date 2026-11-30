@@ -162,7 +162,7 @@ function AddModal({ presets, existing, onClose, onSaved }) {
         )}
         {custom && (
           <Field label={L('Nombre corto')} hint={L('Los clientes lo usan como modelo "{provider}/<modelo>". Minúsculas, números y guiones.', { provider })}>
-            <Input value={form.customName} onChange={e => set('customName', e.target.value)} placeholder="vllm-interno" />
+            <Input value={form.customName} onChange={e => set('customName', e.target.value)} placeholder={L('vllm-interno')} />
           </Field>
         )}
         <Field label={L('Nombre visible')}>

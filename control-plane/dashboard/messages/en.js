@@ -264,7 +264,7 @@ export default {
   "API key inválida.": "Invalid API key.",
   // app/api/internal/providers/test/route
   "Con una URL propia, se prueba desde un gateway.": "With a custom URL, it is tested from a gateway.",
-  "No se pudo descifrar la credencial guardada (¿cambió STRATUM_ENCRYPTION_KEY?). Reemplazala.": "Could not decrypt the stored credential (did STRATUM_ENCRYPTION_KEY change?). Replace it.",
+  "No se pudo descifrar la credencial guardada (¿cambió STRATUM_ENCRYPTION_KEY?). Reemplázala.": "Could not decrypt the stored credential (did STRATUM_ENCRYPTION_KEY change?). Replace it.",
   "La API key es obligatoria.": "The API key is required.",
   // app/api/invitations/[id]/route
   "Invitación no encontrada.": "Invitation not found.",
@@ -619,6 +619,8 @@ export default {
   "{n} filas": "{n} rows",
   "Limpiar filtros": "Clear filters",
   // app/mcp
+  "https://mcp.tickets.interno/mcp": "https://mcp.tickets.internal/mcp",
+  "Opcional.": "Optional.",
   "Valor": "Value",
   "Guardado: {secret_hint}. Vacío: queda el guardado.": "Saved: {secret_hint}. Empty: the saved one stays.",
   "Opcional. Se guarda cifrado y solo lo usa el gateway; los agentes nunca lo ven.": "Optional. Stored encrypted and used only by the gateway; agents never see it.",
@@ -668,6 +670,7 @@ export default {
   "Encabezado": "Header",
   "Donde va la credencial.": "Where the credential goes.",
   // app/models/Aliases
+  "rapido": "fast",
   "Subir {name}": "Move {name} up",
   "Bajar {name}": "Move {name} down",
   "Quitar {name}": "Remove {name}",
@@ -919,6 +922,7 @@ export default {
   "El nombre es requerido": "The name is required",
   "Elige al menos un modelo, o permite todos.": "Choose at least one model, or allow all.",
   // app/providers
+  "vllm-interno": "internal-vllm",
   "Probando…": "Testing…",
   "No se pudo probar.": "Could not test.",
   "Agregar proveedor": "Add provider",
@@ -1143,6 +1147,8 @@ export default {
   "sin dato": "no data",
   " · {missing} requests sin dato": " · {missing} requests without data",
   // app/users
+  "persona@empresa.com": "person@company.com",
+  "usuario@empresa.com": "user@company.com",
   "Miembro": "Member",
   "Email requerido": "Email required",
   "El usuario necesita contraseña o API key": "The user needs a password or an API key",

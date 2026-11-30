@@ -86,11 +86,11 @@ function ServerModal({ server, onClose, onSaved }) {
             <Input id="mcp-name" value={form.name} onChange={e => set('name', e.target.value.toLowerCase())} placeholder="tickets" autoFocus />
           </Field>
         )}
-        <Field label={L('Para qué es')} hint="Opcional.">
+        <Field label={L('Para qué es')} hint={L('Opcional.')}>
           <Input id="mcp-description" value={form.description} onChange={e => set('description', e.target.value)} placeholder={L('Crear y buscar tickets de soporte')} />
         </Field>
         <Field label="URL" hint={L('El endpoint Streamable HTTP del servidor, como lo alcanza el gateway desde tu red. La consola nunca lo llama.')}>
-          <Input id="mcp-url" value={form.url} onChange={e => set('url', e.target.value)} placeholder="https://mcp.tickets.interno/mcp" />
+          <Input id="mcp-url" value={form.url} onChange={e => set('url', e.target.value)} placeholder={L('https://mcp.tickets.interno/mcp')} />
         </Field>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Field label={L('Encabezado')} hint={L('Donde va la credencial.')}>

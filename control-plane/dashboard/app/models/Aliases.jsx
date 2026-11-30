@@ -72,7 +72,7 @@ function AliasModal({ alias, options, onClose, onSaved }) {
       <div className="space-y-4">
         {!editing && (
           <Field label={L('Nombre')} hint={L('Lo que piden las aplicaciones y los agentes: stratum/nombre. Minúsculas, números, punto y guiones.')}>
-            <Input id="alias-name" value={name} onChange={e => setName(e.target.value.toLowerCase())} placeholder="rapido" autoFocus />
+            <Input id="alias-name" value={name} onChange={e => setName(e.target.value.toLowerCase())} placeholder={L('rapido')} autoFocus />
           </Field>
         )}
         <Field label={L('Para qué es')} hint={L('Opcional. Lo ven quienes eligen la ruta.')}>

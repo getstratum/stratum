@@ -15,6 +15,10 @@ export const USER_COLUMNS = `
   (u.api_key_hash  IS NOT NULL) AS has_api_key,
   (u.totp_enabled_at IS NOT NULL) AS has_mfa,
   COALESCE(u.app_access, true) AS app_access, u.locale,
+  -- The organization's language (migration 055): Stratum Enterprise writes its
+  -- notices in it, and each person's, for what goes to them.
+  (SELECT o.locale FROM organizations o WHERE o.id = u.org_id) AS org_locale,
+  COALESCE(u.locale, (SELECT o.locale FROM organizations o WHERE o.id = u.org_id), 'es') AS effective_locale,
   t.id AS team_id, t.name AS team_name`
 
 export function newApiKey(prefix) {
