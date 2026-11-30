@@ -396,6 +396,11 @@ jobs:
           cd "$RUNNER_TEMP"
           bin/promtool check rules rules.yaml
           bin/promtool test rules prometheusrule.test.yaml
+      # The organization's rules for any Prometheus (deploy/observability).
+      - name: organization alerting rules
+        run: |
+          "$RUNNER_TEMP/bin/promtool" check rules deploy/observability/prometheus/*.rules.yaml
+          "$RUNNER_TEMP/bin/promtool" test rules deploy/observability/prometheus/*.test.yaml
       # The chart refuses values that would fail at run time.
       - name: control plane chart refuses incomplete values
         run: |
@@ -412,6 +417,7 @@ jobs:
           refuses "modelCatalogUrl must be" --set existingSecret=s --set console.modelCatalogUrl=http://example.com/models.json
           refuses "needs restartPolicy: Always" --set existingSecret=s --set 'sidecars[0].name=proxy' --set 'sidecars[0].image=x'
           refuses "ingress.hosts needs at least one host" --set existingSecret=s --set ingress.enabled=true
+          refuses "metrics.serviceMonitor.tokenSecret.name" --set existingSecret=s --set metrics.serviceMonitor.enabled=true
 
   charts-kind:
     name: charts on kind

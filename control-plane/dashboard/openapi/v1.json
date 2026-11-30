@@ -1404,6 +1404,53 @@
         }
       }
     },
+    "/metrics": {
+      "get": {
+        "operationId": "getMetrics",
+        "tags": [
+          "Usage"
+        ],
+        "summary": "The organization's figures for Prometheus",
+        "description": "This month's requests, errors, tokens and cost per team and per model, each team's budget and quota; with gateways.read, how long since each gateway synced; with alerts.read, when each alert last fired; with users.read, how many people and agents. The Prometheus text format (text/plain; version=0.0.4), never per person, recomputed at most every 30 s. docs/console/metrics.md lists the metrics.",
+        "security": [
+          {
+            "serviceToken": [
+              "usage.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "usage.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "usage.read",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "description": "Prometheus text exposition format 0.0.4."
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/model-aliases": {
       "get": {
         "operationId": "listModelAliases",

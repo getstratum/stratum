@@ -89,7 +89,7 @@ async function runLegacy(req, op, { params, query, body }) {
   } catch {
     json = undefined
   }
-  return { status: res.status, body: json, retryAfter: res.headers.get('retry-after') }
+  return { status: res.status, body: json, raw, type: res.headers.get('content-type'), retryAfter: res.headers.get('retry-after') }
 }
 
 const legacyProblem = ({ status, body }) => {
@@ -254,6 +254,9 @@ async function perform(req, url, op, params, headers) {
       out = { status: r.status, body: problem(p.status, p.code, p.message) }
     } else if (op.noContent) {
       out = { status: 204 }
+    } else if (op.raw) {
+      // Not JSON (the Prometheus text format): as the route wrote it.
+      out = { status: r.status, raw: r.raw, type: r.type }
     } else {
       out = { status: r.status, body: op.out ? op.out(r.body) : r.body }
       const reader = r.status === 201 && ITEM_OF.get(op.path)
@@ -291,6 +294,9 @@ export async function dispatch(req) {
     const out = await perform(req, url, m.op, m.params, headers)
     // An error of the console route (or its replay) is already a problem.
     if (out.status >= 400) return send(out.status, out.body, headers, PROBLEM_TYPE)
+    if (out.raw !== undefined) {
+      return new NextResponse(req.method === 'HEAD' ? null : out.raw, { status: out.status, headers: { ...headers, 'content-type': out.type, 'cache-control': 'no-store' } })
+    }
     if (req.method === 'GET' || req.method === 'HEAD') {
       const tag = etagOf(out.etagOp ? forEtag(out.etagOp, out.body) : out.body)
       headers.ETag = tag

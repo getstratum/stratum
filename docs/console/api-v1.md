@@ -57,6 +57,10 @@ JSON, `snake_case`: `team_id`, `monthly_budget_usd`, `is_active`. Amounts of mon
 (`requests_month`, `monthly_token_quota`): parse them as decimals. Times are
 RFC 3339 in UTC.
 
+`GET /metrics` is the exception: the organization's figures in the
+Prometheus text format, for Prometheus, Grafana or Datadog
+([metrics.md](metrics.md)).
+
 A created object answers `201` with the object and `Location` where it is
 read. Deleting answers `204`. A secret the API makes (an agent's API key)
 comes once, in the answer that made it, as `api_key`.

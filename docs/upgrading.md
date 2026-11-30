@@ -17,8 +17,8 @@ Back up the database before you upgrade.
   additive): Mi cuenta → Idioma, Mi organización → Idioma (Owner and
   Admin), and Usuarios → Editar for people who only use applications. The
   applications next to the console get it in the OpenID Connect claim
-  `locale` (scope `profile`); Spanish when nobody chose. The console stays
-  in Spanish for now. API: `PUT /api/session/locale`, `PATCH /api/org`,
+  `locale` (scope `profile`); Spanish when nobody chose. The console
+  speaks it too, English or Spanish. API: `PUT /api/session/locale`, `PATCH /api/org`,
   `locale` in `PATCH /api/users/:id` (null: the organization's).
 - **Console API v1** (migration 056, additive): `/api/v1`, the API for
   integrations, with its contract at `/api/v1/openapi.json` and a reference
@@ -32,6 +32,12 @@ Back up the database before you upgrade.
   (the chart: `control-plane.valkey.url`), and per replica without it. A
   service token with `teams.manage` can now also rename a team and change
   its policy; before, only its budget.
+- **The organization's figures for Prometheus**: `GET /api/v1/metrics`
+  with a service token (`usage.read`; `gateways.read`, `alerts.read`,
+  `users.read` add more): the month per team and model, budgets, quotas,
+  gateways and alerts ([console/metrics.md](console/metrics.md)). Grafana
+  dashboards and alerting rules in `deploy/observability/`; the console's
+  chart makes a ServiceMonitor with `metrics.serviceMonitor.enabled`.
 
 ## From 0.9 to 1.0
 

@@ -93,6 +93,19 @@ console:
   api:
     ratePerMinute: 600
 
+# The organization's figures for Prometheus: GET /api/v1/metrics with a
+# service token (docs/console/metrics.md). With the Prometheus Operator, a
+# ServiceMonitor; the token in a Secret of this namespace (usage.read, and
+# gateways.read, alerts.read, users.read for the rest of the figures).
+metrics:
+  serviceMonitor:
+    enabled: false
+    interval: 60s
+    labels: {}
+    tokenSecret:
+      name: ""
+      key: token
+
 # Valkey (or Redis), for what the console's replicas count together: the
 # API v1's rate limit. The gateways' own (gateway.quota.valkey) works. The
 # password goes in existingSecret as STRATUM_VALKEY_PASSWORD (or the whole
