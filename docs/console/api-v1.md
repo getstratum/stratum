@@ -63,7 +63,11 @@ Prometheus text format, for Prometheus, Grafana or Datadog
 
 A created object answers `201` with the object and `Location` where it is
 read. Deleting answers `204`. A secret the API makes (an agent's API key)
-comes once, in the answer that made it, as `api_key`.
+comes once, in the answer that made it, as `api_key` (a webhook's
+secret: `secret`).
+
+The events the console POSTs to a subscription are in the contract under
+`webhooks`, and how to verify them in [webhooks.md](webhooks.md).
 
 ## Collections and cursors
 

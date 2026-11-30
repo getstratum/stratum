@@ -74,6 +74,10 @@
       "description": "Consumption, cost and impact, grouped."
     },
     {
+      "name": "Webhooks",
+      "description": "Events of the organization POSTed to URLs, signed as Standard Webhooks says."
+    },
+    {
       "name": "People",
       "description": "The organization's people."
     }
@@ -3442,6 +3446,617 @@
           }
         }
       }
+    },
+    "/webhook-event-types": {
+      "get": {
+        "operationId": "listWebhookEventTypes",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "The events a webhook can take",
+        "security": [
+          {
+            "serviceToken": [
+              "webhooks.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "webhooks.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "webhooks.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEventTypePage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/webhooks": {
+      "get": {
+        "operationId": "listWebhooks",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "List webhooks",
+        "security": [
+          {
+            "serviceToken": [
+              "webhooks.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "webhooks.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "webhooks.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createWebhook",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Subscribe a URL to events",
+        "security": [
+          {
+            "serviceToken": [
+              "webhooks.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "webhooks.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "webhooks.manage",
+        "description": "Answers with its secret, once.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookCreated"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/webhooks/{id}": {
+      "get": {
+        "operationId": "getWebhook",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Read a webhook",
+        "security": [
+          {
+            "serviceToken": [
+              "webhooks.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "webhooks.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "webhooks.read",
+        "description": "Its ETag leaves out the delivery figures.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Webhook"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateWebhook",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Change a webhook",
+        "security": [
+          {
+            "serviceToken": [
+              "webhooks.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "webhooks.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "webhooks.manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Webhook"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteWebhook",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Delete a webhook and its deliveries",
+        "security": [
+          {
+            "serviceToken": [
+              "webhooks.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "webhooks.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "webhooks.manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/NoContent"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/webhooks/{id}/deliveries": {
+      "get": {
+        "operationId": "listWebhookDeliveries",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "What was sent to a webhook",
+        "security": [
+          {
+            "serviceToken": [
+              "webhooks.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "webhooks.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "webhooks.read",
+        "description": "Newest first, kept 30 days.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "delivered",
+                "failed"
+              ]
+            },
+            "description": "Only these."
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookDeliveryPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/webhooks/{id}/deliveries/{delivery_id}/resend": {
+      "post": {
+        "operationId": "resendWebhookDelivery",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Send a delivery again",
+        "security": [
+          {
+            "serviceToken": [
+              "webhooks.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "webhooks.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "webhooks.manage",
+        "description": "As a new delivery, with the same event id: a receiver that already took it can tell.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "name": "delivery_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookDeliveryResent"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/webhooks/{id}/rotate-secret": {
+      "post": {
+        "operationId": "rotateWebhookSecret",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Give a webhook a new secret",
+        "security": [
+          {
+            "serviceToken": [
+              "webhooks.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "webhooks.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "webhooks.manage",
+        "description": "The previous secret also signs for 24 hours: webhook-signature carries both, and receivers switch without losing events.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSecret"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/webhooks/{id}/test": {
+      "post": {
+        "operationId": "testWebhook",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Send a stratum.webhook.test event to it",
+        "security": [
+          {
+            "serviceToken": [
+              "webhooks.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "webhooks.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "webhooks.manage",
+        "description": "Queued for this webhook only; sent within seconds. 409 while it is off.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookTestQueued"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6363,6 +6978,834 @@
           "data",
           "next_cursor"
         ]
+      },
+      "Webhook": {
+        "type": "object",
+        "description": "A URL the organization's events are POSTed to, signed (docs/console/webhooks.md).",
+        "required": [
+          "id",
+          "url",
+          "event_types",
+          "enabled",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "description": {
+            "type": "string"
+          },
+          "event_types": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "stratum.alert.triggered",
+                "stratum.default_model.degraded",
+                "stratum.default_model.recovered",
+                "stratum.model.retiring",
+                "stratum.gateway.unhealthy",
+                "stratum.gateway.recovered",
+                "stratum.user.created",
+                "stratum.user.deactivated",
+                "stratum.audit.entry"
+              ]
+            }
+          },
+          "secret_hint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last characters of the secret."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "disabled_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "gone",
+              "failing",
+              null
+            ],
+            "description": "Why the console turned it off: gone (the receiver answered 410), failing (nothing delivered for 5 days)."
+          },
+          "last_success_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_failure_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "previous_secret_expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "After a rotation, until when the previous secret also signs."
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deliveries_24h": {
+            "type": "object",
+            "required": [
+              "delivered",
+              "failed",
+              "pending"
+            ],
+            "properties": {
+              "delivered": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              },
+              "pending": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "WebhookCreated": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Webhook"
+          },
+          {
+            "type": "object",
+            "required": [
+              "secret"
+            ],
+            "properties": {
+              "secret": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "whsec_...: verifies the signatures. Shown only here, once: a replay with the same Idempotency-Key shows null."
+              }
+            }
+          }
+        ]
+      },
+      "WebhookCreate": {
+        "type": "object",
+        "required": [
+          "url",
+          "event_types"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "https:// on a public address (docs/console/webhooks.md: private networks are refused unless the installation allows them)."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "event_types": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "stratum.alert.triggered",
+                "stratum.default_model.degraded",
+                "stratum.default_model.recovered",
+                "stratum.model.retiring",
+                "stratum.gateway.unhealthy",
+                "stratum.gateway.recovered",
+                "stratum.user.created",
+                "stratum.user.deactivated",
+                "stratum.audit.entry"
+              ]
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WebhookUpdate": {
+        "type": "object",
+        "description": "Only the fields sent change. enabled: true also clears disabled_reason.",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "event_types": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "stratum.alert.triggered",
+                "stratum.default_model.degraded",
+                "stratum.default_model.recovered",
+                "stratum.model.retiring",
+                "stratum.gateway.unhealthy",
+                "stratum.gateway.recovered",
+                "stratum.user.created",
+                "stratum.user.deactivated",
+                "stratum.audit.entry"
+              ]
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WebhookSecret": {
+        "type": "object",
+        "required": [
+          "secret",
+          "previous_secret_expires_at"
+        ],
+        "properties": {
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The new whsec_ secret, shown only here."
+          },
+          "previous_secret_expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WebhookEventType": {
+        "type": "object",
+        "required": [
+          "type",
+          "description"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "stratum.alert.triggered",
+              "stratum.default_model.degraded",
+              "stratum.default_model.recovered",
+              "stratum.model.retiring",
+              "stratum.gateway.unhealthy",
+              "stratum.gateway.recovered",
+              "stratum.user.created",
+              "stratum.user.deactivated",
+              "stratum.audit.entry"
+            ]
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "WebhookTestQueued": {
+        "type": "object",
+        "required": [
+          "event_id",
+          "delivery_id"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string"
+          },
+          "delivery_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "WebhookDelivery": {
+        "type": "object",
+        "required": [
+          "id",
+          "event_id",
+          "event_type",
+          "status",
+          "attempts",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "sending",
+              "delivered",
+              "failed"
+            ]
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "last_status": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_attempt_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "next_attempt_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it is tried again, while pending."
+          },
+          "delivered_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/WebhookEvent"
+          }
+        }
+      },
+      "WebhookDeliveryResent": {
+        "type": "object",
+        "required": [
+          "delivery"
+        ],
+        "properties": {
+          "delivery": {
+            "$ref": "#/components/schemas/WebhookDelivery"
+          }
+        }
+      },
+      "WebhookPage": {
+        "type": "object",
+        "required": [
+          "data",
+          "next_cursor"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Webhook"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        }
+      },
+      "WebhookEventTypePage": {
+        "type": "object",
+        "required": [
+          "data",
+          "next_cursor"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookEventType"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        }
+      },
+      "WebhookDeliveryPage": {
+        "type": "object",
+        "required": [
+          "data",
+          "next_cursor"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookDelivery"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        }
+      },
+      "WebhookEvent": {
+        "type": "object",
+        "description": "What is POSTed: a CloudEvent (structured, JSON), signed with the headers webhook-id, webhook-timestamp and webhook-signature (Standard Webhooks).",
+        "required": [
+          "specversion",
+          "id",
+          "source",
+          "type",
+          "time",
+          "datacontenttype",
+          "data"
+        ],
+        "properties": {
+          "specversion": {
+            "type": "string",
+            "enum": [
+              "1.0"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "evt_...: also webhook-id; the same on every attempt and on a resend."
+          },
+          "source": {
+            "type": "string",
+            "description": "urn:stratum:organization:<id>"
+          },
+          "type": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "datacontenttype": {
+            "type": "string",
+            "enum": [
+              "application/json"
+            ]
+          },
+          "subject": {
+            "type": "string",
+            "description": "What it is about: a team, a gateway, a person, a policy, a model."
+          },
+          "data": {
+            "type": "object"
+          }
+        }
+      },
+      "WebhookAlertTriggeredData": {
+        "type": "object",
+        "description": "data of stratum.alert.triggered.",
+        "required": [
+          "alert_id",
+          "alert_type",
+          "threshold_pct",
+          "team_id",
+          "team",
+          "used",
+          "limit",
+          "pct",
+          "unit"
+        ],
+        "properties": {
+          "alert_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alert_type": {
+            "type": "string",
+            "description": "budget or quota."
+          },
+          "threshold_pct": {
+            "type": "integer"
+          },
+          "team_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "null: an alert of the whole organization."
+          },
+          "team": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "used": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "pct": {
+            "type": "number",
+            "description": "used / limit, in percent, one decimal."
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "usd",
+              "tokens"
+            ]
+          }
+        }
+      },
+      "WebhookDefaultModelData": {
+        "type": "object",
+        "description": "data of stratum.default_model.degraded and stratum.default_model.recovered.",
+        "required": [
+          "policy_id",
+          "policy",
+          "default_model",
+          "state",
+          "detail"
+        ],
+        "properties": {
+          "policy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "policy": {
+            "type": "string"
+          },
+          "default_model": {
+            "type": "string",
+            "description": "provider/model"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "degraded",
+              "falling_back",
+              "unusable",
+              "ok"
+            ]
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What is wrong, in English; null when it works again."
+          }
+        }
+      },
+      "WebhookModelRetiringData": {
+        "type": "object",
+        "description": "data of stratum.model.retiring: once a month before, once a week before.",
+        "required": [
+          "provider",
+          "model_id",
+          "name",
+          "deprecated_on",
+          "days",
+          "stage",
+          "policies",
+          "routes",
+          "teams"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deprecated_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "days": {
+            "type": "integer",
+            "description": "Days left."
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "month",
+              "week"
+            ]
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Policies that allow it, by name."
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Routes that use it."
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Teams that used it, by name."
+          }
+        }
+      },
+      "WebhookGatewayData": {
+        "type": "object",
+        "description": "data of stratum.gateway.unhealthy and stratum.gateway.recovered.",
+        "required": [
+          "gateway_id",
+          "name",
+          "last_seen_at"
+        ],
+        "properties": {
+          "gateway_id": {
+            "type": "string",
+            "description": "The gateway's id, as GET /gateways gives it."
+          },
+          "name": {
+            "type": "string"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "unhealthy_since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Only in stratum.gateway.recovered."
+          }
+        }
+      },
+      "WebhookUserCreatedData": {
+        "type": "object",
+        "description": "data of stratum.user.created.",
+        "required": [
+          "user_id",
+          "email",
+          "role",
+          "team_id",
+          "by"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "by": {
+            "type": "string",
+            "description": "Who did it, as the audit log says."
+          }
+        }
+      },
+      "WebhookUserDeactivatedData": {
+        "type": "object",
+        "description": "data of stratum.user.deactivated.",
+        "required": [
+          "user_id",
+          "email",
+          "by"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "by": {
+            "type": "string"
+          }
+        }
+      },
+      "WebhookAuditEntryData": {
+        "type": "object",
+        "description": "data of stratum.audit.entry: the entry, as GET /audit-events gives it.",
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "actor_role",
+          "action",
+          "target_type",
+          "target_id",
+          "result",
+          "ip",
+          "details"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actor_role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "action": {
+            "type": "string"
+          },
+          "target_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "denied",
+              "failed"
+            ]
+          },
+          "ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "details": {
+            "type": "object"
+          }
+        }
+      },
+      "WebhookTestData": {
+        "type": "object",
+        "description": "data of stratum.webhook.test.",
+        "required": [
+          "message",
+          "webhook_id"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "webhook_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -6514,6 +7957,698 @@
           },
           "RateLimit-Policy": {
             "$ref": "#/components/headers/RateLimitPolicy"
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "stratum.alert.triggered": {
+      "post": {
+        "summary": "An alert reached its threshold.",
+        "operationId": "event_alert_triggered",
+        "parameters": [
+          {
+            "name": "webhook-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "v1,<base64 HMAC-SHA256 of id.timestamp.body>; two, space-separated, for a day after a rotation."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WebhookEvent"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "stratum.alert.triggered"
+                        ]
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/WebhookAlertTriggeredData"
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Taken. Any 2xx is; anything else is tried again, 410 turns the webhook off."
+          }
+        }
+      }
+    },
+    "stratum.default_model.degraded": {
+      "post": {
+        "summary": "A policy's default model stopped working as set.",
+        "operationId": "event_default_model_degraded",
+        "parameters": [
+          {
+            "name": "webhook-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "v1,<base64 HMAC-SHA256 of id.timestamp.body>; two, space-separated, for a day after a rotation."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WebhookEvent"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "stratum.default_model.degraded"
+                        ]
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/WebhookDefaultModelData"
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Taken. Any 2xx is; anything else is tried again, 410 turns the webhook off."
+          }
+        }
+      }
+    },
+    "stratum.default_model.recovered": {
+      "post": {
+        "summary": "A policy's default model works again.",
+        "operationId": "event_default_model_recovered",
+        "parameters": [
+          {
+            "name": "webhook-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "v1,<base64 HMAC-SHA256 of id.timestamp.body>; two, space-separated, for a day after a rotation."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WebhookEvent"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "stratum.default_model.recovered"
+                        ]
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/WebhookDefaultModelData"
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Taken. Any 2xx is; anything else is tried again, 410 turns the webhook off."
+          }
+        }
+      }
+    },
+    "stratum.model.retiring": {
+      "post": {
+        "summary": "A model the organization uses or allows retires soon.",
+        "operationId": "event_model_retiring",
+        "parameters": [
+          {
+            "name": "webhook-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "v1,<base64 HMAC-SHA256 of id.timestamp.body>; two, space-separated, for a day after a rotation."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WebhookEvent"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "stratum.model.retiring"
+                        ]
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/WebhookModelRetiringData"
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Taken. Any 2xx is; anything else is tried again, 410 turns the webhook off."
+          }
+        }
+      }
+    },
+    "stratum.gateway.unhealthy": {
+      "post": {
+        "summary": "A gateway has not synced for more than 10 minutes.",
+        "operationId": "event_gateway_unhealthy",
+        "parameters": [
+          {
+            "name": "webhook-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "v1,<base64 HMAC-SHA256 of id.timestamp.body>; two, space-separated, for a day after a rotation."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WebhookEvent"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "stratum.gateway.unhealthy"
+                        ]
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/WebhookGatewayData"
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Taken. Any 2xx is; anything else is tried again, 410 turns the webhook off."
+          }
+        }
+      }
+    },
+    "stratum.gateway.recovered": {
+      "post": {
+        "summary": "A gateway syncs again.",
+        "operationId": "event_gateway_recovered",
+        "parameters": [
+          {
+            "name": "webhook-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "v1,<base64 HMAC-SHA256 of id.timestamp.body>; two, space-separated, for a day after a rotation."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WebhookEvent"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "stratum.gateway.recovered"
+                        ]
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/WebhookGatewayData"
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Taken. Any 2xx is; anything else is tried again, 410 turns the webhook off."
+          }
+        }
+      }
+    },
+    "stratum.user.created": {
+      "post": {
+        "summary": "A person was created.",
+        "operationId": "event_user_created",
+        "parameters": [
+          {
+            "name": "webhook-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "v1,<base64 HMAC-SHA256 of id.timestamp.body>; two, space-separated, for a day after a rotation."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WebhookEvent"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "stratum.user.created"
+                        ]
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/WebhookUserCreatedData"
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Taken. Any 2xx is; anything else is tried again, 410 turns the webhook off."
+          }
+        }
+      }
+    },
+    "stratum.user.deactivated": {
+      "post": {
+        "summary": "A person was deactivated.",
+        "operationId": "event_user_deactivated",
+        "parameters": [
+          {
+            "name": "webhook-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "v1,<base64 HMAC-SHA256 of id.timestamp.body>; two, space-separated, for a day after a rotation."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WebhookEvent"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "stratum.user.deactivated"
+                        ]
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/WebhookUserDeactivatedData"
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Taken. Any 2xx is; anything else is tried again, 410 turns the webhook off."
+          }
+        }
+      }
+    },
+    "stratum.audit.entry": {
+      "post": {
+        "summary": "An entry of the console's audit log.",
+        "operationId": "event_audit_entry",
+        "parameters": [
+          {
+            "name": "webhook-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "v1,<base64 HMAC-SHA256 of id.timestamp.body>; two, space-separated, for a day after a rotation."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WebhookEvent"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "stratum.audit.entry"
+                        ]
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/WebhookAuditEntryData"
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Taken. Any 2xx is; anything else is tried again, 410 turns the webhook off."
+          }
+        }
+      }
+    },
+    "stratum.webhook.test": {
+      "post": {
+        "summary": "A test, sent from the console or POST /webhooks/{id}/test.",
+        "operationId": "event_webhook_test",
+        "parameters": [
+          {
+            "name": "webhook-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "v1,<base64 HMAC-SHA256 of id.timestamp.body>; two, space-separated, for a day after a rotation."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WebhookEvent"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "stratum.webhook.test"
+                        ]
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/WebhookTestData"
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Taken. Any 2xx is; anything else is tried again, 410 turns the webhook off."
           }
         }
       }

@@ -43,6 +43,18 @@ Back up the database before you upgrade.
   `metrics.otlp.endpoint`), for backends without a Prometheus. Off unless
   set: the traces' endpoint alone does not turn it on.
 
+- **Signed webhooks** (migration 057, additive): Webhooks, under
+  Conexiones, and `/api/v1/webhooks`. The console POSTs an organization's
+  events (alerts, a policy's default model, models retiring, gateways that
+  stop syncing, people created or deactivated, every audit entry) to the
+  URLs it subscribes, signed as Standard Webhooks says, with retries for
+  about a day ([console/webhooks.md](console/webhooks.md)). Only to public
+  addresses over https: a receiver inside your network needs
+  `STRATUM_WEBHOOK_ALLOW_NETWORKS` (the chart's
+  `control-plane.console.webhooks.allowNetworks`). Service tokens gain
+  `webhooks.read` and `webhooks.manage`. Alerts' Slack and email
+  destinations do not change.
+
 ## From 0.9 to 1.0
 
 - **One chart for demo, non-production and production**

@@ -21,6 +21,7 @@ const NAV = tr([
     { href: '/mcp',       label: M('Herramientas MCP'), permission: 'providers.read' },
     { href: '/gateways',  label: M('Gateways'),    permission: 'gateways.read' },
     { href: '/apps',      label: M('Aplicaciones'), permission: 'apps.read' },
+    { href: '/webhooks',  label: M('Webhooks'),    permission: 'webhooks.read' },
   ] },
   { group: M('Acceso'), items: [
     { href: '/users',     label: M('Usuarios'),    permission: 'users.read' },

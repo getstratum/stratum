@@ -66,7 +66,10 @@ paga nada) y una organización de demo con cuatro semanas de uso.
   métricas de Prometheus y trazas OpenTelemetry con las convenciones
   semánticas de GenAI; el mes de cada organización por equipo y modelo
   para Prometheus, Grafana o Datadog, con tableros y reglas de alerta
-  ([docs/console/metrics.md](docs/console/metrics.md)).
+  ([docs/console/metrics.md](docs/console/metrics.md)); y webhooks
+  firmados (Standard Webhooks, CloudEvents) de alertas, gateways, modelos,
+  personas y la auditoría, con reintentos
+  ([docs/console/webhooks.md](docs/console/webhooks.md)).
 
 **Operación**
 

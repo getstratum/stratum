@@ -67,6 +67,7 @@ fi
 # Gateways sync every 5 s instead of 30, so key changes show up quickly.
 ENCRYPTION_KEY="$(openssl rand -hex 32)"
 bg "$WORK/console.log" env DATABASE_URL="$DATABASE_URL" STRATUM_ENCRYPTION_KEY="$ENCRYPTION_KEY" \
+  STRATUM_WEBHOOK_ALLOW_HTTP=true STRATUM_WEBHOOK_ALLOW_NETWORKS=127.0.0.1/32 \
   STRATUM_CONSOLE_URL="$CONSOLE" SECURE_COOKIES=false STRATUM_SYNC_INTERVAL_S=5 STRATUM_MODEL_CATALOG_URL=off NEXT_TELEMETRY_DISABLED=1 \
   "$DASH/node_modules/.bin/next" start "$DASH" -p 3125
 wait_for "$CONSOLE/login" 200 "the console"
@@ -122,5 +123,5 @@ log "functional test"
 cd "$HERE"
 STRATUM_E2E_CONSOLE_URL="$CONSOLE" STRATUM_E2E_GATEWAY_URL="$GATEWAY" STRATUM_E2E_IDP_URL=http://127.0.0.1:18090 \
   STRATUM_E2E_EMAIL=dev@acme.com STRATUM_E2E_PASSWORD="$PASSWORD" STRATUM_E2E_TOTP_SECRET="$TOTP_SECRET" \
-  STRATUM_E2E_SYNC_TIMEOUT_S=30 \
+  STRATUM_E2E_SYNC_TIMEOUT_S=30 STRATUM_E2E_WEBHOOK_RECEIVER=1 \
   npx playwright test "$@" || fail "functional test failed (report: control-plane/e2e/report/index.html)"

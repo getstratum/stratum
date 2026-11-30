@@ -1,5 +1,6 @@
 import { L, intlLocale } from './i18n.js'
 import { recipientLocale, withLocale } from './locale-server.js'
+import { emit } from './webhooks.js'
 /**
  * Alerts that are sent: every few minutes the control plane compares each
  * active alert's team usage this month with its quota or budget, and when it
@@ -214,6 +215,13 @@ export async function evaluateAlerts(db, { cfg = alertConfig(), deps = {}, now =
       UPDATE alerts SET last_fired_at = now()
        WHERE id = $1 AND last_fired_at IS NOT DISTINCT FROM $2`, [alert.id, alert.last_fired_at])
     if (!rowCount) continue
+    // The organization's webhooks too (lib/webhooks.js).
+    await emit(db, alert.org_id, 'stratum.alert.triggered', {
+      alert_id: alert.id, alert_type: alert.alert_type, threshold_pct: alert.threshold_pct,
+      team_id: alert.team_id, team: alert.team_name,
+      used: Number(hit.used), limit: Number(hit.limit), pct: Math.round(Number(hit.pct) * 10) / 10,
+      unit: alert.alert_type === 'budget' ? 'usd' : 'tokens',
+    }, { subject: alert.team_id }).catch(err => log.error?.(`[webhooks] alert ${alert.id}: ${err.message}`))
     const locale = await recipientLocale(db, alert.org_id, alert.destination)
     const message = withLocale(locale, () => buildMessage(alert, hit, { now, consoleUrl: cfg.consoleUrl }))
     try {

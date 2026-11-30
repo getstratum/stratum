@@ -7,10 +7,12 @@
 // Environment (README.md): STRATUM_E2E_CONSOLE_URL, STRATUM_E2E_EMAIL,
 // STRATUM_E2E_PASSWORD, STRATUM_E2E_TOTP_SECRET (the owner's second factor);
 // optionally STRATUM_E2E_GATEWAY_URL, STRATUM_E2E_MODEL, STRATUM_E2E_TEAM,
-// STRATUM_E2E_SYNC_TIMEOUT_S.
+// STRATUM_E2E_SYNC_TIMEOUT_S; STRATUM_E2E_WEBHOOK_RECEIVER=1 when the console
+// can post to http://127.0.0.1 on this machine (run-local.sh).
 
 import AxeBuilder from '@axe-core/playwright'
 import { createHmac } from 'node:crypto'
+import http from 'node:http'
 import { test, expect } from '@playwright/test'
 
 const env = (name, fallback) => {
@@ -1019,6 +1021,66 @@ test('api v1: a service token manages a team through /api/v1, with the contract\
   }
 })
 
+// --- webhooks ---------------------------------------------------------------------------
+
+test('webhooks: create one in the console, its secret shown once; a test event arrives signed', async () => {
+  // A receiver on this machine, when the console can reach it.
+  const local = process.env.STRATUM_E2E_WEBHOOK_RECEIVER === '1'
+  const got = []
+  const server = local ? http.createServer((req, res) => {
+    let body = ''
+    req.on('data', (c) => { body += c })
+    req.on('end', () => { got.push({ headers: req.headers, body }); res.writeHead(204).end() })
+  }) : null
+  if (server) await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const url = server ? `http://127.0.0.1:${server.address().port}/hook` : 'https://e2e.invalid/hook'
+  let id
+  try {
+    await page.goto('/webhooks')
+    await page.getByRole('button', { name: '+ Nuevo webhook' }).click()
+    const d = dialog('Nuevo webhook')
+    await d.getByLabel('URL *').fill(url)
+    await d.getByLabel('Descripción').fill(`${RUN}-hook`)
+    await d.getByRole('checkbox', { name: /stratum\.gateway\.unhealthy/ }).check()
+    await d.getByRole('button', { name: 'Crear webhook' }).click()
+
+    const secret = (await page.getByTestId('webhook-secret').textContent()).trim()
+    expect(secret).toMatch(/^whsec_[A-Za-z0-9+/=]{32}$/)
+    await dialog('Secreto del webhook').getByRole('button', { name: 'Ya lo guardé, cerrar' }).click()
+    const row = page.getByTestId('webhook').filter({ hasText: `${RUN}-hook` })
+    await expect(row).toContainText('Activo')
+    // Never again: not in the list, not in the API.
+    const list = await api('GET', '/api/webhooks')
+    expect(JSON.stringify(list.body)).not.toContain(secret)
+    id = list.body.webhooks.find((h) => h.description === `${RUN}-hook`).id
+
+    // Probar opens its deliveries, which follow it while it is on its way.
+    await row.getByRole('button', { name: 'Probar' }).click()
+    await expect(row.getByRole('status')).toContainText('Prueba en camino')
+    const delivery = row.getByTestId('webhook-delivery').filter({ hasText: 'stratum.webhook.test' })
+    if (local) {
+      await expect(delivery.first()).toContainText('entregado', { timeout: 20_000 })
+      expect(got).toHaveLength(1)
+      const { headers, body } = got[0]
+      const event = JSON.parse(body)
+      expect(event).toMatchObject({ specversion: '1.0', type: 'stratum.webhook.test', data: { webhook_id: id } })
+      expect(headers['webhook-id']).toBe(event.id)
+      const key = Buffer.from(secret.slice('whsec_'.length), 'base64')
+      const want = createHmac('sha256', key).update(`${headers['webhook-id']}.${headers['webhook-timestamp']}.${body}`).digest('base64')
+      expect(headers['webhook-signature']).toBe(`v1,${want}`)
+    } else {
+      await expect(delivery.first()).toBeVisible({ timeout: 20_000 })
+    }
+
+    await row.getByRole('button', { name: 'Eliminar' }).click()
+    await expect(row).toHaveCount(0)
+    id = null
+  } finally {
+    if (id) await api('DELETE', `/api/webhooks/${id}`)
+    server?.close()
+  }
+})
+
 // --- audit log -------------------------------------------------------------------------
 
 test('audit log: everything above is recorded, refusals included', async () => {
@@ -1026,7 +1088,7 @@ test('audit log: everything above is recorded, refusals included', async () => {
   for (const text of ['Agregó un proveedor', 'Revocó un proveedor', 'Registró un gateway', 'Rotó el token de un gateway',
     'Dio de baja un gateway', 'Creó una persona', 'Intento sin permiso', 'Cambió su contraseña',
     'Activó la verificación en dos pasos', 'Reinició la verificación en dos pasos de una persona',
-    'Creó un equipo', 'Eliminó un equipo', ...(IDP ? ['Configuró el ingreso con SSO', 'Quitó el ingreso con SSO'] : [])]) {
+    'Creó un equipo', 'Eliminó un equipo', 'Creó un webhook', 'Eliminó un webhook', ...(IDP ? ['Configuró el ingreso con SSO', 'Quitó el ingreso con SSO'] : [])]) {
     await expect(page.getByText(text).first(), text).toBeVisible()
   }
   if (GATEWAY) await expect(page.getByText('Revocó la key de un agente').first()).toBeVisible()
@@ -1040,7 +1102,7 @@ test('audit log: everything above is recorded, refusals included', async () => {
 test('on a phone: no page is wider than the screen; tables become one block per row', async () => {
   await page.setViewportSize({ width: 390, height: 844 })
   try {
-    for (const path of ['/', '/providers', '/models', '/gateways', '/users', '/teams', '/policy', '/usage', '/logs', '/alerts', '/audit', '/account']) {
+    for (const path of ['/', '/providers', '/models', '/gateways', '/users', '/teams', '/policy', '/usage', '/logs', '/alerts', '/webhooks', '/audit', '/account']) {
       await page.goto(path)
       await page.waitForLoadState('networkidle')
       const widths = await page.evaluate(() => {
@@ -1069,7 +1131,7 @@ test('accessible: axe finds nothing in the sections and in a modal', async () =>
       `${where}: ${v.id} (${v.impact}) ${n.target.join(' ')} ${JSON.stringify(n.any?.[0]?.data ?? '')} ${n.html.slice(0, 140)}`)))
   }
   for (const path of ['/', '/providers', '/models', '/mcp', '/gateways', '/apps', '/users', '/agents', '/teams', '/policy',
-    '/usage', '/logs', '/alerts', '/sso', '/service-tokens', '/audit', '/account']) {
+    '/usage', '/logs', '/alerts', '/sso', '/service-tokens', '/webhooks', '/audit', '/account']) {
     await page.goto(path)
     await page.waitForLoadState('networkidle')
     await check(path)

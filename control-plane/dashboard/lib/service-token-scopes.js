@@ -8,6 +8,7 @@ export const SCOPES = [
   'policies.read', 'policies.manage',
   'alerts.read', 'alerts.manage',
   'models.read', 'models.manage',
+  'webhooks.read', 'webhooks.manage',
   'providers.read', 'gateways.read', 'apps.read', 'sso.read',
   'usage.read', 'logs.read', 'audit.read',
 ]

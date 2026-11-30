@@ -23,6 +23,7 @@
 import { alertConfig, deliver } from './alert-delivery.js'
 import { recipientLocale, withLocale } from './locale-server.js'
 import { L, intlLocale } from './i18n.js'
+import { emit } from './webhooks.js'
 
 export const MONTH_DAYS = 31
 export const WEEK_DAYS = 7
@@ -128,6 +129,12 @@ export async function evaluateRetiring(db, { cfg = alertConfig(), deps = {}, log
       if (rowCount) claimed.push(m)
     }
     if (!claimed.length) continue
+    for (const m of claimed) {
+      await emit(db, org.id, 'stratum.model.retiring', {
+        provider: m.provider, model_id: m.model_id, name: m.name ?? null, deprecated_on: m.deprecated_on, days: m.days,
+        stage: stageOf(m.days), policies: (m.policies ?? []).map(p => p.name ?? p), routes: m.routes ?? [], teams: (m.teams ?? []).map(t => t.name ?? t),
+      }, { subject: `${m.provider}/${m.model_id}` }).catch(err => log.error?.(`[webhooks] ${m.provider}/${m.model_id}: ${err.message}`))
+    }
     results.push(await send(db, org, claimed, cfg, deps, log))
   }
   return results

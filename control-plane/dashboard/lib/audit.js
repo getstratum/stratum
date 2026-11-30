@@ -5,6 +5,7 @@
  * permission check is recorded. Audit writes never fail the request that
  * produced them: if one cannot be written the error is logged loudly.
  */
+import { emitForAudit } from './webhooks.js'
 
 /**
  * The client address. Each trusted proxy appends the address it saw to
@@ -40,11 +41,12 @@ export function clientIp(req) {
 export async function audit(db, e) {
   const s = e.session
   try {
-    await db.query(
+    const { rows: [row] } = await db.query(
       `INSERT INTO audit_log
          (org_id, actor_user_id, actor_label, actor_role, action, target_type, target_id,
           result, ip, user_agent, details)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       RETURNING id, at, org_id, actor_label, actor_role, action, target_type, target_id, result, ip, details`,
       [
         s?.orgId ?? e.orgId ?? null,
         s?.userId ?? null,
@@ -58,6 +60,9 @@ export async function audit(db, e) {
         e.req?.headers.get('user-agent')?.slice(0, 300) ?? null,
         JSON.stringify(e.details ?? {}),
       ])
+    // The organization's webhooks (lib/webhooks.js): the entry, and the
+    // events it stands for. Queued in the same transaction, if there is one.
+    await emitForAudit(db, row)
   } catch (err) {
     console.error(`[audit] could not record ${e.action} (${e.result ?? 'ok'}): ${err.message}`)
   }
