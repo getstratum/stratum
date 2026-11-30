@@ -20,6 +20,15 @@ Back up the database before you upgrade.
   `locale` (scope `profile`); Spanish when nobody chose. The console stays
   in Spanish for now. API: `PUT /api/session/locale`, `PATCH /api/org`,
   `locale` in `PATCH /api/users/:id` (null: the organization's).
+- **Console API v1** (migration 056, additive): `/api/v1`, the API for
+  integrations, with its contract at `/api/v1/openapi.json` and a reference
+  at `/api/v1/docs` ([console/api-v1.md](console/api-v1.md)). The console's
+  routes under `/api` keep working at least until 1.3; integrations move to
+  `/api/v1` (the table in that page maps the names). New setting:
+  `STRATUM_API_RATE_PER_MIN` (600 by default) for the API v1's rate limit,
+  per credential and console replica. A service token with
+  `teams.manage` can now also rename a team and change its policy through
+  `PATCH /api/teams/:id`; before, only its budget.
 
 ## From 0.9 to 1.0
 

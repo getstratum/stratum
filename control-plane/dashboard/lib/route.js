@@ -237,6 +237,19 @@ export function platformRoute(handler) {
 }
 
 /**
+ * Whether the session also has `permission` over the whole organization:
+ * for a route that lets a lesser permission do part of its work (a team
+ * manager changes their team's budget, not its name). A service token has
+ * it when it carries that scope.
+ */
+export function holdsForOrg(session, permission) {
+  if (session.role === 'service') {
+    return session.service.scopes.includes(permission) && scopeFor('owner', permission) === 'org'
+  }
+  return scopeFor(session.role, permission) === 'org'
+}
+
+/**
  * Refuses (404, as if it did not exist) a team outside the session's reach:
  * another organization's, or, for a 'team' scope, any team but the user's own.
  * `teamId` null means "no team", which only an 'org' scope reaches.

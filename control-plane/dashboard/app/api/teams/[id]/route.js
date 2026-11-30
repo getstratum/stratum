@@ -1,6 +1,5 @@
 export const dynamic = 'force-dynamic'
-import { route, readJson, json, badRequest, forbidden, notFound, conflict, idParam, isUuid, assertTeamInScope, withTransaction } from '../../../../lib/route.js'
-import { scopeFor } from '../../../../lib/authz.js'
+import { route, readJson, json, badRequest, forbidden, notFound, conflict, idParam, isUuid, assertTeamInScope, withTransaction, holdsForOrg } from '../../../../lib/route.js'
 import { audit } from '../../../../lib/audit.js'
 import { L } from '../../../../lib/i18n.js'
 
@@ -16,7 +15,7 @@ export const PATCH = route('teams.budget', async (req, { session, db, params }) 
   const set = (col, val) => { values.push(val); fields.push(`${col} = $${values.length}`) }
 
   if (body.name !== undefined || body.policyId !== undefined) {
-    if (scopeFor(session.role, 'teams.manage') !== 'org') throw forbidden(L('Tu rol solo puede cambiar el presupuesto del equipo.'))
+    if (!holdsForOrg(session, 'teams.manage')) throw forbidden(L('Tu rol solo puede cambiar el presupuesto del equipo.'))
   }
   if (body.name !== undefined) {
     if (typeof body.name !== 'string' || !body.name.trim()) throw badRequest(L('Nombre inválido.'))
@@ -41,7 +40,7 @@ export const PATCH = route('teams.budget', async (req, { session, db, params }) 
     // When the policy cuts at the budget, the budget is a limit set by
     // administration: a team manager may lower it, not raise it past the
     // policy's.
-    if (v !== null && scopeFor(session.role, 'teams.manage') !== 'org') {
+    if (v !== null && !holdsForOrg(session, 'teams.manage')) {
       const { rows: [p] } = await db.query(`
         SELECT p.monthly_budget_usd FROM teams t JOIN policies p ON p.id = t.policy_id
          WHERE t.id = $1 AND t.org_id = $2 AND p.budget_enforced`, [id, session.orgId])

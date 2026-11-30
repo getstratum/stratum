@@ -79,9 +79,13 @@ Details and the demo accounts: [deploy/demo](deploy/demo/README.md).
   organization's identity provider (Google Workspace, Entra ID or any
   OpenID Connect provider), to the console and to its applications
   ([docs/console/sso.md](docs/console/sso.md)).
+- A versioned API for integrations, `/api/v1` with its OpenAPI 3.1
+  contract: everything a service token may manage or read, with problem
+  details, cursors, entity tags, idempotency keys and rate limit fields
+  ([docs/console/api-v1.md](docs/console/api-v1.md)).
 
-The console speaks Spanish for now; the API, the docs and the code are in
-English.
+The console speaks English and Spanish (each person chooses); the API, the
+docs and the code are in English.
 
 <table>
 <tr>

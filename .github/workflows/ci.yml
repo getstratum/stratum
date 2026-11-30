@@ -112,6 +112,25 @@ jobs:
       - run: check-jsonschema --schemafile api/sync/v2/sync-response.schema.json api/sync/v2/examples/*.json
       - run: check-jsonschema --check-metaschema api/usage/v1/usage-batch.schema.json
       - run: check-jsonschema --schemafile api/usage/v1/usage-batch.schema.json api/usage/v1/examples/*.json
+      # The console API v1 (docs/console/api-v1.md): a valid OpenAPI 3.1
+      # document. That it matches the routes, and their answers match it, is
+      # test/api-v1.test.mjs in the control plane job.
+      - run: pip install openapi-spec-validator==0.9.0
+      - run: openapi-spec-validator control-plane/dashboard/openapi/v1.json
+      # Nothing in it may break a client of the branch it goes into
+      # (scripts/openapi-breaking.mjs); such a change is v2.
+      - name: the console API v1 breaks no client
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "refs/heads/$BASE:refs/remotes/origin/$BASE"
+          if git cat-file -e "origin/$BASE:control-plane/dashboard/openapi/v1.json" 2>/dev/null; then
+            git show "origin/$BASE:control-plane/dashboard/openapi/v1.json" > "$RUNNER_TEMP/base.json"
+            node scripts/openapi-breaking.mjs "$RUNNER_TEMP/base.json" control-plane/dashboard/openapi/v1.json
+          else
+            echo "No API v1 contract in $BASE yet."
+          fi
 
   control-plane:
     name: control plane (Next.js)

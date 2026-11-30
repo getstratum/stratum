@@ -86,9 +86,14 @@ paga nada) y una organización de demo con cuatro semanas de uso.
   proveedor de identidad de la organización (Google Workspace, Entra ID o
   cualquiera con OpenID Connect), a la consola y a sus aplicaciones
   ([docs/console/sso.md](docs/console/sso.md)).
+- Una API versionada para integraciones, `/api/v1`, con su contrato
+  OpenAPI 3.1: todo lo que un token de servicio puede gestionar o leer, con
+  errores como problem details, cursores, etiquetas de entidad, claves de
+  idempotencia y campos de límite de tasa
+  ([docs/console/api-v1.md](docs/console/api-v1.md)).
 
-La consola está en español; la API, la documentación y el código, en
-inglés.
+La consola está en español y en inglés (cada persona elige); la API, la
+documentación y el código, en inglés.
 
 <table>
 <tr>
