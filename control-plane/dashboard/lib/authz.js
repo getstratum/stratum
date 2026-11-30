@@ -24,6 +24,8 @@ export const PERMISSIONS = {
   'org.read':          { owner: 'org', admin: 'org', team_manager: 'org', auditor: 'org' },
   // "Mi organización": its plan, limits and usage against them (ADR-0020)
   'org.plan.read':     { owner: 'org', admin: 'org', auditor: 'org' },
+  // Its settings: the language of whoever has not chosen one (migration 055)
+  'org.manage':        { owner: 'org', admin: 'org' },
 
   // People and agents
   'users.read':        ALL,

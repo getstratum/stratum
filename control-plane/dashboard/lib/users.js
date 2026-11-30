@@ -13,7 +13,7 @@ export const USER_COLUMNS = `
   (u.password_hash IS NOT NULL) AS has_password,
   (u.api_key_hash  IS NOT NULL) AS has_api_key,
   (u.totp_enabled_at IS NOT NULL) AS has_mfa,
-  COALESCE(u.app_access, true) AS app_access,
+  COALESCE(u.app_access, true) AS app_access, u.locale,
   t.id AS team_id, t.name AS team_name`
 
 export function newApiKey(prefix) {

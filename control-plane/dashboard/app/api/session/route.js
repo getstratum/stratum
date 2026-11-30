@@ -12,6 +12,7 @@ import { reserveAttempt, recordFailure, recordSuccess, INVALID } from '../../../
 import { passwordRefused } from '../../../lib/sso.js'
 import { planState } from '../../../lib/org-limits.js'
 import { appHome } from '../../../lib/oidc.js'
+import { effectiveLocale } from '../../../lib/locale.js'
 
 // POST /api/session  { email, password }  → sign in
 //
@@ -107,12 +108,18 @@ export const GET = route('org.read', async (req, { session, db }) => {
   // The plan, so pages can show what it fixes before anyone tries (ADR-0020).
   const plan = await planState(db, session.orgId)
   // Applications an Owner or Admin put in the menu (Aplicaciones): a name and an address.
+  // The language the applications get (migration 055): the person's, or the organization's.
+  const { rows: [lang] } = await db.query(
+    `SELECT u.locale AS own, o.locale AS org FROM users u JOIN organizations o ON o.id = u.org_id WHERE u.id = $1`,
+    [session.userId])
   const { rows: apps } = session.enrollmentOnly ? { rows: [] } : await db.query(
     `SELECT name, redirect_uris[1] AS uri FROM oidc_clients
       WHERE org_id = $1 AND console_link AND revoked_at IS NULL ORDER BY name LIMIT 10`, [session.orgId])
   return json({
-    user: { id: session.userId, email: session.email, name: session.name, role: session.role, teamId: session.teamId },
-    org:  { id: session.orgId, name: session.orgName, plan: plan.plan, managed: plan.managed, reached: plan.reached },
+    user: { id: session.userId, email: session.email, name: session.name, role: session.role, teamId: session.teamId,
+            locale: lang?.own ?? null, effectiveLocale: effectiveLocale(lang?.own, lang?.org) },
+    org:  { id: session.orgId, name: session.orgName, plan: plan.plan, managed: plan.managed, reached: plan.reached,
+            locale: lang?.org ?? 'es' },
     permissions,
     links: apps.map(a => ({ name: a.name, url: appHome(a.uri) })).filter(l => l.url),
     mfa: { enabled: mfa.enabled, required: mfaRequired(session.role), enrollmentRequired: !!session.enrollmentOnly },
