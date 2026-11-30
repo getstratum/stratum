@@ -12,7 +12,7 @@ import { L } from '../../../../../lib/i18n.js'
 // `stratum-admin reset-mfa`.
 export const DELETE = route('users.manage', async (req, { session, db, params }) => {
   const target = await loadManagedUser(db, session, params.id)
-  if (target.id === session.userId) throw badRequest(L('Para la tuya usá Mi cuenta.'))
+  if (target.id === session.userId) throw badRequest(L('Para la tuya usa Mi cuenta.'))
   await disable(db, target.id)
   await revokeUserSessions(db, target.id)
   await audit(db, { req, session, action: 'user.mfa.reset', targetType: 'user', targetId: target.id, details: { email: target.email } })

@@ -8,7 +8,7 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import en from '../messages/en.js'
 import { L, M, tr, translate, fromAcceptLanguage, localeOf, supported, intlLocale } from '../lib/i18n.js'
-import { withLocale, enterLocale } from '../lib/locale-server.js'
+import { withLocale, enterLocale, integrationLocale, requestLocale } from '../lib/locale-server.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
@@ -119,4 +119,19 @@ test('messages are made in their recipient\'s language', async () => {
   const inv = withLocale('en', () => invitationMessage({ orgName: 'Acme', role: 'admin', link: 'https://x/i', expiresAt: now }))
   assert.equal(inv.subject, 'You were invited to Acme on Stratum')
   assert.match(inv.text, /as Admin\./)
+})
+
+test('integrations read English unless they ask; people, Spanish unless they ask', () => {
+  const req = (h = {}, cookie) => ({ headers: new Headers(h), cookies: { get: (n) => (cookie && n === 'stratum_console_lang' ? { value: cookie } : undefined) } })
+  assert.equal(integrationLocale(req()), 'en')
+  assert.equal(integrationLocale(req({ 'accept-language': '*' })), 'en')
+  assert.equal(integrationLocale(req({ 'accept-language': 'es-MX' })), 'es')
+  assert.equal(requestLocale(req()), 'es')
+  assert.equal(requestLocale(req({ 'accept-language': 'en' }, 'es')), 'es')
+})
+
+test('the Spanish is neutral: no voseo in the texts', () => {
+  // \b does not see á or í as letters: the edges are spelled out.
+  const voseo = /(^|[^\p{L}])(Elegí|Ingresá|Probá|Creá|Volvé|Configurá|Revisá|Agregá|Escribí|podés|tenés|perdés|acá|vos)(?![\p{L}])/iu
+  assert.deepEqual([...texts().keys()].filter(t => voseo.test(t)), [])
 })

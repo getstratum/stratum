@@ -11,7 +11,7 @@ export const POST = route('org.read', async (req, { session, db }) => {
   const body = await readJson(req)
   // Only a code from the app: checking a recovery code here would use it up.
   if (typeof body.code !== 'string' || !/^\d{6}$/.test(body.code.replace(/\s/g, ''))) {
-    throw badRequest(L('Ingresá los 6 dígitos de la aplicación, no un código de recuperación.'))
+    throw badRequest(L('Ingresa los 6 dígitos de la aplicación, no un código de recuperación.'))
   }
   const passed = await guardedCheck(db, session.userId, async () => (await checkSecondFactor(db, session.userId, body.code)) === 'totp')
   if (passed !== true) {

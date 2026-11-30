@@ -98,7 +98,7 @@ export default function OverviewPage() {
       )}
 
       {!loading && !stats && (
-        <div className="text-center text-muted text-sm py-16">{L('No se pudo cargar el resumen. Probá de nuevo en un momento.')}</div>
+        <div className="text-center text-muted text-sm py-16">{L('No se pudo cargar el resumen. Vuelve a intentarlo en un momento.')}</div>
       )}
 
       {!loading && stats && (

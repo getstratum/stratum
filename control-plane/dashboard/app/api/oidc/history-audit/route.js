@@ -56,7 +56,7 @@ export const GET = publicRoute(async (req) => {
     case 'subject': return answer(() => subjectFor(db, c, person, q.get('subject')))
     default:        return fail(400, 'invalid_kind', L('kind tiene que ser roles, people o subject.'))
   }
-})
+}, { integration: true })
 
 export const POST = publicRoute(async (req) => {
   const db = getDb()
@@ -65,4 +65,4 @@ export const POST = publicRoute(async (req) => {
   const body = await req.json().catch(() => null)
   if (!body || typeof body !== 'object') return fail(400, 'invalid_body', L('El cuerpo tiene que ser JSON.'))
   return answer(async () => ({ recorded: await recordAction(db, c, body, req) }))
-})
+}, { integration: true })

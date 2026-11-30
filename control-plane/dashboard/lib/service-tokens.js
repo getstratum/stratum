@@ -42,7 +42,7 @@ export function parseNewToken(body) {
   const name = typeof body?.name === 'string' ? body.name.trim() : ''
   if (!name || name.length > 100) throw badRequest(L('El nombre es obligatorio (hasta 100 caracteres).'))
   const scopes = Array.isArray(body?.scopes) ? [...new Set(body.scopes)] : []
-  if (!scopes.length) throw badRequest(L('Elegí al menos un permiso.'))
+  if (!scopes.length) throw badRequest(L('Elige al menos un permiso.'))
   const unknown = scopes.filter(s => !SCOPES.includes(s))
   if (unknown.length) throw badRequest(L('Permisos que un token no puede tener: {v1}.', { v1: unknown.join(', ') }))
   const days = body?.expiresInDays ?? 90

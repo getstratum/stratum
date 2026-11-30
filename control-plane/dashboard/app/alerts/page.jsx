@@ -63,7 +63,7 @@ function AlertModal({ teams, delivery, onSave, onClose }) {
       <div className="space-y-4">
         <Field label={L('Equipo')}>
           <Select value={form.teamId} onChange={e => set('teamId', e.target.value)}>
-            <option value="">{L('Elegí un equipo…')}</option>
+            <option value="">{L('Elige un equipo…')}</option>
             {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
           </Select>
         </Field>
@@ -94,7 +94,7 @@ function AlertModal({ teams, delivery, onSave, onClose }) {
           hint={form.channel === 'slack'
             ? L('En Slack: tu espacio de trabajo → Apps → Incoming Webhooks. Este control plane envía solo a {v1}.', { v1: (delivery?.webhook_hosts ?? ['hooks.slack.com']).join(', ') })
             : delivery && !delivery.email
-              ? L('Una persona o una lista del equipo. Ojo: este control plane todavía no tiene email configurado (STRATUM_SMTP_URL).')
+              ? L('Una persona o una lista del equipo. Atención: este control plane todavía no tiene email configurado (STRATUM_SMTP_URL).')
               : L('Una persona o una lista del equipo.')}
         >
           <Input
@@ -288,7 +288,7 @@ export default function AlertsPage() {
           <div className="text-sm text-muted">
             {teams.length === 0
               ? L('Primero hace falta un equipo: las alertas se definen por equipo.')
-              : L('Definí a partir de qué porcentaje avisar y a quién.')}
+              : L('Define a partir de qué porcentaje avisar y a quién.')}
           </div>
         </div>
       ) : (
@@ -328,11 +328,11 @@ export default function AlertsPage() {
         <h2 className="text-sm font-semibold text-strong">{L('Cómo funcionan')}</h2>
         <div className="grid gap-5 md:grid-cols-3 text-sm text-muted">
           <div className="space-y-1">
-            <div className="text-strong font-medium">{L('1. Elegí el umbral')}</div>
+            <div className="text-strong font-medium">{L('1. Elige el umbral')}</div>
             {L('Un porcentaje de la cuota de tokens o del presupuesto del equipo. Con 80 % suele haber tiempo de actuar.')}
           </div>
           <div className="space-y-1">
-            <div className="text-strong font-medium">{L('2. Elegí el canal')}</div>
+            <div className="text-strong font-medium">{L('2. Elige el canal')}</div>
             {L('Email a una persona o lista, o Slack a un canal por webhook. Un equipo puede tener varias alertas.')}
           </div>
           <div className="space-y-1">

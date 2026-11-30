@@ -22,7 +22,7 @@ export default function LoginPage() {
   // and a first render that differs from it is a hydration error.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    if (params.get('reason') === 'session_expired') setError(L('Tu sesión terminó. Volvé a ingresar.'))
+    if (params.get('reason') === 'session_expired') setError(L('Tu sesión terminó. Vuelve a ingresar.'))
     const sso = params.get('sso')
     if (sso) setError(SSO_MESSAGES[sso] ?? SSO_MESSAGES.provider)
   }, [])
@@ -103,7 +103,7 @@ export default function LoginPage() {
         <div className="bg-card border border-border rounded-[10px] p-8">
           {!challenge ? (
             <>
-              <h1 className="text-xl font-semibold text-strong mb-6">{L('Ingresá a tu organización')}</h1>
+              <h1 className="text-xl font-semibold text-strong mb-6">{L('Ingresa a tu organización')}</h1>
 
               <form onSubmit={handlePassword} className="space-y-4">
                 <div>
@@ -130,13 +130,13 @@ export default function LoginPage() {
                 className="w-full border border-border-strong bg-card hover:bg-raised disabled:opacity-40 text-strong font-semibold rounded-lg py-2.5 text-sm transition-colors">
                 {L('Entrar con SSO')}
               </button>
-              <p className="text-xs text-subtle mt-2">{L('Con la cuenta de tu organización (Google Workspace, Microsoft…): escribí tu email y tocá el botón.')}</p>
+              <p className="text-xs text-subtle mt-2">{L('Con la cuenta de tu organización (Google Workspace, Microsoft…): escribe tu email y pulsa el botón.')}</p>
             </>
           ) : (
             <>
               <h1 className="text-base font-semibold text-strong mb-1">{L('Verificación en dos pasos')}</h1>
               <p className="text-sm text-muted mb-6">
-                {L('Ingresá el código de 6 dígitos de tu aplicación de autenticación, o uno de tus códigos de recuperación.')}
+                {L('Ingresa el código de 6 dígitos de tu aplicación de autenticación, o uno de tus códigos de recuperación.')}
               </p>
 
               <form onSubmit={handleCode} className="space-y-4">

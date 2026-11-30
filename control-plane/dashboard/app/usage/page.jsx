@@ -85,7 +85,7 @@ function Emissions({ impact }) {
 function ago(t) {
   if (!t) return '—'
   const s = (Date.now() - new Date(t).getTime()) / 1000
-  if (s < 90) return L('recién')
+  if (s < 90) return L('hace un momento')
   if (s < 3600) return L('hace {v1} min', { v1: Math.round(s / 60) })
   if (s < 86400) return L('hace {v1} h', { v1: Math.round(s / 3600) })
   return new Date(t).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short' })
@@ -205,7 +205,7 @@ export default function UsagePage() {
               </button>
             </p>
           ) : (
-            <p className="text-sm text-muted">{L('Por equipo, agente, aplicación, persona, modelo, proveedor o etiqueta. Tocá una fila para ver su detalle.')}</p>
+            <p className="text-sm text-muted">{L('Por equipo, agente, aplicación, persona, modelo, proveedor o etiqueta. Haz clic en una fila para ver su detalle.')}</p>
           )}
         </div>
         <div className="flex flex-col gap-1">
@@ -231,7 +231,7 @@ export default function UsagePage() {
         <section aria-label={L('Resumen')} className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
           <Tile label={L('Costo estimado')} value={usd(t.cost)}
             note={t.unpriced
-              ? (t.unpriced === 1 ? L('Sin contar 1 request de modelos sin precio: ponéselo en Modelos') : L('Sin contar {n} requests de modelos sin precio: ponéselo en Modelos', { n: nf(t.unpriced) }))
+              ? (t.unpriced === 1 ? L('Sin contar 1 request de modelos sin precio: asígnale uno en Modelos') : L('Sin contar {n} requests de modelos sin precio: asígnale uno en Modelos', { n: nf(t.unpriced) }))
               : L('Tokens × precio de lista del catálogo')}
             tone={t.unpriced ? 'warn' : undefined} />
           <Tile label={L('Requests')} value={nf(t.requests)}

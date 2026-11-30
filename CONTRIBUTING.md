@@ -21,6 +21,13 @@ Thanks for helping. A few rules keep the project healthy.
   `intlLocale()`, never a fixed `'es-UY'`. Emails go out in their recipient's
   language (`withLocale`). API error codes stay in English; their `message`
   follows the session.
+- **Spanish is neutral**, to be read anywhere from Madrid to Mexico City:
+  `tú` («Elige», «Prueba»), never `vos` («Elegí», «Probá»), and no regional
+  words («aquí», not «acá»; «correo», not «mail»).
+- **Integrations read English**: service tokens, the platform API, the
+  gateways' sync and the OpenID Connect back channel, unless they ask for
+  another language with `Accept-Language`. What the gateway tells an agent or a
+  model (a refused tool, a decision that did not come) is English only.
 
 ## Workflow
 

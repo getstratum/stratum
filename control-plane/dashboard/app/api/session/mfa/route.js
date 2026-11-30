@@ -11,7 +11,7 @@ import { reserveAttempt, recordFailure, recordSuccess, guardedCheck, LOCKED_IN_S
 import { useChallenge, endChallenge, checkSecondFactor, mfaRequired, disable, status } from '../../../../lib/mfa.js'
 import { L, M } from '../../../../lib/i18n.js'
 
-const INVALID_CODE = M('Código incorrecto o vencido. Si pasaron más de 5 minutos, volvé a ingresar la contraseña.')
+const INVALID_CODE = M('Código incorrecto o vencido. Si pasaron más de 5 minutos, vuelve a ingresar la contraseña.')
 
 // POST /api/session/mfa  { challenge, code }  → second step of the sign-in
 //
@@ -73,7 +73,7 @@ export const DELETE = route('org.read', async (req, { session, db }) => {
   if (mfaRequired(session.role)) throw forbidden(L('La verificación en dos pasos es obligatoria para tu rol.'))
   const body = await readJson(req)
   const { rows: [u] } = await db.query('SELECT password_hash, totp_enabled_at FROM users WHERE id = $1', [session.userId])
-  if (!u?.totp_enabled_at) throw badRequest(L('No tenés la verificación en dos pasos activada.'))
+  if (!u?.totp_enabled_at) throw badRequest(L('No tienes la verificación en dos pasos activada.'))
   const passed = await guardedCheck(db, session.userId, async () =>
     (await verifyPassword(body.password, u.password_hash)) && !!(await checkSecondFactor(db, session.userId, body.code)))
   if (passed !== true) {

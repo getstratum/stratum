@@ -30,7 +30,7 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
     try {
       apiKey = decryptSecret(pc.api_key_encrypted)
     } catch {
-      return json({ ok: false, ms: 0, message: L('No se pudo descifrar la credencial guardada (¿cambió STRATUM_ENCRYPTION_KEY?). Reemplazala.') })
+      return json({ ok: false, ms: 0, message: L('No se pudo descifrar la credencial guardada (¿cambió STRATUM_ENCRYPTION_KEY?). Reemplázala.') })
     }
     id = pc.id
   } else {

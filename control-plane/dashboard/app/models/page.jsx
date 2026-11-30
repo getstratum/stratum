@@ -358,7 +358,7 @@ function Models() {
       <header className="space-y-1 max-w-3xl">
         <h1 className="text-[26px] font-semibold text-strong tracking-tight">{L('Modelos')}</h1>
         <p className="text-sm text-muted">
-          {L('El catálogo, con precios de lista para estimar costos. Un pedido puede usar el ID de un modelo o cualquiera de sus alias, o una ruta de tu organización (')}<code className="font-mono">{L('stratum/nombre')}</code>{L('). Qué modelos puede usar cada equipo lo decide su')} <Link href="/policy" className="text-accent hover:text-accent-hover underline underline-offset-2">{L('política')}</Link>{L('; un modelo apagado acá no lo puede usar nadie de la organización.')}
+          {L('El catálogo, con precios de lista para estimar costos. Un pedido puede usar el ID de un modelo o cualquiera de sus alias, o una ruta de tu organización (')}<code className="font-mono">{L('stratum/nombre')}</code>{L('). Qué modelos puede usar cada equipo lo decide su')} <Link href="/policy" className="text-accent hover:text-accent-hover underline underline-offset-2">{L('política')}</Link>{L('; un modelo apagado aquí no lo puede usar nadie de la organización.')}
         </p>
         {feed && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted pt-1">
@@ -398,8 +398,8 @@ function Models() {
         {outdated.length > 0 && (
           <p role="status" className="text-sm text-warn bg-warn-light rounded-lg px-3 py-2 mt-2">
             {outdated.length === 1
-              ? L('{name} corre una versión anterior a {version} y no rechaza los modelos apagados acá.', { name: outdated[0].name, version: MODEL_SWITCH_SINCE })
-              : L('{names} corren una versión anterior a {version} y no rechazan los modelos apagados acá.', { names: outdated.map(g => g.name).join(', '), version: MODEL_SWITCH_SINCE })}{' '}
+              ? L('{name} usa una versión anterior a {version} y no rechaza los modelos apagados aquí.', { name: outdated[0].name, version: MODEL_SWITCH_SINCE })
+              : L('{names} usan una versión anterior a {version} y no rechazan los modelos apagados aquí.', { names: outdated.map(g => g.name).join(', '), version: MODEL_SWITCH_SINCE })}{' '}
             <Link href="/gateways" className="underline">{L('Ver gateways')}</Link>
           </p>
         )}
@@ -412,8 +412,8 @@ function Models() {
           {aliases.length > 0 && noAliases.length > 0 && (
             <p role="status" className="text-sm text-warn bg-warn-light rounded-lg px-3 py-2">
               {noAliases.length === 1
-                ? L('{name} corre una versión anterior a {version}: rechaza los pedidos a una ruta.', { name: noAliases[0].name, version: ALIASES_SINCE })
-                : L('{names} corren una versión anterior a {version}: rechazan los pedidos a una ruta.', { names: noAliases.map(g => g.name).join(', '), version: ALIASES_SINCE })}{' '}
+                ? L('{name} usa una versión anterior a {version}: rechaza los pedidos a una ruta.', { name: noAliases[0].name, version: ALIASES_SINCE })
+                : L('{names} usan una versión anterior a {version}: rechazan los pedidos a una ruta.', { names: noAliases.map(g => g.name).join(', '), version: ALIASES_SINCE })}{' '}
               <Link href="/gateways" className="underline">{L('Ver gateways')}</Link>
             </p>
           )}

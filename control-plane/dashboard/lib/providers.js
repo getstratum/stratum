@@ -65,7 +65,7 @@ export function describe(provider) {
 /** The provider name in a request, validated. */
 export function providerName(value) {
   if (typeof value !== 'string' || !describe(value)) {
-    throw badRequest(L('Proveedor desconocido: elegí uno de la lista, o custom-<nombre> para un endpoint compatible con OpenAI.'))
+    throw badRequest(L('Proveedor desconocido: elige uno de la lista, o custom-<nombre> para un endpoint compatible con OpenAI.'))
   }
   return value
 }

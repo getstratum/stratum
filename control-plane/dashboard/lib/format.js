@@ -56,7 +56,7 @@ export function formatDateTime(v, { seconds = false } = {}) {
 export function formatAgo(t) {
   if (!t) return '—'
   const s = (Date.now() - new Date(t).getTime()) / 1000
-  if (s < 90) return L('recién')
+  if (s < 90) return L('hace un momento')
   if (s < 3600) return L('hace {v1} min', { v1: Math.round(s / 60) })
   if (s < 86400) return L('hace {v1} h', { v1: Math.round(s / 3600) })
   return new Date(t).toLocaleDateString(locale(), { day: 'numeric', month: 'short' })

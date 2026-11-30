@@ -115,7 +115,7 @@ export default function Sidebar() {
           {me && groups.length === 0 && (
             // An Owner or Admin without a second factor: only the account page works.
             <p className="px-2.5 pt-3.5 text-[13px] text-muted">
-              {L('Configurá la verificación en dos pasos en')} <Link href="/account" className="text-accent hover:text-accent-hover">{L('Mi cuenta')}</Link> {L('para usar la consola.')}
+              {L('Configura la verificación en dos pasos en')} <Link href="/account" className="text-accent hover:text-accent-hover">{L('Mi cuenta')}</Link> {L('para usar la consola.')}
             </p>
           )}
           {groups.map(g => (

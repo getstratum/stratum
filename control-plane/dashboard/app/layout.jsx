@@ -6,14 +6,15 @@ import { L, LANG_COOKIE, localeOf } from '../lib/i18n.js'
 import { enterLocale } from '../lib/locale-server.js'
 
 // The page's language: the cookie set at sign-in and when it is chosen (Mi
-// cuenta, Mi organización), else the browser's (lib/i18n.js).
+// cuenta, Mi organización), else the browser's (lib/i18n.js). Entered in the
+// body of whoever uses it: what an awaited function enters stays in it.
 async function pageLocale() {
   const [c, h] = await Promise.all([cookies(), headers()])
-  return enterLocale(localeOf(c.get(LANG_COOKIE)?.value, h.get('accept-language')))
+  return localeOf(c.get(LANG_COOKIE)?.value, h.get('accept-language'))
 }
 
 export async function generateMetadata() {
-  await pageLocale()
+  enterLocale(await pageLocale())
   return { title: 'Stratum', description: L('Consola de Stratum') }
 }
 

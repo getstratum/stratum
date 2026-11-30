@@ -50,9 +50,12 @@ export function fromAcceptLanguage(header) {
   return null
 }
 
-/** Before a session: the cookie, else Accept-Language, else Spanish. */
-export const localeOf = (cookieValue, acceptLanguage) =>
-  supported(cookieValue) ?? fromAcceptLanguage(acceptLanguage) ?? DEFAULT_LOCALE
+/**
+ * Before a session: the cookie, else Accept-Language, else `fallback`:
+ * Spanish for people, English for integrations (lib/route.js).
+ */
+export const localeOf = (cookieValue, acceptLanguage, fallback = DEFAULT_LOCALE) =>
+  supported(cookieValue) ?? fromAcceptLanguage(acceptLanguage) ?? fallback
 
 /** The language texts are being made in now (see above). */
 export function currentLocale() {

@@ -43,7 +43,7 @@ function AliasModal({ alias, options, onClose, onSaved }) {
   // A model typed in "Otro": checked, then added (button or Enter).
   function addTyped() {
     const v = typed.trim()
-    if (!TYPED_RE.test(v)) return setError(L('Escribí proveedor/modelo, por ejemplo groq/llama-3.3-70b.'))
+    if (!TYPED_RE.test(v)) return setError(L('Escribe proveedor/modelo, por ejemplo groq/llama-3.3-70b.'))
     const [provider, ...rest] = v.split('/')
     const t = { provider, model: rest.join('/') }
     if (provider === 'stratum') return setError(L('stratum/… es una ruta, no un modelo.'))
@@ -55,7 +55,7 @@ function AliasModal({ alias, options, onClose, onSaved }) {
 
   async function save() {
     // Something typed and not added would be lost without a word: say so.
-    if (typed.trim()) return setError(L('Agregá {v1} con "Agregar este", o borralo, antes de guardar.', { v1: typed.trim() }))
+    if (typed.trim()) return setError(L('Agrega {v1} con "Agregar este", o bórralo, antes de guardar.', { v1: typed.trim() }))
     setSaving(true); setError('')
     const res = await fetch(editing ? `/api/model-aliases/${encodeURIComponent(alias.name)}` : '/api/model-aliases', {
       method: editing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
@@ -72,7 +72,7 @@ function AliasModal({ alias, options, onClose, onSaved }) {
       <div className="space-y-4">
         {!editing && (
           <Field label={L('Nombre')} hint={L('Lo que piden las aplicaciones y los agentes: stratum/nombre. Minúsculas, números, punto y guiones.')}>
-            <Input id="alias-name" value={name} onChange={e => setName(e.target.value.toLowerCase())} placeholder="rapido" autoFocus />
+            <Input id="alias-name" value={name} onChange={e => setName(e.target.value.toLowerCase())} placeholder={L('rapido')} autoFocus />
           </Field>
         )}
         <Field label={L('Para qué es')} hint={L('Opcional. Lo ven quienes eligen la ruta.')}>
@@ -81,7 +81,7 @@ function AliasModal({ alias, options, onClose, onSaved }) {
 
         <div className="space-y-2">
           <span className="block text-xs font-semibold text-muted uppercase tracking-wide">{L('Modelos, en orden')}</span>
-          {targets.length === 0 && <p className="text-sm text-muted">{L('Elegí el primer modelo abajo.')}</p>}
+          {targets.length === 0 && <p className="text-sm text-muted">{L('Elige el primer modelo abajo.')}</p>}
           {targets.length === 0 && kinds.length > 1 && (
             <div role="group" aria-label={L('Tipo de modelo')} className="flex flex-wrap gap-1.5">
               {kinds.map(k => (
@@ -114,7 +114,7 @@ function AliasModal({ alias, options, onClose, onSaved }) {
                 if (o) { setError(''); setTargets(ts => [...ts, { provider: o.provider, model: o.model }]) }
               }}
                       className="flex-1 min-w-0 bg-card border border-border rounded-lg px-3 h-10 text-sm text-strong">
-                <option value="">{targets.length ? L('Si ese falla, probar con…') : L('Elegí un modelo')}</option>
+                <option value="">{targets.length ? L('Si ese falla, probar con…') : L('Elige un modelo')}</option>
                 {choices.map(o => <option key={keyOf(o)} value={keyOf(o)}>{o.name} · {o.provider}</option>)}
               </select>
             </div>
@@ -127,7 +127,7 @@ function AliasModal({ alias, options, onClose, onSaved }) {
             </div>
             </>
           )}
-          <p className="text-xs text-subtle">{L('Cada pedido va al primer modelo que la política del equipo permite. Si su proveedor falla o está pausado, el gateway prueba el siguiente, antes de mandarle nada a la aplicación. Hasta {MAX} modelos, del mismo tipo, y todos de Anthropic o todos de los demás proveedores: usan formatos de API distintos.', { MAX })}</p>
+          <p className="text-xs text-subtle">{L('Cada pedido va al primer modelo que la política del equipo permite. Si su proveedor falla o está pausado, el gateway prueba el siguiente, antes de enviarle nada a la aplicación. Hasta {MAX} modelos, del mismo tipo, y todos de Anthropic o todos de los demás proveedores: usan formatos de API distintos.', { MAX })}</p>
         </div>
 
         {error && <p className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}

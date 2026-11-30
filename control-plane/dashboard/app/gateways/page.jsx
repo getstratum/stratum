@@ -71,7 +71,7 @@ function TokenModal({ result, cpUrl, onClose }) {
     <Modal title={L('Credenciales de {name}', { name: result.name })} onClose={onClose} width="max-w-2xl">
       <div className="space-y-4">
         <p className="text-xs text-warn bg-warn-light rounded-lg px-3 py-2">
-          {L('El sync token se muestra una sola vez. Guardalo ahora en el gestor de secretos del gateway.')}
+          {L('El sync token se muestra una sola vez. Guárdalo ahora en el gestor de secretos del gateway.')}
         </p>
         <Value label={L('Instance ID')}>
           <div className="flex items-center gap-3"><code data-testid="instance-id" className="text-sm break-all">{result.id}</code><Copy text={result.id} /></div>
@@ -183,9 +183,9 @@ export default function GatewaysPage() {
       {outdated.length > 0 && (
         <p role="status" className="text-sm text-warn bg-warn-light rounded-lg px-4 py-3 mb-4">
           {outdated.length === 1
-            ? L('{name} corre una versión anterior a {version}: sigue sirviendo los modelos apagados en Modelos. Actualizalo para que los rechace.',
+            ? L('{name} usa una versión anterior a {version}: sigue sirviendo los modelos apagados en Modelos. Actualízalo para que los rechace.',
                 { name: outdated[0].name, version: MODEL_SWITCH_SINCE })
-            : L('{names} corren una versión anterior a {version}: siguen sirviendo los modelos apagados en Modelos. Actualizalos para que los rechacen.',
+            : L('{names} usan una versión anterior a {version}: siguen sirviendo los modelos apagados en Modelos. Actualízalos para que los rechacen.',
                 { names: outdated.map(g => g.name).join(', '), version: MODEL_SWITCH_SINCE })}
         </p>
       )}

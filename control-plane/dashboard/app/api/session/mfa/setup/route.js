@@ -18,7 +18,7 @@ import { L } from '../../../../../lib/i18n.js'
 export const POST = route('org.read', async (req, { session, db }) => {
   const body = await readJson(req)
   const { rows: [u] } = await db.query('SELECT password_hash, totp_enabled_at FROM users WHERE id = $1', [session.userId])
-  if (u?.totp_enabled_at) throw conflict(L('Ya tenés la verificación en dos pasos activada.'))
+  if (u?.totp_enabled_at) throw conflict(L('Ya tienes la verificación en dos pasos activada.'))
   const passed = await guardedCheck(db, session.userId, () => verifyPassword(body.password, u?.password_hash))
   if (passed !== true) {
     await audit(db, { req, session, action: 'mfa.setup', result: 'failed', targetType: 'user', targetId: session.userId })
@@ -29,7 +29,7 @@ export const POST = route('org.read', async (req, { session, db }) => {
     setup = await beginSetup(db, session)
   } catch (err) {
     if (/STRATUM_ENCRYPTION_KEY/.test(err.message)) {
-      throw new HttpError(500, 'encryption_failed', L('No se pudo guardar el secreto cifrado: revisá STRATUM_ENCRYPTION_KEY.'))
+      throw new HttpError(500, 'encryption_failed', L('No se pudo guardar el secreto cifrado: revisa STRATUM_ENCRYPTION_KEY.'))
     }
     throw err
   }
@@ -42,14 +42,14 @@ export const POST = route('org.read', async (req, { session, db }) => {
 export const PUT = route('org.read', async (req, { session, db }) => {
   const body = await readJson(req)
   if (typeof body.code !== 'string' || !/^\d{6}$/.test(body.code.replace(/\s/g, ''))) {
-    throw badRequest(L('Ingresá los 6 dígitos que muestra la aplicación.'))
+    throw badRequest(L('Ingresa los 6 dígitos que muestra la aplicación.'))
   }
   let codes = null
   const passed = await guardedCheck(db, session.userId, async () => (codes = await completeSetup(db, session.userId, body.code)))
   if (passed !== true) {
     await audit(db, { req, session, action: 'mfa.enable', result: 'failed', targetType: 'user', targetId: session.userId })
     if (passed === 'locked') throw new HttpError(429, 'locked', L(LOCKED_IN_SESSION))
-    throw badRequest(L('El código no coincide. Revisá que la hora del teléfono sea la correcta y probá con el siguiente.'))
+    throw badRequest(L('El código no coincide. Revisa que la hora del teléfono sea la correcta y prueba con el siguiente.'))
   }
   // This session now has both factors; others were opened with one.
   await db.query('UPDATE console_sessions SET enrollment_only = false WHERE token_hash = $1', [session.tokenHash])

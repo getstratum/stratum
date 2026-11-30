@@ -46,7 +46,7 @@ function Reveal({ token, value, onClose }) {
     <Modal title={L('Token «{name}»', { name: token.name })} onClose={onClose} width="max-w-md">
       <div className="space-y-4">
         <p className="text-sm text-muted">
-          {L('Es la única vez que se muestra. Guardalo en el gestor de secretos de la automatización que lo va a usar: va en el encabezado')} <code className="font-mono">Authorization: Bearer …</code>.
+          {L('Es la única vez que se muestra. Guárdalo en el gestor de secretos de la automatización que lo va a usar: va en el encabezado')} <code className="font-mono">Authorization: Bearer …</code>.
         </p>
         <div className="flex gap-2">
           <code data-testid="revealed-token" className="flex-1 bg-app border border-border rounded-md px-3 py-2 font-mono text-xs text-strong break-all select-all">{value}</code>

@@ -95,10 +95,10 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSav
   async function submit() {
     if (!form.name.trim()) { setError(L('El nombre es requerido')); return }
     if (!form.allowAllModels && form.allowedModels.length === 0) {
-      setError(L('Elegí al menos un modelo, o permití todos.')); return
+      setError(L('Elige al menos un modelo, o permite todos.')); return
     }
     if (form.allowedProviders && form.allowedProviders.length === 0) {
-      setError(L('Elegí al menos un proveedor, o permití todos.')); return
+      setError(L('Elige al menos un proveedor, o permite todos.')); return
     }
     setSaving(true)
     setError('')
@@ -333,7 +333,7 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSav
         <fieldset className="space-y-3" data-testid="policy-sensitive">
           <legend className="block text-xs font-semibold text-muted uppercase tracking-wide">{L('Datos sensibles')}</legend>
           <p className="text-xs text-subtle">
-            {L('El gateway revisa cada pedido antes de mandarlo al proveedor. Ocultar los cambia por [REDACTED:TIPO]; bloquear lo rechaza (403')} <span className="font-mono">sensitive_data_detected</span>{L('). En los dos casos y al registrar, Requests dice qué encontró, nunca el dato.')}
+            {L('El gateway revisa cada pedido antes de enviarlo al proveedor. Ocultar los cambia por [REDACTED:TIPO]; bloquear lo rechaza (403')} <span className="font-mono">sensitive_data_detected</span>{L('). En los dos casos y al registrar, Requests dice qué encontró, nunca el dato.')}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label={L('Datos personales')} hint={L('Emails, teléfonos, tarjetas, cédulas, SSN y direcciones IP.')}>
@@ -353,7 +353,7 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSav
                hint={L('El gateway se las da al modelo primero, solo en los pedidos que una aplicación hace por una persona (como el portal de chat); nunca a agentes ni a claves propias. La aplicación puede mostrarlas. Cuentan como tokens de entrada en cada pedido. Hasta {PEOPLE_INSTRUCTIONS_MAX} caracteres; gateways 0.3 o posterior.', { PEOPLE_INSTRUCTIONS_MAX })}>
           <textarea
             rows={4} maxLength={PEOPLE_INSTRUCTIONS_MAX}
-            placeholder={L('Por ejemplo: si falta contexto para responder bien, preguntá antes de responder.')}
+            placeholder={L('Por ejemplo: si falta contexto para responder bien, pregunta antes de responder.')}
             value={form.peopleInstructions}
             onChange={e => set('peopleInstructions', e.target.value)}
             className="w-full bg-card border border-border-strong rounded-md px-3 py-2 text-sm text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all"
@@ -417,7 +417,7 @@ function DeleteConfirm({ policy, onConfirm, onClose }) {
     <Modal title={L('Eliminar política')} onClose={onClose} width="max-w-sm">
       <div className="space-y-4">
         <p className="text-sm text-muted">
-          {L('¿Eliminás')} <strong className="text-strong">"{policy.name}"</strong>{L('? Esta acción no se puede deshacer.')}
+          {L('¿Eliminas')} <strong className="text-strong">"{policy.name}"</strong>{L('? Esta acción no se puede deshacer.')}
         </p>
         {error && <p className="text-xs text-err">{error}</p>}
         <div className="flex gap-3">

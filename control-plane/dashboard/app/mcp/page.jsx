@@ -11,7 +11,7 @@ import { L } from '../../lib/i18n.js'
 
 const ago = (t) => {
   const m = Math.max(0, Math.round((Date.now() - new Date(t)) / 60_000))
-  return m < 1 ? L('recién') : m < 60 ? L('hace {m} min', { m }) : m < 1440 ? L('hace {v1} h', { v1: Math.round(m / 60) }) : L('hace {v1} días', { v1: Math.round(m / 1440) })
+  return m < 1 ? L('hace un momento') : m < 60 ? L('hace {m} min', { m }) : m < 1440 ? L('hace {v1} h', { v1: Math.round(m / 60) }) : L('hace {v1} días', { v1: Math.round(m / 1440) })
 }
 
 // What the server offers, as a gateway listed it (tools/list; the console
@@ -86,11 +86,11 @@ function ServerModal({ server, onClose, onSaved }) {
             <Input id="mcp-name" value={form.name} onChange={e => set('name', e.target.value.toLowerCase())} placeholder="tickets" autoFocus />
           </Field>
         )}
-        <Field label={L('Para qué es')} hint="Opcional.">
+        <Field label={L('Para qué es')} hint={L('Opcional.')}>
           <Input id="mcp-description" value={form.description} onChange={e => set('description', e.target.value)} placeholder={L('Crear y buscar tickets de soporte')} />
         </Field>
         <Field label="URL" hint={L('El endpoint Streamable HTTP del servidor, como lo alcanza el gateway desde tu red. La consola nunca lo llama.')}>
-          <Input id="mcp-url" value={form.url} onChange={e => set('url', e.target.value)} placeholder="https://mcp.tickets.interno/mcp" />
+          <Input id="mcp-url" value={form.url} onChange={e => set('url', e.target.value)} placeholder={L('https://mcp.tickets.interno/mcp')} />
         </Field>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Field label={L('Encabezado')} hint={L('Donde va la credencial.')}>
@@ -153,7 +153,7 @@ export default function McpPage() {
         <div className="space-y-1 max-w-3xl">
           <h1 className="text-[26px] font-semibold text-strong tracking-tight">{L('Herramientas MCP')}</h1>
           <p className="text-sm text-muted">
-            {L('Los servidores MCP que los agentes usan a través del gateway, en')} <code className="font-mono text-default">{L('/mcp/nombre')}</code>{L(', con su propia key de Stratum. La credencial de cada servidor queda acá: los agentes no la ven. Qué herramientas puede llamar cada equipo lo dice su')} <Link href="/policy" className="text-accent hover:text-accent-hover underline underline-offset-2">{L('política')}</Link>{L('; sin herramientas en la política, ninguna. Cada llamada queda en Requests, también las rechazadas y los intentos de un equipo que no puede usar el servidor.')}
+            {L('Los servidores MCP que los agentes usan a través del gateway, en')} <code className="font-mono text-default">{L('/mcp/nombre')}</code>{L(', con su propia key de Stratum. La credencial de cada servidor queda aquí: los agentes no la ven. Qué herramientas puede llamar cada equipo lo dice su')} <Link href="/policy" className="text-accent hover:text-accent-hover underline underline-offset-2">{L('política')}</Link>{L('; sin herramientas en la política, ninguna. Cada llamada queda en Requests, también las rechazadas y los intentos de un equipo que no puede usar el servidor.')}
           </p>
         </div>
         {canManage && <Btn onClick={() => setEditing({})}>{L('+ Nuevo servidor')}</Btn>}

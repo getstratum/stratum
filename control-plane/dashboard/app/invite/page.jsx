@@ -90,7 +90,7 @@ export default function InvitePage() {
             <>
               <h1 className="text-base font-semibold text-strong mb-2">{L('Este enlace no sirve')}</h1>
               <p className="text-sm text-muted">
-                {error || L('Ya se usó, venció o la reemplazaron por otra. Pedile una nueva a quien te invitó.')}
+                {error || L('Ya se usó, venció o la reemplazaron por otra. Pídele una nueva a quien te invitó.')}
               </p>
               <a href="/login" className="inline-block mt-5 text-sm text-accent hover:underline">{L('Ir a ingresar')}</a>
             </>
@@ -103,7 +103,7 @@ export default function InvitePage() {
                 {L('Como')} {ROLE[inv.role] ?? inv.role}{L(', con')} <span className="text-strong">{inv.email}</span>.
                 {inv.sso
                   ? L(' Tu organización ingresa con su proveedor de identidad: no hace falta contraseña.')
-                  : L(' Elegí tu contraseña: nadie más la conoce.')}
+                  : L(' Elige tu contraseña: nadie más la conoce.')}
               </p>
               <form onSubmit={accept} className="space-y-4">
                 <input type="email" value={inv.email} autoComplete="username" readOnly hidden />
@@ -121,7 +121,7 @@ export default function InvitePage() {
                       <p className="text-xs text-subtle mt-1">{L('Al menos {MIN} caracteres.', { MIN })}</p>
                     </div>
                     <div>
-                      <label htmlFor="again" className={LABEL}>{L('Repetila')}</label>
+                      <label htmlFor="again" className={LABEL}>{L('Repítela')}</label>
                       <PasswordInput id="again" autoComplete="new-password" value={again} required
                         onChange={e => setAgain(e.target.value)} className={INPUT} disabled={busy} />
                     </div>
@@ -144,8 +144,8 @@ export default function InvitePage() {
                 <h1 className="text-base font-semibold text-strong mb-2">{L('Tu cuenta está lista')}</h1>
                 <p className="text-sm text-muted">
                   {done.sso
-                    ? L('Ingresá con «Entrar con SSO», con la cuenta de tu organización.')
-                    : L('Ya podés entrar a las aplicaciones de tu organización con tu email y esta contraseña.')}
+                    ? L('Ingresa con «Entrar con SSO», con la cuenta de tu organización.')
+                    : L('Ya puedes entrar a las aplicaciones de tu organización con tu email y esta contraseña.')}
                 </p>
                 {done.sso && <a href="/login" className="inline-block mt-5 text-sm text-accent hover:underline">{L('Ir a ingresar')}</a>}
               </>

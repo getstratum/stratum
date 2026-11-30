@@ -35,9 +35,9 @@ export const CODE_SECONDS = 60
 export const CODE_SECONDS_AFTER_SETUP = 600
 export const TOKEN_SECONDS = 300
 export const SCOPES = ['openid', 'profile', 'email']
-export const EXPIRED = M('El ingreso venció o no existe. Volvé a la aplicación y empezá de nuevo.')
+export const EXPIRED = M('El ingreso venció o no existe. Vuelve a la aplicación y empieza de nuevo.')
 // After the right password, so it tells the person nothing a stranger could use.
-export const NO_APPS = M('Tu cuenta no tiene acceso a las aplicaciones de la organización. Pedíselo a un Owner o Admin.')
+export const NO_APPS = M('Tu cuenta no tiene acceso a las aplicaciones de la organización. Pídeselo a un Owner o Admin.')
 
 const sha256 = (v) => createHash('sha256').update(v).digest('hex')
 const b64url = (buf) => Buffer.from(buf).toString('base64url')

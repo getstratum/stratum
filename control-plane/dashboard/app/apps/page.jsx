@@ -72,7 +72,7 @@ function AppModal({ app, onSave, onClose }) {
   return (
     <Modal title={isEdit ? L('Editar aplicación') : L('Nueva aplicación')} onClose={onClose}>
       <div className="space-y-4">
-        <Field label={L('Nombre *')} hint={L('Lo ven las personas al ingresar: «Ingresá a …».')}>
+        <Field label={L('Nombre *')} hint={L('Lo ven las personas al ingresar: «Ingresa a …».')}>
           <Input value={name} onChange={e => setName(e.target.value)} placeholder={L('Portal de chat')} autoFocus />
         </Field>
         <Field label={L('Direcciones de retorno *')} hint={L('Una por línea, exactas. https, o http en localhost para probar.')}>
@@ -103,7 +103,7 @@ function AppModal({ app, onSave, onClose }) {
           <span>
             {L('Auditoría de conversaciones')}
             <span className="block text-xs text-muted mt-0.5">
-              {L('Para una aplicación que guarda conversaciones o las audita: puede preguntar quién tiene el rol Auditor/a u Owner, buscar personas de la organización y registrar acá cada pedido, aprobación y lectura del historial de alguien. La consola decide quién puede qué; las conversaciones nunca llegan a la consola.')}
+              {L('Para una aplicación que guarda conversaciones o las audita: puede preguntar quién tiene el rol Auditor/a u Owner, buscar personas de la organización y registrar aquí cada pedido, aprobación y lectura del historial de alguien. La consola decide quién puede qué; las conversaciones nunca llegan a la consola.')}
             </span>
           </span>
         </label>
@@ -181,7 +181,7 @@ export default function AppsPage() {
 
       {data && !data.issuer && (
         <p role="status" className="text-sm text-warn bg-warn-light rounded-[10px] px-4 py-3">
-          {L('El ingreso a aplicaciones está apagado: definí')} <code className="font-mono">STRATUM_CONSOLE_URL</code> {L('con la dirección pública de la consola (https).')}
+          {L('El ingreso a aplicaciones está apagado: define')} <code className="font-mono">STRATUM_CONSOLE_URL</code> {L('con la dirección pública de la consola (https).')}
         </p>
       )}
       {data?.issuer && (

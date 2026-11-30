@@ -38,7 +38,7 @@ export const PUT = route('sso.manage', async (req, { session, db }) => {
   const domains = parseDomains(body.domains)
   const publicOnes = refusedPublicDomains(domains)
   if (publicOnes.length) {
-    throw badRequest(L('{v1} es un correo público: cualquiera puede tener una dirección ahí, así que no identifica a la organización. Usá el dominio propio de la organización.', { v1: publicOnes.join(', ') }))
+    throw badRequest(L('{v1} es un correo público: cualquiera puede tener una dirección ahí, así que no identifica a la organización. Usa el dominio propio de la organización.', { v1: publicOnes.join(', ') }))
   }
   for (const k of ['enforce', 'enabled']) {
     if (body[k] !== undefined && typeof body[k] !== 'boolean') throw badRequest(L('{k} tiene que ser true o false.', { k }))
@@ -57,7 +57,7 @@ export const PUT = route('sso.manage', async (req, { session, db }) => {
   const { rows: [{ n }] } = await db.query(
     `SELECT count(*)::int AS n FROM users WHERE org_id = $1 AND split_part(lower(email), '@', 2) = ANY($2)`,
     [session.orgId, domains])
-  if (body.enforce && n === 0) throw badRequest(L('Ninguna persona de la organización tiene un mail de esos dominios.'))
+  if (body.enforce && n === 0) throw badRequest(L('Ninguna persona de la organización tiene un correo de esos dominios.'))
 
   try {
     await providerConfig(iss)
