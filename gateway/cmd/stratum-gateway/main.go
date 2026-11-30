@@ -31,6 +31,7 @@ import (
 	"github.com/getstratum/stratum/gateway/internal/health"
 	"github.com/getstratum/stratum/gateway/internal/mcpcatalog"
 	"github.com/getstratum/stratum/gateway/internal/metrics"
+	"github.com/getstratum/stratum/gateway/internal/otlpmetrics"
 	"github.com/getstratum/stratum/gateway/internal/proxy"
 	"github.com/getstratum/stratum/gateway/internal/quota"
 	"github.com/getstratum/stratum/gateway/internal/resilience"
@@ -242,6 +243,22 @@ func serve() int {
 	} else {
 		close(tracesDone)
 	}
+	// The same metrics, pushed to an OpenTelemetry collector.
+	metricsDone := make(chan struct{})
+	if cfg.MetricsEndpoint != "" {
+		mx := otlpmetrics.NewExporter(otlpmetrics.Options{
+			Endpoint: cfg.MetricsEndpoint, Headers: cfg.MetricsHeaders, Resource: cfg.MetricsResource, ScopeVersion: version,
+			Interval: cfg.MetricsInterval, Timeout: cfg.MetricsTimeout,
+			HTTP:   &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, IdleConnTimeout: 90 * time.Second}},
+			Log:    log.With("component", "metrics"),
+			Source: m.WriteTo,
+		})
+		m.MetricsExported, m.MetricsExportFailed = &mx.Exports, &mx.Failures
+		go func() { defer close(metricsDone); mx.Run(ctx) }()
+		log.Info("metrics export on", "endpoint", cfg.MetricsEndpoint, "interval", cfg.MetricsInterval)
+	} else {
+		close(metricsDone)
+	}
 	// Provider failures (ADR-0010).
 	px.Retry = proxy.RetryOptions{Max: cfg.UpstreamRetries, MaxWait: cfg.UpstreamRetryMaxWait}
 	px.Budget = resilience.NewBudget(cfg.RetryBudgetRatio, 1, 100)
@@ -311,6 +328,7 @@ func serve() int {
 	<-usageDone
 	<-decisionDone
 	<-tracesDone
+	<-metricsDone // last push of the metrics, bounded
 	if tracer != nil {
 		flushCtx, c := context.WithTimeout(context.Background(), 5*time.Second)
 		tracer.Flush(flushCtx)

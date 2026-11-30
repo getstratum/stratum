@@ -110,6 +110,14 @@ The gateways' `:9090/metrics` is collected the same way, without the
 header; the gateway's chart makes its ServiceMonitor
 (`metrics.serviceMonitor.enabled`).
 
+**Pushed, without a Prometheus**: the gateways can also send the same
+metrics to an OpenTelemetry collector or straight to a backend that takes
+OTLP/HTTP in JSON (`OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`, every 60 s; the
+chart's `metrics.otlp.endpoint`). The GenAI histograms arrive as
+`gen_ai.client.token.usage` and `gen_ai.client.operation.duration` with
+`gen_ai.*` and `error.type` attributes; counters without the `_total` that
+Prometheus adds back. Pushing them does not turn `/metrics` off.
+
 ## Dashboards and rules
 
 - `deploy/observability/grafana/stratum-organization.json` — the month per

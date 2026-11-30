@@ -74,6 +74,10 @@ type Metrics struct {
 	// OpenTelemetry traces (ADR-0013); nil when they are off.
 	Traces       *trace.Counters
 	TracesQueued func() int
+
+	// These metrics pushed to an OpenTelemetry collector
+	// (internal/otlpmetrics); nil when off.
+	MetricsExported, MetricsExportFailed *atomic.Int64
 }
 
 type reqKey struct {
@@ -195,6 +199,11 @@ func (m *Metrics) WriteTo(w io.Writer, now time.Time) {
 		if m.TracesQueued != nil {
 			gauge(&b, "stratum_trace_spans_queued", "Spans waiting to be sent to the collector.", int64(m.TracesQueued()))
 		}
+	}
+
+	if m.MetricsExported != nil && m.MetricsExportFailed != nil {
+		counter(&b, "stratum_metrics_exports_total", "Pushes of these metrics the OpenTelemetry collector took.", m.MetricsExported.Load())
+		counter(&b, "stratum_metrics_export_failures_total", "Pushes of these metrics to the OpenTelemetry collector that failed.", m.MetricsExportFailed.Load())
 	}
 
 	rage := int64(-1)
