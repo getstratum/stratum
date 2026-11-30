@@ -21,6 +21,7 @@
  */
 
 import { audit } from './audit.js'
+import { L } from './i18n.js'
 
 export const ACTIONS = {
   'history.request': ['auditor'],
@@ -46,14 +47,14 @@ export class AuditError extends Error {
 
 /** The person signed in to the application: active, allowed to use applications, in its organization. */
 async function actor(db, client, personId) {
-  if (!isUuid(personId)) throw new AuditError(400, 'invalid_person', 'person tiene que ser el id de la persona.')
+  if (!isUuid(personId)) throw new AuditError(400, 'invalid_person', L('person tiene que ser el id de la persona.'))
   const { rows: [u] } = await db.query(
     `SELECT u.id::text AS id, COALESCE(NULLIF(u.name, ''), u.email) AS name, u.email, u.role
        FROM users u JOIN organizations o ON o.id = u.org_id
       WHERE u.id = $1 AND u.org_id = $2 AND o.status = 'active'
         AND COALESCE(u.is_active, true) AND COALESCE(u.app_access, true)`,
     [personId, client.org_id])
-  if (!u) throw new AuditError(404, 'unknown_user', 'La persona no existe o no puede usar aplicaciones.')
+  if (!u) throw new AuditError(404, 'unknown_user', L('La persona no existe o no puede usar aplicaciones.'))
   return u
 }
 
@@ -62,13 +63,13 @@ async function actor(db, client, personId) {
  * (a person who left is a usual case for an audit).
  */
 async function subject(db, client, subjectId) {
-  if (!isUuid(subjectId)) throw new AuditError(400, 'invalid_subject', 'subject tiene que ser el id de una persona.')
+  if (!isUuid(subjectId)) throw new AuditError(400, 'invalid_subject', L('subject tiene que ser el id de una persona.'))
   const { rows: [u] } = await db.query(
     `SELECT u.id::text AS id, COALESCE(NULLIF(u.name, ''), u.email) AS name, u.email,
             COALESCE(u.is_active, true) AS active
        FROM users u WHERE u.id = $1 AND u.org_id = $2`,
     [subjectId, client.org_id])
-  if (!u) throw new AuditError(404, 'unknown_subject', 'Esa persona no es de la organización.')
+  if (!u) throw new AuditError(404, 'unknown_subject', L('Esa persona no es de la organización.'))
   return u
 }
 
@@ -83,7 +84,7 @@ export async function auditRoles(db, client, personId) {
 /** Up to 10 people whose name or email has `q`, for an Auditor choosing whose history. */
 export async function findPeople(db, client, personId, q) {
   const u = await actor(db, client, personId)
-  if (!AUDITS.includes(u.role)) throw new AuditError(403, 'not_auditor', 'Solo quien tiene el rol Auditor/a puede buscar personas.')
+  if (!AUDITS.includes(u.role)) throw new AuditError(403, 'not_auditor', L('Solo quien tiene el rol Auditor/a puede buscar personas.'))
   const text = typeof q === 'string' ? q.trim().slice(0, 100) : ''
   if (text.length < 2) return []
   const like = `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
@@ -101,7 +102,7 @@ export async function findPeople(db, client, personId, q) {
 /** One person of the organization, for someone who audits or approves. */
 export async function subjectFor(db, client, personId, subjectId) {
   const u = await actor(db, client, personId)
-  if (!APPROVES.includes(u.role)) throw new AuditError(403, 'not_auditor', 'Solo Auditor/a u Owner.')
+  if (!APPROVES.includes(u.role)) throw new AuditError(403, 'not_auditor', L('Solo Auditor/a u Owner.'))
   const s = await subject(db, client, subjectId)
   return { id: s.id, name: s.name, email: s.email, active: s.active }
 }
@@ -129,7 +130,7 @@ export function cleanDetails(d = {}) {
  * Returns the entry's details.
  */
 export async function recordAction(db, client, { person, action, subject: subjectId, details } = {}, req) {
-  if (!Object.hasOwn(ACTIONS, action)) throw new AuditError(400, 'invalid_action', `action tiene que ser una de: ${Object.keys(ACTIONS).join(', ')}.`)
+  if (!Object.hasOwn(ACTIONS, action)) throw new AuditError(400, 'invalid_action', L('action tiene que ser una de: {v1}.', { v1: Object.keys(ACTIONS).join(', ') }))
   const u = await actor(db, client, person)
   const s = await subject(db, client, subjectId)
   const d = cleanDetails(details)
@@ -147,18 +148,18 @@ export async function recordAction(db, client, { person, action, subject: subjec
 
   if (!ACTIONS[action].includes(u.role)) {
     return refuse(403, 'not_allowed', action === 'history.request' || action === 'history.read'
-      ? 'Solo quien tiene el rol Auditor/a puede pedir y leer historiales.'
-      : 'Solo Auditor/a u Owner pueden decidir sobre un pedido.')
+      ? L('Solo quien tiene el rol Auditor/a puede pedir y leer historiales.')
+      : L('Solo Auditor/a u Owner pueden decidir sobre un pedido.'))
   }
-  if (u.id === s.id) return refuse(403, 'own_history', 'Nadie audita ni decide sobre su propio historial.')
+  if (u.id === s.id) return refuse(403, 'own_history', L('Nadie audita ni decide sobre su propio historial.'))
   if (action === 'history.request' && !(d.from && d.to && d.reason)) {
-    throw new AuditError(400, 'invalid_details', 'Un pedido lleva from, to y reason.')
+    throw new AuditError(400, 'invalid_details', L('Un pedido lleva from, to y reason.'))
   }
   if (['history.approve', 'history.deny'].includes(action)) {
-    if (!d.requester) throw new AuditError(400, 'invalid_details', 'Una decisión lleva requester.')
-    if (d.requester === u.id) return refuse(403, 'own_request', 'Quien pidió no puede aprobar ni rechazar su propio pedido.')
+    if (!d.requester) throw new AuditError(400, 'invalid_details', L('Una decisión lleva requester.'))
+    if (d.requester === u.id) return refuse(403, 'own_request', L('Quien pidió no puede aprobar ni rechazar su propio pedido.'))
   }
-  if (action === 'history.read' && !d.request) throw new AuditError(400, 'invalid_details', 'Una lectura lleva request.')
+  if (action === 'history.read' && !d.request) throw new AuditError(400, 'invalid_details', L('Una lectura lleva request.'))
   await write('ok')
   return entry
 }

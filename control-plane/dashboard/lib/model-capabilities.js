@@ -1,3 +1,4 @@
+import { tr, M } from './i18n.js'
 /**
  * lib/model-capabilities.js — what a chat model can do besides text: read
  * images (vision) and call tools (tools).
@@ -19,7 +20,7 @@
 
 export const CAPABILITIES = Object.freeze(['vision', 'tools'])
 
-export const CAPABILITY_LABELS = Object.freeze({ vision: 'Lee imágenes', tools: 'Usa herramientas' })
+export const CAPABILITY_LABELS = tr(Object.freeze({ vision: M('Lee imágenes'), tools: M('Usa herramientas') }))
 
 // What is not a chat model even when its kind did not say: audio, search,
 // realtime and image variants of chat families.

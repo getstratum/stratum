@@ -16,6 +16,7 @@ import { isUuid, publicRoute } from '../../../../lib/route.js'
 import { issuer, authenticateClient, clientCredentials } from '../../../../lib/oidc.js'
 import { audit } from '../../../../lib/audit.js'
 import { ReportError, reportScopes, usageReport } from '../../../../lib/usage-report.js'
+import { L } from '../../../../lib/i18n.js'
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
 const fail = (status, error, message, extra = {}) =>
@@ -32,17 +33,17 @@ export const GET = publicRoute(async (req) => {
     return res
   }
   if (!client.usage_reports) {
-    return fail(403, 'not_allowed', 'Esta aplicación no tiene habilitados los reportes de consumo (Aplicaciones, en la consola).')
+    return fail(403, 'not_allowed', L('Esta aplicación no tiene habilitados los reportes de consumo (Aplicaciones, en la consola).'))
   }
 
   const q = new URL(req.url).searchParams
   const person = q.get('person')
   const kind = q.get('kind') ?? 'self'
-  if (!isUuid(person)) return fail(400, 'invalid_person', 'person tiene que ser el id de la persona.')
+  if (!isUuid(person)) return fail(400, 'invalid_person', L('person tiene que ser el id de la persona.'))
 
   if (kind === 'scopes') {
     const scopes = await reportScopes(db, client, person)
-    if (!scopes) return fail(404, 'unknown_user', 'La persona no existe o no puede usar aplicaciones.')
+    if (!scopes) return fail(404, 'unknown_user', L('La persona no existe o no puede usar aplicaciones.'))
     return NextResponse.json(scopes, { headers: NO_STORE })
   }
 

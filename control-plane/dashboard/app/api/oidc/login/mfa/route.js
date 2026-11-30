@@ -9,14 +9,15 @@ import { reserveAttempt, recordFailure, recordSuccess } from '../../../../../lib
 import { useChallenge, endChallenge, checkSecondFactor, completeSetup } from '../../../../../lib/mfa.js'
 import { audit } from '../../../../../lib/audit.js'
 import { loadInteraction, finishInteraction, appUser, EXPIRED, NO_APPS, CODE_SECONDS, CODE_SECONDS_AFTER_SETUP } from '../../../../../lib/oidc.js'
+import { L, M } from '../../../../../lib/i18n.js'
 
-const INVALID_CODE = 'Código incorrecto o vencido. Si pasaron más de 5 minutos, volvé a ingresar la contraseña.'
+const INVALID_CODE = M('Código incorrecto o vencido. Si pasaron más de 5 minutos, volvé a ingresar la contraseña.')
 
 export const POST = publicRoute(async (req) => {
   const db = getDb()
   const body = await readJson(req)
   const interaction = await loadInteraction(db, body.i)
-  if (!interaction) throw notFound(EXPIRED)
+  if (!interaction) throw notFound(L(EXPIRED))
 
   const userId = await useChallenge(db, body.challenge)
   const refuse = async (reason, u) => {
@@ -24,8 +25,8 @@ export const POST = publicRoute(async (req) => {
       req, orgId: interaction.org_id, actor: u?.email ?? null, action: 'app.login', result: 'failed',
       targetType: 'oidc_client', targetId: interaction.client_id, details: { reason, step: 'second_factor' },
     })
-    if (reason === 'no_app_access') return json({ error: 'no_app_access', message: NO_APPS }, 403)
-    return json({ error: 'invalid_code', message: INVALID_CODE }, 401)
+    if (reason === 'no_app_access') return json({ error: 'no_app_access', message: L(NO_APPS) }, 403)
+    return json({ error: 'invalid_code', message: L(INVALID_CODE) }, 401)
   }
   // The challenge must be the one this interaction's password step made.
   if (!userId || userId !== interaction.user_id) return refuse('unknown_or_expired_challenge')
@@ -53,7 +54,7 @@ export const POST = publicRoute(async (req) => {
 
   const redirect = await finishInteraction(db, interaction, u.id, ['pwd', 'otp'],
     method === 'totp_setup' ? CODE_SECONDS_AFTER_SETUP : CODE_SECONDS)
-  if (!redirect) throw notFound(EXPIRED)
+  if (!redirect) throw notFound(L(EXPIRED))
   if (method === 'totp_setup') {
     await audit(db, { req, orgId: interaction.org_id, actor: u.email, action: 'mfa.enable', targetType: 'user', targetId: u.id,
       details: { during: 'app.login' } })

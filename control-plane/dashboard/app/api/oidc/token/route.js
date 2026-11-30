@@ -7,6 +7,7 @@ import { getDb } from '../../../../lib/db.js'
 import { publicRoute } from '../../../../lib/route.js'
 import { issuer, authenticateClient, clientCredentials, redeemCode, appUser, issueTokens } from '../../../../lib/oidc.js'
 import { audit } from '../../../../lib/audit.js'
+import { L } from '../../../../lib/i18n.js'
 
 const NO_STORE = { 'Cache-Control': 'no-store', Pragma: 'no-cache' }
 const fail = (status, error, description) =>
@@ -38,7 +39,7 @@ export const POST = publicRoute(async (req) => {
 
   // The person may have lost access in the seconds since the sign-in.
   const user = await appUser(db, code.user_id, client.org_id)
-  if (!user) return fail(400, 'invalid_grant', 'the person may no longer sign in to applications')
+  if (!user) return fail(400, 'invalid_grant', L('the person may no longer sign in to applications'))
 
   const tokens = await issueTokens(db, { client, user, code })
   await audit(db, {

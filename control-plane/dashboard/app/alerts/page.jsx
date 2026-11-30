@@ -4,22 +4,23 @@ import { useState, useEffect, useCallback } from 'react'
 import Modal, { Field, Input, Select, Btn } from '../../components/Modal'
 import { usePermissions } from '../../components/usePermissions'
 import { formatDateTime } from '../../lib/format'
+import { L, tr, M } from '../../lib/i18n.js'
 
-const ALERT_TYPES = [
-  { value: 'quota',  label: 'Cuota de tokens del mes' },
-  { value: 'budget', label: 'Presupuesto del mes (US$)' },
-  { value: 'default_model', label: 'El modelo predeterminado no funciona como está configurado' },
-  { value: 'model_retiring', label: 'Un modelo que usa el equipo se retira' },
-]
+const ALERT_TYPES = tr([
+  { value: 'quota',  label: M('Cuota de tokens del mes') },
+  { value: 'budget', label: M('Presupuesto del mes (US$)') },
+  { value: 'default_model', label: M('El modelo predeterminado no funciona como está configurado') },
+  { value: 'model_retiring', label: M('Un modelo que usa el equipo se retira') },
+])
 // Alerts without a threshold: they tell about an event, not a share of the month.
 const NO_THRESHOLD = new Set(['default_model', 'model_retiring'])
-const TYPE_LABEL = { quota: 'Cuota de tokens', budget: 'Presupuesto', policy_violation: 'Pedido rechazado por la política',
-  default_model: 'Modelo predeterminado', model_retiring: 'Modelo que se retira' }
+const TYPE_LABEL = tr({ quota: M('Cuota de tokens'), budget: M('Presupuesto'), policy_violation: M('Pedido rechazado por la política'),
+  default_model: M('Modelo predeterminado'), model_retiring: M('Modelo que se retira') })
 
-const CHANNELS = [
-  { value: 'email', label: 'Email' },
-  { value: 'slack', label: 'Slack (webhook)' },
-]
+const CHANNELS = tr([
+  { value: 'email', label: M('Email') },
+  { value: 'slack', label: M('Slack (webhook)') },
+])
 const CHANNEL_LABEL = { email: 'Email', slack: 'Slack' }
 
 const THRESHOLDS = [50, 70, 80, 90, 100]
@@ -40,7 +41,7 @@ function AlertModal({ teams, delivery, onSave, onClose }) {
 
   async function submit() {
     if (!form.teamId || !form.destination) {
-      setError('El equipo y el destino son obligatorios.')
+      setError(L('El equipo y el destino son obligatorios.'))
       return
     }
     setSaving(true); setError('')
@@ -51,30 +52,30 @@ function AlertModal({ teams, delivery, onSave, onClose }) {
         body:    JSON.stringify(form),
       })
       const data = await res.json()
-      if (!res.ok) { setError(data.message ?? data.error ?? 'No se pudo guardar.'); return }
+      if (!res.ok) { setError(data.message ?? data.error ?? L('No se pudo guardar.')); return }
       onSave(data)
-    } catch { setError('No se pudo conectar con la consola.') }
+    } catch { setError(L('No se pudo conectar con la consola.')) }
     finally { setSaving(false) }
   }
 
   return (
-    <Modal title="Nueva alerta" onClose={onClose}>
+    <Modal title={L('Nueva alerta')} onClose={onClose}>
       <div className="space-y-4">
-        <Field label="Equipo">
+        <Field label={L('Equipo')}>
           <Select value={form.teamId} onChange={e => set('teamId', e.target.value)}>
-            <option value="">Elegí un equipo…</option>
+            <option value="">{L('Elegí un equipo…')}</option>
             {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
           </Select>
         </Field>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="Avisar cuando">
+          <Field label={L('Avisar cuando')}>
             <Select value={form.alertType} onChange={e => set('alertType', e.target.value)}>
               {ALERT_TYPES.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}
             </Select>
           </Field>
           {!NO_THRESHOLD.has(form.alertType) && (
-            <Field label="Umbral">
+            <Field label={L('Umbral')}>
               <Select value={form.thresholdPct} onChange={e => set('thresholdPct', parseInt(e.target.value))}>
                 {THRESHOLDS.map(t => <option key={t} value={t}>{t} %</option>)}
               </Select>
@@ -82,19 +83,19 @@ function AlertModal({ teams, delivery, onSave, onClose }) {
           )}
         </div>
 
-        <Field label="Canal">
+        <Field label={L('Canal')}>
           <Select value={form.channel} onChange={e => set('channel', e.target.value)}>
             {CHANNELS.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
           </Select>
         </Field>
 
         <Field
-          label={form.channel === 'email' ? 'Dirección de email' : 'URL del webhook de Slack'}
+          label={form.channel === 'email' ? L('Dirección de email') : L('URL del webhook de Slack')}
           hint={form.channel === 'slack'
-            ? `En Slack: tu espacio de trabajo → Apps → Incoming Webhooks. Este control plane envía solo a ${(delivery?.webhook_hosts ?? ['hooks.slack.com']).join(', ')}.`
+            ? L('En Slack: tu espacio de trabajo → Apps → Incoming Webhooks. Este control plane envía solo a {v1}.', { v1: (delivery?.webhook_hosts ?? ['hooks.slack.com']).join(', ') })
             : delivery && !delivery.email
-              ? 'Una persona o una lista del equipo. Ojo: este control plane todavía no tiene email configurado (STRATUM_SMTP_URL).'
-              : 'Una persona o una lista del equipo.'}
+              ? L('Una persona o una lista del equipo. Ojo: este control plane todavía no tiene email configurado (STRATUM_SMTP_URL).')
+              : L('Una persona o una lista del equipo.')}
         >
           <Input
             type={form.channel === 'email' ? 'email' : 'url'}
@@ -109,37 +110,32 @@ function AlertModal({ teams, delivery, onSave, onClose }) {
         {/* Preview */}
         {form.teamId && form.destination && form.alertType === 'model_retiring' && (
           <div className="bg-raised border border-border rounded-md p-3 text-sm text-muted">
-            Cuando un modelo que la política de{' '}
-            <span className="text-strong">{teams.find(t => t.id === form.teamId)?.name ?? '—'}</span> nombra, o que el equipo usó
-            en los últimos 30 días, se retire en un mes y otra vez en una semana, avisar por {CHANNEL_LABEL[form.channel]} a{' '}
-            <span className="text-strong font-mono break-all">{form.destination.length > 40 ? form.destination.slice(0, 40) + '…' : form.destination}</span>.
-            Owners, Admins y el responsable del equipo ya reciben estos avisos por email.
+            {L('Cuando un modelo que la política de')}{' '}
+            <span className="text-strong">{teams.find(t => t.id === form.teamId)?.name ?? '—'}</span> {L('nombra, o que el equipo usó en los últimos 30 días, se retire en un mes y otra vez en una semana, avisar por')} {CHANNEL_LABEL[form.channel]} {L('a')}{' '}
+            <span className="text-strong font-mono break-all">{form.destination.length > 40 ? form.destination.slice(0, 40) + '…' : form.destination}</span>{L('. Owners, Admins y el responsable del equipo ya reciben estos avisos por email.')}
           </div>
         )}
         {form.teamId && form.destination && form.alertType === 'default_model' && (
           <div className="bg-raised border border-border rounded-md p-3 text-sm text-muted">
-            Cuando el modelo predeterminado de la política de{' '}
-            <span className="text-strong">{teams.find(t => t.id === form.teamId)?.name ?? '—'}</span> no se pueda usar o
-            esté usando su segundo modelo, y cuando vuelva a funcionar, avisar por {CHANNEL_LABEL[form.channel]} a{' '}
-            <span className="text-strong font-mono break-all">{form.destination.length > 40 ? form.destination.slice(0, 40) + '…' : form.destination}</span>.
-            Owners, Admins y el responsable del equipo ya reciben estos avisos por email.
+            {L('Cuando el modelo predeterminado de la política de')}{' '}
+            <span className="text-strong">{teams.find(t => t.id === form.teamId)?.name ?? '—'}</span> {L('no se pueda usar o esté usando su segundo modelo, y cuando vuelva a funcionar, avisar por')} {CHANNEL_LABEL[form.channel]} {L('a')}{' '}
+            <span className="text-strong font-mono break-all">{form.destination.length > 40 ? form.destination.slice(0, 40) + '…' : form.destination}</span>{L('. Owners, Admins y el responsable del equipo ya reciben estos avisos por email.')}
           </div>
         )}
         {form.teamId && form.destination && !NO_THRESHOLD.has(form.alertType) && (
           <div className="bg-raised border border-border rounded-md p-3 text-sm text-muted">
-            Cuando <span className="text-strong">{teams.find(t => t.id === form.teamId)?.name ?? '—'}</span> llegue
-            al <span className="text-strong tabular">{form.thresholdPct} %</span> de su{' '}
-            {form.alertType === 'quota' ? 'cuota de tokens' : 'presupuesto'} del mes, avisar por{' '}
-            {CHANNEL_LABEL[form.channel]} a{' '}
+            {L('Cuando')} <span className="text-strong">{teams.find(t => t.id === form.teamId)?.name ?? '—'}</span> {L('llegue al')} <span className="text-strong tabular">{form.thresholdPct} %</span> {L('de su')}{' '}
+            {form.alertType === 'quota' ? L('cuota de tokens') : L('presupuesto')} {L('del mes, avisar por')}{' '}
+            {CHANNEL_LABEL[form.channel]} {L('a')}{' '}
             <span className="text-strong font-mono break-all">{form.destination.length > 40 ? form.destination.slice(0, 40) + '…' : form.destination}</span>.
           </div>
         )}
 
         {error && <p role="alert" className="text-sm text-err">{error}</p>}
         <div className="flex gap-2 pt-1">
-          <Btn variant="secondary" onClick={onClose} className="flex-1">Cancelar</Btn>
+          <Btn variant="secondary" onClick={onClose} className="flex-1">{L('Cancelar')}</Btn>
           <Btn onClick={submit} disabled={saving} className="flex-1">
-            {saving ? 'Guardando…' : 'Crear alerta'}
+            {saving ? L('Guardando…') : L('Crear alerta')}
           </Btn>
         </div>
       </div>
@@ -157,7 +153,7 @@ function AlertRow({ alert, canManage, onToggle, onDelete, onReset, onTest, testi
 
   return (
     <tr className={!alert.is_active ? 'bg-raised' : ''}>
-      <td className="px-4 py-3 text-sm text-strong font-medium">{alert.team_name ?? 'Toda la organización'}</td>
+      <td className="px-4 py-3 text-sm text-strong font-medium">{alert.team_name ?? L('Toda la organización')}</td>
       <td className="px-4 py-3 text-sm text-default">{TYPE_LABEL[alert.alert_type] ?? alert.alert_type}</td>
       <td className="px-4 py-3 text-sm text-strong tabular text-right">{NO_THRESHOLD.has(alert.alert_type) ? '—' : `${alert.threshold_pct} %`}</td>
       <td className="px-4 py-3 text-sm text-default">{CHANNEL_LABEL[alert.channel] ?? alert.channel}</td>
@@ -168,17 +164,16 @@ function AlertRow({ alert, canManage, onToggle, onDelete, onReset, onTest, testi
         <div className="whitespace-nowrap">
           {alert.last_fired_at
             ? <span className={`tabular ${firedThisMonth ? 'text-warn' : 'text-muted'}`}>{formatDateTime(alert.last_fired_at)}</span>
-            : <span className="text-subtle">Nunca</span>}
-          {!alert.is_active && <span className="text-xs text-warn ml-2">desactivada</span>}
+            : <span className="text-subtle">{L('Nunca')}</span>}
+          {!alert.is_active && <span className="text-xs text-warn ml-2">{L('desactivada')}</span>}
         </div>
         {alert.last_error && (
-          <div className="text-xs text-err mt-0.5 min-w-[180px] max-w-[260px]" title={alert.last_error}>
-            No se pudo enviar: {alert.last_error}
+          <div className="text-xs text-err mt-0.5 min-w-[180px] max-w-[260px]" title={alert.last_error}>{L('No se pudo enviar: {last_error}', { last_error: alert.last_error })}
           </div>
         )}
         {testResult && (
           <div role="status" className={`text-xs mt-0.5 min-w-[180px] max-w-[260px] ${testResult.ok ? 'text-ok' : 'text-err'}`}>
-            {testResult.ok ? 'Prueba enviada.' : testResult.message}
+            {testResult.ok ? L('Prueba enviada.') : testResult.message}
           </div>
         )}
       </td>
@@ -186,20 +181,20 @@ function AlertRow({ alert, canManage, onToggle, onDelete, onReset, onTest, testi
         <td className="px-4 py-2">
           <div className="flex items-center gap-1 justify-end">
             <button type="button" onClick={() => onTest(alert)} disabled={testing} className={`${action} disabled:opacity-50`}
-                    title="Envía un mensaje de prueba ahora">
-              {testing ? 'Enviando…' : 'Probar'}
+                    title={L('Envía un mensaje de prueba ahora')}>
+              {testing ? L('Enviando…') : L('Probar')}
             </button>
             {firedThisMonth && !NO_THRESHOLD.has(alert.alert_type) && (
               <button type="button" onClick={() => onReset(alert)} className={action}
-                      title="Permite que vuelva a avisar este mes">
-                Reiniciar
+                      title={L('Permite que vuelva a avisar este mes')}>
+                {L('Reiniciar')}
               </button>
             )}
             <button type="button" onClick={() => onToggle(alert)} className={action}>
-              {alert.is_active ? 'Desactivar' : 'Activar'}
+              {alert.is_active ? L('Desactivar') : L('Activar')}
             </button>
             <button type="button" onClick={() => onDelete(alert)} className={`${action} !text-err hover:!bg-err-light`}>
-              Eliminar
+              {L('Eliminar')}
             </button>
           </div>
         </td>
@@ -241,7 +236,7 @@ export default function AlertsPage() {
   }
 
   async function del(alert) {
-    if (!window.confirm(`¿Eliminar la alerta de ${alert.team_name ?? 'toda la organización'}?`)) return
+    if (!window.confirm(alert.team_name ? L('¿Eliminar la alerta de {team}?', { team: alert.team_name }) : L('¿Eliminar la alerta de toda la organización?'))) return
     await fetch(`/api/alerts/${alert.id}`, { method: 'DELETE' })
     load()
   }
@@ -249,8 +244,8 @@ export default function AlertsPage() {
   async function test(alert) {
     setTesting(alert.id)
     const res = await fetch(`/api/alerts/${alert.id}/test`, { method: 'POST' }).catch(() => null)
-    const body = res ? await res.json().catch(() => ({})) : { message: 'No se pudo conectar con la consola.' }
-    setTests(t => ({ ...t, [alert.id]: res?.ok ? { ok: true } : { ok: false, message: body.message ?? 'No se pudo enviar.' } }))
+    const body = res ? await res.json().catch(() => ({})) : { message: L('No se pudo conectar con la consola.') }
+    setTests(t => ({ ...t, [alert.id]: res?.ok ? { ok: true } : { ok: false, message: body.message ?? L('No se pudo enviar.') } }))
     setTesting('')
   }
 
@@ -266,48 +261,47 @@ export default function AlertsPage() {
     <div className="px-4 py-6 md:px-10 md:py-8 max-w-screen-xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-[26px] font-semibold text-strong tracking-tight">Alertas</h1>
+          <h1 className="text-[26px] font-semibold text-strong tracking-tight">{L('Alertas')}</h1>
           <p className="text-sm text-muted">
-            Avisos para cuando un equipo se acerca a su cuota de tokens o a su presupuesto del mes.
+            {L('Avisos para cuando un equipo se acerca a su cuota de tokens o a su presupuesto del mes.')}
           </p>
         </div>
-        {canManage && <Btn onClick={() => setModal(true)}>+ Nueva alerta</Btn>}
+        {canManage && <Btn onClick={() => setModal(true)}>{L('+ Nueva alerta')}</Btn>}
       </div>
 
       {delivery && !delivery.email && alerts.some(a => a.channel === 'email' && a.is_active) && (
         <div role="status" className="bg-warn-light border border-warn/30 rounded-md px-4 py-3 text-sm text-warn">
-          Hay alertas por email, pero este control plane no tiene un servidor de correo configurado
-          (STRATUM_SMTP_URL): no van a salir hasta que se configure.
+          {L('Hay alertas por email, pero este control plane no tiene un servidor de correo configurado (STRATUM_SMTP_URL): no van a salir hasta que se configure.')}
         </div>
       )}
       {delivery && delivery.interval_s === 0 && (
         <div role="status" className="bg-warn-light border border-warn/30 rounded-md px-4 py-3 text-sm text-warn">
-          La revisión de alertas está apagada en este control plane (STRATUM_ALERTS_INTERVAL_S=0).
+          {L('La revisión de alertas está apagada en este control plane (STRATUM_ALERTS_INTERVAL_S=0).')}
         </div>
       )}
 
       {loading ? (
-        <p className="text-sm text-muted">Cargando…</p>
+        <p className="text-sm text-muted">{L('Cargando…')}</p>
       ) : alerts.length === 0 ? (
         <div className="bg-card border border-border rounded-[10px] px-8 py-14 text-center space-y-1">
-          <div className="text-sm font-medium text-strong">Todavía no hay alertas</div>
+          <div className="text-sm font-medium text-strong">{L('Todavía no hay alertas')}</div>
           <div className="text-sm text-muted">
             {teams.length === 0
-              ? 'Primero hace falta un equipo: las alertas se definen por equipo.'
-              : 'Definí a partir de qué porcentaje avisar y a quién.'}
+              ? L('Primero hace falta un equipo: las alertas se definen por equipo.')
+              : L('Definí a partir de qué porcentaje avisar y a quién.')}
           </div>
         </div>
       ) : (
-        <div className="bg-card border border-border rounded-[10px] overflow-x-auto" tabIndex={0} role="region" aria-label="Alertas">
+        <div className="bg-card border border-border rounded-[10px] overflow-x-auto" tabIndex={0} role="region" aria-label={L('Alertas')}>
           <table className="stack w-full min-w-[900px]">
             <thead>
               <tr className="text-xs text-muted uppercase tracking-wider bg-raised border-b border-border">
-                <th className="px-4 py-3 text-left font-semibold">Equipo</th>
-                <th className="px-4 py-3 text-left font-semibold">Sobre</th>
-                <th className="px-4 py-3 text-right font-semibold">Umbral</th>
-                <th className="px-4 py-3 text-left font-semibold">Canal</th>
-                <th className="px-4 py-3 text-left font-semibold">Destino</th>
-                <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">Último aviso</th>
+                <th className="px-4 py-3 text-left font-semibold">{L('Equipo')}</th>
+                <th className="px-4 py-3 text-left font-semibold">{L('Sobre')}</th>
+                <th className="px-4 py-3 text-right font-semibold">{L('Umbral')}</th>
+                <th className="px-4 py-3 text-left font-semibold">{L('Canal')}</th>
+                <th className="px-4 py-3 text-left font-semibold">{L('Destino')}</th>
+                <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">{L('Último aviso')}</th>
                 {canManage && <th className="px-4 py-3" />}
               </tr>
             </thead>
@@ -331,21 +325,19 @@ export default function AlertsPage() {
       )}
 
       <section className="bg-card border border-border rounded-[10px] p-5 space-y-3">
-        <h2 className="text-sm font-semibold text-strong">Cómo funcionan</h2>
+        <h2 className="text-sm font-semibold text-strong">{L('Cómo funcionan')}</h2>
         <div className="grid gap-5 md:grid-cols-3 text-sm text-muted">
           <div className="space-y-1">
-            <div className="text-strong font-medium">1. Elegí el umbral</div>
-            Un porcentaje de la cuota de tokens o del presupuesto del equipo. Con 80 % suele haber tiempo de actuar.
+            <div className="text-strong font-medium">{L('1. Elegí el umbral')}</div>
+            {L('Un porcentaje de la cuota de tokens o del presupuesto del equipo. Con 80 % suele haber tiempo de actuar.')}
           </div>
           <div className="space-y-1">
-            <div className="text-strong font-medium">2. Elegí el canal</div>
-            Email a una persona o lista, o Slack a un canal por webhook. Un equipo puede tener varias alertas.
+            <div className="text-strong font-medium">{L('2. Elegí el canal')}</div>
+            {L('Email a una persona o lista, o Slack a un canal por webhook. Un equipo puede tener varias alertas.')}
           </div>
           <div className="space-y-1">
-            <div className="text-strong font-medium">3. El aviso</div>
-            El control plane revisa el consumo cada {delivery ? Math.round(delivery.interval_s / 60) || 5 : 5} minutos y
-            avisa una vez por mes por alerta, al llegar al umbral. Probar envía un mensaje ahora. Las de modelo
-            predeterminado avisan cuando empieza el problema, como mucho una vez por día, y cuando se resuelve.
+            <div className="text-strong font-medium">{L('3. El aviso')}</div>
+            {L('El control plane revisa el consumo cada')} {delivery ? Math.round(delivery.interval_s / 60) || 5 : 5} {L('minutos y avisa una vez por mes por alerta, al llegar al umbral. Probar envía un mensaje ahora. Las de modelo predeterminado avisan cuando empieza el problema, como mucho una vez por día, y cuando se resuelve.')}
           </div>
         </div>
       </section>

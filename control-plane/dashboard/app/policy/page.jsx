@@ -7,6 +7,7 @@ import { namesOf, allowedBy } from '../../lib/catalog'
 import { KINDS, KIND_LABELS } from '../../lib/model-kind'
 import { usePermissions } from '../../components/usePermissions'
 import { CONTENT_ACTIONS, ACTION_LABELS } from '../../lib/sensitive'
+import { L } from '../../lib/i18n.js'
 
 // The same limit as lib/policies.js (not imported: that module is the server's).
 const PEOPLE_INSTRUCTIONS_MAX = 2000
@@ -25,18 +26,18 @@ function McpTools({ server, tools, onChange }) {
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="mcp-tools">
       <span className="font-mono text-sm text-strong min-w-[140px]">/mcp/{server.name}</span>
-      <select aria-label={`Herramientas de ${server.name}`} value={mode}
+      <select aria-label={L('Herramientas de {name}', { name: server.name })} value={mode}
               onChange={e => {
                 setMode(e.target.value)
                 onChange(e.target.value === 'all' ? [...others, `${prefix}*`] : e.target.value === 'some' ? [...others, ...names(text)] : others)
               }}
               className="bg-card border border-border-strong rounded-md px-2 h-9 text-sm text-strong">
-        <option value="none">Ninguna</option>
-        <option value="all">Todas</option>
-        <option value="some">Solo estas</option>
+        <option value="none">{L('Ninguna')}</option>
+        <option value="all">{L('Todas')}</option>
+        <option value="some">{L('Solo estas')}</option>
       </select>
       {mode === 'some' && (
-        <input aria-label={`Herramientas permitidas de ${server.name}`} value={text} placeholder="buscar, crear_ticket"
+        <input aria-label={L('Herramientas permitidas de {name}', { name: server.name })} value={text} placeholder={L('buscar, crear_ticket')}
                onChange={e => { setText(e.target.value); onChange([...others, ...names(e.target.value)]) }}
                className="flex-1 min-w-[180px] bg-card border border-border-strong rounded-md px-3 h-9 text-sm text-strong placeholder-subtle" />
       )}
@@ -92,12 +93,12 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSav
   }
 
   async function submit() {
-    if (!form.name.trim()) { setError('El nombre es requerido'); return }
+    if (!form.name.trim()) { setError(L('El nombre es requerido')); return }
     if (!form.allowAllModels && form.allowedModels.length === 0) {
-      setError('Elegí al menos un modelo, o permití todos.'); return
+      setError(L('Elegí al menos un modelo, o permití todos.')); return
     }
     if (form.allowedProviders && form.allowedProviders.length === 0) {
-      setError('Elegí al menos un proveedor, o permití todos.'); return
+      setError(L('Elegí al menos un proveedor, o permití todos.')); return
     }
     setSaving(true)
     setError('')
@@ -110,9 +111,9 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSav
         body: JSON.stringify(form),
       })
       const data = await res.json()
-      if (!res.ok) { setError(data.message ?? data.error ?? 'Error al guardar'); return }
+      if (!res.ok) { setError(data.message ?? data.error ?? L('Error al guardar')); return }
       onSave(data)
-    } catch { setError('Error de conexión') }
+    } catch { setError(L('Error de conexión')) }
     finally { setSaving(false) }
   }
 
@@ -140,11 +141,11 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSav
   }, {})
 
   return (
-    <Modal title={isEdit ? 'Editar política' : 'Nueva política'} onClose={onClose} width="max-w-xl">
+    <Modal title={isEdit ? L('Editar política') : L('Nueva política')} onClose={onClose} width="max-w-xl">
       <div className="space-y-5">
-        <Field label="Nombre *">
+        <Field label={L('Nombre *')}>
           <Input
-            placeholder="Ej: Engineering Policy"
+            placeholder={L('Ej: Engineering Policy')}
             value={form.name}
             onChange={e => set('name', e.target.value)}
             autoFocus
@@ -152,22 +153,22 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSav
         </Field>
 
         {/* Providers */}
-        <Field label="Proveedores" hint="Los que este equipo puede usar, entre los configurados en la organización.">
+        <Field label={L('Proveedores')} hint={L('Los que este equipo puede usar, entre los configurados en la organización.')}>
           <div className="space-y-2 mt-1">
             <label className="flex items-center gap-2 text-sm text-strong">
               <input type="radio" name="providers" checked={form.allowedProviders === null}
                 onChange={() => set('allowedProviders', null)} className="accent-[#2448b8]" />
-              Todos los configurados
+              {L('Todos los configurados')}
             </label>
             <label className="flex items-center gap-2 text-sm text-strong">
               <input type="radio" name="providers" checked={form.allowedProviders !== null}
                 onChange={() => set('allowedProviders', form.allowedProviders ?? [])} className="accent-[#2448b8]" />
-              Solo estos
+              {L('Solo estos')}
             </label>
             {form.allowedProviders !== null && (
               <div className="flex flex-wrap gap-2 pl-6">
                 {[...configured, ...form.allowedProviders.filter(id => !configured.some(c => c.id === id))
-                  .map(id => ({ id, label: `${id} (sin configurar)` }))].map(p => (
+                  .map(id => ({ id, label: L('{id} (sin configurar)', { id }) }))].map(p => (
                   <label key={p.id} className="flex items-center gap-1.5 text-xs text-default border border-border rounded-md px-2 py-1">
                     <input type="checkbox" checked={form.allowedProviders.includes(p.id)}
                       onChange={() => toggleProvider(p.id)} className="accent-[#2448b8]" />
@@ -180,23 +181,23 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSav
         </Field>
 
         {/* Models */}
-        <Field label="Modelos">
+        <Field label={L('Modelos')}>
           <div className="space-y-2 mt-1">
             <label className="flex items-center gap-2 text-sm text-strong">
               <input type="radio" name="models" checked={form.allowAllModels}
                 onChange={() => set('allowAllModels', true)} className="accent-[#2448b8]" />
-              Todos los modelos de esos proveedores
+              {L('Todos los modelos de esos proveedores')}
             </label>
             <label className="flex items-center gap-2 text-sm text-strong">
               <input type="radio" name="models" checked={!form.allowAllModels}
                 onChange={() => set('allowAllModels', false)} className="accent-[#2448b8]" />
-              Solo los elegidos
+              {L('Solo los elegidos')}
             </label>
           </div>
           {!form.allowAllModels && (
           <div className="space-y-3 mt-3">
             {kinds.length > 1 && (
-              <div role="group" aria-label="Tipo de modelo" className="flex flex-wrap gap-1.5">
+              <div role="group" aria-label={L('Tipo de modelo')} className="flex flex-wrap gap-1.5">
                 {kinds.map(k => (
                   <button key={k.id} type="button" onClick={() => setKind(k.id)} aria-pressed={kind === k.id}
                     className={`min-h-[32px] px-3 rounded-full text-xs border ${kind === k.id
@@ -207,7 +208,7 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSav
               </div>
             )}
             {Object.keys(grouped).length === 0 && (
-              <p className="text-xs text-muted">No hay modelos de este tipo en el catálogo.</p>
+              <p className="text-xs text-muted">{L('No hay modelos de este tipo en el catálogo.')}</p>
             )}
             {Object.entries(grouped).map(([provider, models]) => (
               <div key={provider}>
@@ -232,14 +233,14 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSav
                           />
                           <span className="text-sm text-strong">{m.display_name}</span>
                           <span className="font-mono text-xs text-muted truncate"
-                            title={(m.aliases ?? []).length ? `También: ${m.aliases.join(', ')}` : undefined}>
-                            {m.model_id}{(m.aliases ?? []).length ? ` (+${m.aliases.length} alias)` : ''}
+                            title={(m.aliases ?? []).length ? L('También: {v1}', { v1: m.aliases.join(', ') }) : undefined}>
+                            {m.model_id}{(m.aliases ?? []).length ? L(' (+{length} alias)', { length: m.aliases.length }) : ''}
                           </span>
                         </div>
                         <div className="text-xs text-subtle tabular-nums">
                           {m.cost_per_1k_output_tokens == null
-                            ? 'Sin precio'
-                            : `${formatCost(parseFloat(m.cost_per_1k_output_tokens) * 1000)}/1M salida`}
+                            ? L('Sin precio')
+                            : L('{price}/1M salida', { price: formatCost(parseFloat(m.cost_per_1k_output_tokens) * 1000) })}
                         </div>
                       </label>
                     )
@@ -248,8 +249,7 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSav
               </div>
             ))}
             {outside.length > 0 && (
-              <p className="text-xs text-muted">
-                También permitidos, fuera del catálogo: {outside.join(', ')}
+              <p className="text-xs text-muted">{L('También permitidos, fuera del catálogo: {v}', { v: outside.join(', ') })}
               </p>
             )}
           </div>
@@ -257,32 +257,32 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSav
         </Field>
 
         {/* Default model (H-09) */}
-        <Field label="Modelo predeterminado"
+        <Field label={L('Modelo predeterminado')}
                hint={!form.defaultModel
-                 ? 'Con el que empieza el chat de quienes tienen esta política, y adonde van los pedidos que no indican modelo. Sin uno, el portal empieza con el primero de la lista.'
+                 ? L('Con el que empieza el chat de quienes tienen esta política, y adonde van los pedidos que no indican modelo. Sin uno, el portal empieza con el primero de la lista.')
                  : isRoute
-                   ? 'Si el primer modelo de la ruta no se puede usar o su proveedor falla, va al siguiente. Owners, Admins y responsables de sus equipos reciben un aviso.'
-                   : 'Sin respaldo: si deja de estar disponible, las personas empiezan con otro modelo. Con una ruta (Modelos → Rutas) hay un segundo modelo.'}>
-          <Select value={form.defaultModel} onChange={e => set('defaultModel', e.target.value)} aria-label="Modelo predeterminado">
-            <option value="">Ninguno</option>
+                   ? L('Si el primer modelo de la ruta no se puede usar o su proveedor falla, va al siguiente. Owners, Admins y responsables de sus equipos reciben un aviso.')
+                   : L('Sin respaldo: si deja de estar disponible, las personas empiezan con otro modelo. Con una ruta (Modelos → Rutas) hay un segundo modelo.')}>
+          <Select value={form.defaultModel} onChange={e => set('defaultModel', e.target.value)} aria-label={L('Modelo predeterminado')}>
+            <option value="">{L('Ninguno')}</option>
             {defaultRoutes.length > 0 && (
-              <optgroup label="Rutas: con respaldo">
+              <optgroup label={L('Rutas: con respaldo')}>
                 {defaultRoutes.map(a => <option key={a.name} value={`stratum/${a.name}`}>stratum/{a.name}{a.description ? ` · ${a.description}` : ''}</option>)}
               </optgroup>
             )}
             {defaultModels.length > 0 && (
-              <optgroup label="Modelos de chat">
+              <optgroup label={L('Modelos de chat')}>
                 {defaultModels.map(m => <option key={`${m.provider}/${m.model_id}`} value={`${m.provider}/${m.model_id}`}>{m.display_name} · {m.provider}</option>)}
               </optgroup>
             )}
-            {!knownDefault && <option value={form.defaultModel}>{form.defaultModel} (esta política no lo permite)</option>}
+            {!knownDefault && <option value={form.defaultModel}>{L('{defaultModel} (esta política no lo permite)', { defaultModel: form.defaultModel })}</option>}
           </Select>
         </Field>
 
         {/* MCP tools (ADR-0016) */}
         {mcpServers.length > 0 && (
-          <Field label="Herramientas MCP"
-                 hint="Las que los agentes y aplicaciones de estos equipos pueden llamar a través del gateway. Las demás no se listan, y llamarlas se rechaza. Solo estas: los nombres, separados por coma.">
+          <Field label={L('Herramientas MCP')}
+                 hint={L('Las que los agentes y aplicaciones de estos equipos pueden llamar a través del gateway. Las demás no se listan, y llamarlas se rechaza. Solo estas: los nombres, separados por coma.')}>
             <div className="space-y-2 mt-1">
               {mcpServers.map(s => (
                 <McpTools key={s.id} server={s} tools={form.mcpTools} onChange={t => set('mcpTools', t)} />
@@ -293,23 +293,23 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSav
 
         {/* Limits */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <Field label="Máx. tokens por pedido" hint="De respuesta. El gateway baja a este número los pedidos que piden más. Vacío: sin límite.">
+          <Field label={L('Máx. tokens por pedido')} hint={L('De respuesta. El gateway baja a este número los pedidos que piden más. Vacío: sin límite.')}>
             <Input
-              type="number" min="1" placeholder="Sin límite"
+              type="number" min="1" placeholder={L('Sin límite')}
               value={form.maxTokensPerRequest ?? ''}
               onChange={e => set('maxTokensPerRequest', e.target.value === '' ? null : parseInt(e.target.value))}
             />
           </Field>
-          <Field label="Cuota mensual (tokens)" hint="La aplica el gateway, por equipo.">
+          <Field label={L('Cuota mensual (tokens)')} hint={L('La aplica el gateway, por equipo.')}>
             <Input
               type="number"
               value={form.monthlyTokenQuota}
               onChange={e => set('monthlyTokenQuota', parseInt(e.target.value))}
             />
           </Field>
-          <Field label="Presupuesto mensual (US$)" hint={form.budgetEnforced
-            ? 'El gateway corta al llegar, con el gasto que calcula el control plane.'
-            : 'Referencia para seguir el gasto; no corta pedidos.'}>
+          <Field label={L('Presupuesto mensual (US$)')} hint={form.budgetEnforced
+            ? L('El gateway corta al llegar, con el gasto que calcula el control plane.')
+            : L('Referencia para seguir el gasto; no corta pedidos.')}>
             <Input
               type="number"
               step="0.01"
@@ -323,28 +323,25 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSav
           <input type="checkbox" className="accent-accent mt-0.5" checked={form.budgetEnforced}
                  onChange={e => set('budgetEnforced', e.target.checked)} />
           <span>
-            Cortar los pedidos al llegar al presupuesto
+            {L('Cortar los pedidos al llegar al presupuesto')}
             <span className="block text-xs text-muted mt-0.5">
-              Para cada equipo, con su presupuesto propio si tiene uno. El gasto llega a los gateways con cada
-              sincronización, así que puede pasarse por lo que se gaste en ese minuto. Gateways 0.3 o posterior.
+              {L('Para cada equipo, con su presupuesto propio si tiene uno. El gasto llega a los gateways con cada sincronización, así que puede pasarse por lo que se gaste en ese minuto. Gateways 0.3 o posterior.')}
             </span>
           </span>
         </label>
 
         <fieldset className="space-y-3" data-testid="policy-sensitive">
-          <legend className="block text-xs font-semibold text-muted uppercase tracking-wide">Datos sensibles</legend>
+          <legend className="block text-xs font-semibold text-muted uppercase tracking-wide">{L('Datos sensibles')}</legend>
           <p className="text-xs text-subtle">
-            El gateway revisa cada pedido antes de mandarlo al proveedor. Ocultar los cambia por [REDACTED:TIPO];
-            bloquear lo rechaza (403 <span className="font-mono">sensitive_data_detected</span>). En los dos casos y al registrar,
-            Requests dice qué encontró, nunca el dato.
+            {L('El gateway revisa cada pedido antes de mandarlo al proveedor. Ocultar los cambia por [REDACTED:TIPO]; bloquear lo rechaza (403')} <span className="font-mono">sensitive_data_detected</span>{L('). En los dos casos y al registrar, Requests dice qué encontró, nunca el dato.')}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Datos personales" hint="Emails, teléfonos, tarjetas, cédulas, SSN y direcciones IP.">
+            <Field label={L('Datos personales')} hint={L('Emails, teléfonos, tarjetas, cédulas, SSN y direcciones IP.')}>
               <Select value={form.piiAction} onChange={e => set('piiAction', e.target.value)}>
                 {CONTENT_ACTIONS.map(a => <option key={a} value={a}>{ACTION_LABELS[a]}</option>)}
               </Select>
             </Field>
-            <Field label="Credenciales" hint="Claves de API y tokens: lo que no tiene que salir de la red.">
+            <Field label={L('Credenciales')} hint={L('Claves de API y tokens: lo que no tiene que salir de la red.')}>
               <Select value={form.dlpAction} onChange={e => set('dlpAction', e.target.value)}>
                 {CONTENT_ACTIONS.map(a => <option key={a} value={a}>{ACTION_LABELS[a]}</option>)}
               </Select>
@@ -352,11 +349,11 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSav
           </div>
         </fieldset>
 
-        <Field label="Instrucciones para personas"
-               hint={`El gateway se las da al modelo primero, solo en los pedidos que una aplicación hace por una persona (como el portal de chat); nunca a agentes ni a claves propias. La aplicación puede mostrarlas. Cuentan como tokens de entrada en cada pedido. Hasta ${PEOPLE_INSTRUCTIONS_MAX} caracteres; gateways 0.3 o posterior.`}>
+        <Field label={L('Instrucciones para personas')}
+               hint={L('El gateway se las da al modelo primero, solo en los pedidos que una aplicación hace por una persona (como el portal de chat); nunca a agentes ni a claves propias. La aplicación puede mostrarlas. Cuentan como tokens de entrada en cada pedido. Hasta {PEOPLE_INSTRUCTIONS_MAX} caracteres; gateways 0.3 o posterior.', { PEOPLE_INSTRUCTIONS_MAX })}>
           <textarea
             rows={4} maxLength={PEOPLE_INSTRUCTIONS_MAX}
-            placeholder="Por ejemplo: si falta contexto para responder bien, preguntá antes de responder."
+            placeholder={L('Por ejemplo: si falta contexto para responder bien, preguntá antes de responder.')}
             value={form.peopleInstructions}
             onChange={e => set('peopleInstructions', e.target.value)}
             className="w-full bg-card border border-border-strong rounded-md px-3 py-2 text-sm text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all"
@@ -367,9 +364,9 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSav
         {error && <p className="text-xs text-err">{error}</p>}
 
         <div className="flex gap-3 pt-1">
-          <Btn variant="secondary" onClick={onClose} className="flex-1">Cancelar</Btn>
+          <Btn variant="secondary" onClick={onClose} className="flex-1">{L('Cancelar')}</Btn>
           <Btn onClick={submit} disabled={saving} className="flex-1">
-            {saving ? 'Guardando…' : isEdit ? 'Guardar cambios' : 'Crear política'}
+            {saving ? L('Guardando…') : isEdit ? L('Guardar cambios') : L('Crear política')}
           </Btn>
         </div>
       </div>
@@ -382,21 +379,21 @@ function DefaultModel({ policy }) {
   const st = policy.default_state ?? { state: 'none' }
   const tone = { degraded: 'text-warn', falling_back: 'text-warn', unusable: 'text-err' }[st.state]
   const said = {
-    degraded: `Sin su primer modelo: ${st.detail}`,
-    falling_back: `Usando su segundo modelo: ${st.detail}`,
-    unusable: `No se puede usar: ${st.detail}`,
+    degraded: L('Sin su primer modelo: {detail}', { detail: st.detail }),
+    falling_back: L('Usando su segundo modelo: {detail}', { detail: st.detail }),
+    unusable: L('No se puede usar: {detail}', { detail: st.detail }),
   }[st.state]
   return (
     <div data-testid="default-model">
-      <div className="text-xs text-muted mb-2">Modelo predeterminado</div>
+      <div className="text-xs text-muted mb-2">{L('Modelo predeterminado')}</div>
       {!policy.default_model ? (
-        <span className="text-xs text-muted">Ninguno: el portal empieza con el primero de la lista</span>
+        <span className="text-xs text-muted">{L('Ninguno: el portal empieza con el primero de la lista')}</span>
       ) : (
         <div className="space-y-1">
           <span className="text-xs border border-border rounded px-2 py-0.5 font-mono text-default">{policy.default_model}</span>
           {said
             ? <p role="status" className={`text-xs ${tone}`}>{said}</p>
-            : <span className="ml-2 text-xs text-muted">{st.route ? (st.fallback ? 'con respaldo' : 'su ruta tiene un solo modelo usable') : 'sin respaldo'}</span>}
+            : <span className="ml-2 text-xs text-muted">{st.route ? (st.fallback ? L('con respaldo') : L('su ruta tiene un solo modelo usable')) : L('sin respaldo')}</span>}
         </div>
       )}
     </div>
@@ -417,17 +414,16 @@ function DeleteConfirm({ policy, onConfirm, onClose }) {
   }
 
   return (
-    <Modal title="Eliminar política" onClose={onClose} width="max-w-sm">
+    <Modal title={L('Eliminar política')} onClose={onClose} width="max-w-sm">
       <div className="space-y-4">
         <p className="text-sm text-muted">
-          ¿Eliminás <strong className="text-strong">"{policy.name}"</strong>?
-          Esta acción no se puede deshacer.
+          {L('¿Eliminás')} <strong className="text-strong">"{policy.name}"</strong>{L('? Esta acción no se puede deshacer.')}
         </p>
         {error && <p className="text-xs text-err">{error}</p>}
         <div className="flex gap-3">
-          <Btn variant="secondary" onClick={onClose} className="flex-1">Cancelar</Btn>
+          <Btn variant="secondary" onClick={onClose} className="flex-1">{L('Cancelar')}</Btn>
           <Btn variant="danger" onClick={confirm} disabled={deleting} className="flex-1">
-            {deleting ? 'Eliminando…' : 'Eliminar'}
+            {deleting ? L('Eliminando…') : L('Eliminar')}
           </Btn>
         </div>
       </div>
@@ -475,16 +471,16 @@ export default function PolicyPage() {
 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[26px] font-semibold text-strong tracking-tight">Políticas</h1>
+          <h1 className="text-[26px] font-semibold text-strong tracking-tight">{L('Políticas')}</h1>
           <p className="text-sm text-muted mt-0.5">
-            Qué modelos y proveedores puede usar cada equipo, y cuántos tokens por mes.
+            {L('Qué modelos y proveedores puede usar cada equipo, y cuántos tokens por mes.')}
           </p>
         </div>
-        {canManage && <Btn onClick={() => setModal('create')}>+ Nueva política</Btn>}
+        {canManage && <Btn onClick={() => setModal('create')}>{L('+ Nueva política')}</Btn>}
       </div>
 
       {loading ? (
-        <div className="text-center text-muted text-sm py-10">Cargando…</div>
+        <div className="text-center text-muted text-sm py-10">{L('Cargando…')}</div>
       ) : (
         policies.map(policy => {
           const budget = parseFloat(policy.monthly_budget_usd ?? 0)
@@ -496,7 +492,7 @@ export default function PolicyPage() {
                 <div>
                   <span className="font-semibold text-strong">{policy.name}</span>
                   <span className="ml-3 text-xs text-muted">
-                    {policy.teams_using} equipo{policy.teams_using != 1 ? 's' : ''} asignado{policy.teams_using != 1 ? 's' : ''}
+                    {policy.teams_using == 1 ? L('1 equipo asignado') : L('{n} equipos asignados', { n: policy.teams_using })}
                   </span>
                 </div>
                 {canManage && <div className="flex gap-2">
@@ -504,13 +500,13 @@ export default function PolicyPage() {
                     onClick={() => setModal({ edit: policy })}
                     className="text-xs text-muted hover:text-strong px-3 py-1.5 rounded-lg border border-border hover:bg-raised transition-colors"
                   >
-                    Editar
+                    {L('Editar')}
                   </button>
                   <button
                     onClick={() => setModal({ delete: policy })}
                     className="text-xs text-err hover:text-err px-3 py-1.5 rounded-lg border border-err/30 hover:bg-err-light transition-colors"
                   >
-                    Eliminar
+                    {L('Eliminar')}
                   </button>
                 </div>}
               </div>
@@ -518,22 +514,22 @@ export default function PolicyPage() {
               {/* Stats */}
               <div className="p-5 grid grid-cols-1 sm:grid-cols-3 gap-5">
                 <div>
-                  <div className="text-xs text-muted mb-1">Cuota de tokens por mes</div>
+                  <div className="text-xs text-muted mb-1">{L('Cuota de tokens por mes')}</div>
                   <div className="text-lg font-semibold text-strong tabular">
-                    {policy.monthly_token_quota ? formatTokens(policy.monthly_token_quota) : 'Sin límite'}
+                    {policy.monthly_token_quota ? formatTokens(policy.monthly_token_quota) : L('Sin límite')}
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-muted mb-1">Presupuesto mensual</div>
+                  <div className="text-xs text-muted mb-1">{L('Presupuesto mensual')}</div>
                   <div className="text-lg font-semibold text-strong tabular">{budget > 0 ? formatCostCompact(budget) : '—'}</div>
                   {budget > 0 && (
-                    <div className="text-xs text-muted mt-0.5">{policy.budget_enforced ? 'Corta al llegar' : 'Referencia'}</div>
+                    <div className="text-xs text-muted mt-0.5">{policy.budget_enforced ? L('Corta al llegar') : L('Referencia')}</div>
                   )}
                 </div>
                 <div>
-                  <div className="text-xs text-muted mb-1">Máx. tokens por pedido</div>
+                  <div className="text-xs text-muted mb-1">{L('Máx. tokens por pedido')}</div>
                   <div className="text-lg font-semibold text-strong tabular">
-                    {policy.max_tokens_per_request ? nf(policy.max_tokens_per_request) : 'Sin límite'}
+                    {policy.max_tokens_per_request ? nf(policy.max_tokens_per_request) : L('Sin límite')}
                   </div>
                 </div>
               </div>
@@ -541,9 +537,9 @@ export default function PolicyPage() {
               {/* Providers and models */}
               <div className="px-5 pb-5 space-y-3">
                 <div>
-                  <div className="text-xs text-muted mb-2">Proveedores</div>
+                  <div className="text-xs text-muted mb-2">{L('Proveedores')}</div>
                   {(policy.allowed_providers ?? []).length === 0 ? (
-                    <span className="text-xs text-muted">Todos los configurados</span>
+                    <span className="text-xs text-muted">{L('Todos los configurados')}</span>
                   ) : (
                     <div className="flex flex-wrap gap-2">
                       {policy.allowed_providers.map(p => (
@@ -554,34 +550,34 @@ export default function PolicyPage() {
                 </div>
                 <DefaultModel policy={policy} />
                 <div data-testid="policy-sensitive-summary">
-                  <div className="text-xs text-muted mb-2">Datos sensibles</div>
+                  <div className="text-xs text-muted mb-2">{L('Datos sensibles')}</div>
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                    <span><span className="text-muted">Personales:</span> <span className={(policy.pii_action ?? 'off') === 'off' ? 'text-muted' : 'text-strong'}>{ACTION_LABELS[policy.pii_action ?? 'off']}</span></span>
-                    <span><span className="text-muted">Credenciales:</span> <span className={(policy.dlp_action ?? 'off') === 'off' ? 'text-muted' : 'text-strong'}>{ACTION_LABELS[policy.dlp_action ?? 'off']}</span></span>
+                    <span><span className="text-muted">{L('Personales:')}</span> <span className={(policy.pii_action ?? 'off') === 'off' ? 'text-muted' : 'text-strong'}>{ACTION_LABELS[policy.pii_action ?? 'off']}</span></span>
+                    <span><span className="text-muted">{L('Credenciales:')}</span> <span className={(policy.dlp_action ?? 'off') === 'off' ? 'text-muted' : 'text-strong'}>{ACTION_LABELS[policy.dlp_action ?? 'off']}</span></span>
                   </div>
                 </div>
                 {(policy.mcp_tools ?? []).length > 0 && (
                   <div>
-                    <div className="text-xs text-muted mb-2">Herramientas MCP</div>
+                    <div className="text-xs text-muted mb-2">{L('Herramientas MCP')}</div>
                     <div className="flex flex-wrap gap-2">
                       {policy.mcp_tools.map(t => (
-                        <span key={t} className="text-xs border border-border rounded px-2 py-0.5 font-mono text-default">{t.endsWith('/*') ? `${t.slice(0, -2)}: todas` : t}</span>
+                        <span key={t} className="text-xs border border-border rounded px-2 py-0.5 font-mono text-default">{t.endsWith('/*') ? L('{v1}: todas', { v1: t.slice(0, -2) }) : t}</span>
                       ))}
                     </div>
                   </div>
                 )}
                 {policy.people_instructions && (
                   <div>
-                    <div className="text-xs text-muted mb-2">Instrucciones para personas</div>
+                    <div className="text-xs text-muted mb-2">{L('Instrucciones para personas')}</div>
                     <p className="text-sm text-default whitespace-pre-wrap border-l-2 border-border pl-3">{policy.people_instructions}</p>
                   </div>
                 )}
                 <div>
-                  <div className="text-xs text-muted mb-2">Modelos</div>
+                  <div className="text-xs text-muted mb-2">{L('Modelos')}</div>
                   {policy.allow_all_models ? (
-                    <span className="text-xs text-muted">Todos</span>
+                    <span className="text-xs text-muted">{L('Todos')}</span>
                   ) : (policy.allowed_models ?? []).length === 0 ? (
-                    <span className="text-xs text-err">Ninguno: el gateway rechaza todos los pedidos de este equipo</span>
+                    <span className="text-xs text-err">{L('Ninguno: el gateway rechaza todos los pedidos de este equipo')}</span>
                   ) : (
                     <div className="flex flex-wrap gap-2">
                       {policy.allowed_models.map(model => (

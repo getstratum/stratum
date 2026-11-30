@@ -13,6 +13,7 @@ import { route, readJson, json } from '@/lib/route'
 import { planState } from '@/lib/org-limits'
 import { audit } from '@/lib/audit'
 import { parseLocale } from '@/lib/locale'
+import { localeOfUser, setLangCookie } from '@/lib/locale-server'
 
 export const GET = route('org.plan.read', async (req, { session, db }) => {
   const { rows: [o] } = await db.query(
@@ -28,5 +29,7 @@ export const PATCH = route('org.manage', async (req, { session, db }) => {
   if (before?.locale !== locale) {
     await audit(db, { req, session, action: 'org.locale', details: { from: before?.locale, to: locale } })
   }
-  return json({ locale })
+  // The console follows at once for whoever has not chosen one.
+  const effectiveLocale = await localeOfUser(db, session.userId)
+  return setLangCookie(json({ locale, effectiveLocale }), effectiveLocale)
 })

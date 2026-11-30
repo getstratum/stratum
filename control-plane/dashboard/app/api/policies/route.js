@@ -3,6 +3,7 @@ import { route, readJson, json, badRequest } from '../../../lib/route.js'
 import { audit } from '../../../lib/audit.js'
 import { policyFields } from '../../../lib/policies.js'
 import { loadContext, defaultState } from '../../../lib/default-model.js'
+import { L } from '../../../lib/i18n.js'
 
 export const GET = route('policies.read', async (req, { session, db }) => {
   const team = session.scope === 'team'
@@ -30,11 +31,11 @@ export const GET = route('policies.read', async (req, { session, db }) => {
 export const POST = route('policies.manage', async (req, { session, db }) => {
   const body = await readJson(req)
   const f = policyFields(body)
-  if (!f.name) throw badRequest('El nombre es obligatorio.')
+  if (!f.name) throw badRequest(L('El nombre es obligatorio.'))
   if (f.defaultModel) {
     const st = defaultState({ default_model: f.defaultModel, allowed_models: f.allowedModels ?? [],
       allow_all_models: f.allowAllModels ?? false, allowed_providers: f.allowedProviders ?? null }, await loadContext(db, session.orgId))
-    if (st.state === 'unusable') throw badRequest(`No se puede usar ${f.defaultModel} como predeterminado: ${st.detail}`)
+    if (st.state === 'unusable') throw badRequest(L('No se puede usar {defaultModel} como predeterminado: {detail}', { defaultModel: f.defaultModel, detail: st.detail }))
   }
   const { rows } = await db.query(`
     INSERT INTO policies

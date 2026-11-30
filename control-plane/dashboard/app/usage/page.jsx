@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts'
 import { co2, energy, water, middle, METHOD_URL } from '../../lib/impacts/format'
+import { L, tr, intlLocale, M } from '../../lib/i18n.js'
 
 // Categorical slots in fixed order (validated: adjacent CVD ΔE ≥ 9.1 on the
 // light surface). Three are under 3:1 on white, so the table below always
@@ -11,32 +12,32 @@ const SLOTS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4']
 const OTHER = '#9aa3b0'
 const OTHER_KEY = '__otros'
 
-const DIMS = [
-  { id: 'team',     label: 'Equipos',     one: 'Equipo' },
-  { id: 'agent',    label: 'Agentes',     one: 'Agente' },
-  { id: 'app',      label: 'Aplicaciones', one: 'Aplicación' },
-  { id: 'user',     label: 'Personas',    one: 'Persona' },
-  { id: 'model',    label: 'Modelos',     one: 'Modelo' },
-  { id: 'provider', label: 'Proveedores', one: 'Proveedor' },
-  { id: 'label',    label: 'Etiquetas',   one: 'Etiqueta' },
-]
+const DIMS = tr([
+  { id: 'team',     label: M('Equipos'),     one: M('Equipo') },
+  { id: 'agent',    label: M('Agentes'),     one: M('Agente') },
+  { id: 'app',      label: M('Aplicaciones'), one: M('Aplicación') },
+  { id: 'user',     label: M('Personas'),    one: M('Persona') },
+  { id: 'model',    label: M('Modelos'),     one: M('Modelo') },
+  { id: 'provider', label: M('Proveedores'), one: M('Proveedor') },
+  { id: 'label',    label: M('Etiquetas'),   one: M('Etiqueta') },
+])
 const dimOf = id => DIMS.find(d => d.id === id)
 // Clicking a row narrows to it and groups by the next useful dimension.
 const NEXT = { team: 'agent', agent: 'model', app: 'user', user: 'model', model: 'agent', provider: 'model', label: 'user' }
 
-const METRICS = [
-  { id: 'cost',     label: 'Costo' },
-  { id: 'requests', label: 'Requests' },
-  { id: 'tokens',   label: 'Tokens' },
-  { id: 'co2',      label: 'CO2e' },
-]
+const METRICS = tr([
+  { id: 'cost',     label: M('Costo') },
+  { id: 'requests', label: M('Requests') },
+  { id: 'tokens',   label: M('Tokens') },
+  { id: 'co2',      label: M('CO2e') },
+])
 
-const PERIODS = [
-  { id: 'month', label: 'Este mes' },
-  { id: '7d',    label: 'Últimos 7 días' },
-  { id: '30d',   label: 'Últimos 30 días' },
-  { id: 'prev',  label: 'Mes pasado' },
-]
+const PERIODS = tr([
+  { id: 'month', label: M('Este mes') },
+  { id: '7d',    label: M('Últimos 7 días') },
+  { id: '30d',   label: M('Últimos 30 días') },
+  { id: 'prev',  label: M('Mes pasado') },
+])
 
 const iso = d => d.toISOString().slice(0, 10)
 function range(period) {
@@ -54,11 +55,11 @@ function daysBetween(from, to) {
   return out
 }
 
-const nf = (v, digits = 0) => Number(v ?? 0).toLocaleString('es-UY', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+const nf = (v, digits = 0) => Number(v ?? 0).toLocaleString(intlLocale(), { minimumFractionDigits: digits, maximumFractionDigits: digits })
 function usd(v) {
   const n = Number(v ?? 0)
-  if (n === 0) return 'US$ 0'
-  if (n < 0.01) return `US$ ${n.toLocaleString('es-UY', { maximumSignificantDigits: 2 })}`
+  if (n === 0) return L('US$ 0')
+  if (n < 0.01) return `US$ ${n.toLocaleString(intlLocale(), { maximumSignificantDigits: 2 })}`
   return `US$ ${nf(n, 2)}`
 }
 function tokens(v) {
@@ -73,10 +74,10 @@ const metricText = (metric, v) => (metric === 'cost' ? usd(v) : metric === 'toke
 
 /** A group's emissions: the middle of its range, its range, and what lacks an estimate. */
 function Emissions({ impact }) {
-  if (!impact.gwp_g) return <span className="text-muted" title="Ningún modelo de este grupo tiene estimación">{impact.missing ? 'sin dato' : '—'}</span>
+  if (!impact.gwp_g) return <span className="text-muted" title={L('Ningún modelo de este grupo tiene estimación')}>{impact.missing ? L('sin dato') : '—'}</span>
   const { min, max } = impact.gwp_g
   return (
-    <span title={`Entre ${co2(min)} y ${co2(max)}${impact.missing ? ` · ${nf(impact.missing)} requests sin dato` : ''}`}>
+    <span title={L('Entre {min} y {max}', { min: co2(min), max: co2(max) }) + (impact.missing ? L(' · {missing} requests sin dato', { missing: nf(impact.missing) }) : '')}>
       {co2(middle(impact.gwp_g))}{impact.missing > 0 && <span className="text-muted">*</span>}
     </span>
   )
@@ -84,10 +85,10 @@ function Emissions({ impact }) {
 function ago(t) {
   if (!t) return '—'
   const s = (Date.now() - new Date(t).getTime()) / 1000
-  if (s < 90) return 'recién'
-  if (s < 3600) return `hace ${Math.round(s / 60)} min`
-  if (s < 86400) return `hace ${Math.round(s / 3600)} h`
-  return new Date(t).toLocaleDateString('es-UY', { day: 'numeric', month: 'short' })
+  if (s < 90) return L('recién')
+  if (s < 3600) return L('hace {v1} min', { v1: Math.round(s / 60) })
+  if (s < 86400) return L('hace {v1} h', { v1: Math.round(s / 3600) })
+  return new Date(t).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short' })
 }
 
 function Tile({ label, value, note, tone }) {
@@ -106,14 +107,14 @@ function ChartTooltip({ active, payload, label, metric, names }) {
   const total = payload.reduce((a, p) => a + (p.value || 0), 0)
   return (
     <div className="bg-card border border-border rounded-lg px-3 py-2.5 shadow-dropdown text-xs space-y-1 min-w-[180px]">
-      <div className="font-semibold text-strong">{new Date(`${label}T00:00:00Z`).toLocaleDateString('es-UY', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</div>
+      <div className="font-semibold text-strong">{new Date(`${label}T00:00:00Z`).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' })}</div>
       {rows.map(p => (
         <div key={p.dataKey} className="flex items-center justify-between gap-4">
           <span className="flex items-center gap-1.5 text-default"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: p.fill }} />{names[p.dataKey]}</span>
           <span className="text-strong tabular">{metricText(metric, p.value)}</span>
         </div>
       ))}
-      <div className="flex justify-between gap-4 border-t border-border pt-1"><span className="text-muted">Total</span><span className="text-strong tabular">{metricText(metric, total)}</span></div>
+      <div className="flex justify-between gap-4 border-t border-border pt-1"><span className="text-muted">{L('Total')}</span><span className="text-strong tabular">{metricText(metric, total)}</span></div>
     </div>
   )
 }
@@ -149,7 +150,7 @@ export default function UsagePage() {
     const res = await fetch(`/api/consumption?${q}`).catch(() => null)
     const body = res ? await res.json().catch(() => ({})) : {}
     if (mine !== latest.current) return // a newer selection is on its way
-    if (!res?.ok) { setError(body.message ?? 'No se pudo cargar el consumo.'); setData(null); return }
+    if (!res?.ok) { setError(body.message ?? L('No se pudo cargar el consumo.')); setData(null); return }
     setData(body)
     // Keep the address shareable.
     const url = new URL(window.location.href)
@@ -194,21 +195,21 @@ export default function UsagePage() {
     <div className="px-4 py-6 md:px-10 md:py-8 max-w-screen-xl space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-[26px] font-semibold text-strong tracking-tight">Consumo</h1>
+          <h1 className="text-[26px] font-semibold text-strong tracking-tight">{L('Consumo')}</h1>
           {filter ? (
             <p className="text-sm text-muted">
               {dimOf(filter.kind).one}: <span className="font-semibold text-strong">{data?.filter?.label ?? filter.value}</span>
               {' · '}
               <button type="button" onClick={() => { setFilter(null); setBy(filter.kind) }} className="text-accent hover:text-accent-hover">
-                Ver todo
+                {L('Ver todo')}
               </button>
             </p>
           ) : (
-            <p className="text-sm text-muted">Por equipo, agente, aplicación, persona, modelo, proveedor o etiqueta. Tocá una fila para ver su detalle.</p>
+            <p className="text-sm text-muted">{L('Por equipo, agente, aplicación, persona, modelo, proveedor o etiqueta. Tocá una fila para ver su detalle.')}</p>
           )}
         </div>
         <div className="flex flex-col gap-1">
-          <label htmlFor="period" className="text-xs text-muted">Período</label>
+          <label htmlFor="period" className="text-xs text-muted">{L('Período')}</label>
           <select id="period" value={period} onChange={e => setPeriod(e.target.value)}
             className="h-10 px-2.5 rounded-md border border-border-strong bg-card text-sm text-strong">
             {PERIODS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
@@ -216,7 +217,7 @@ export default function UsagePage() {
         </div>
       </header>
 
-      <div role="group" aria-label="Agrupar por" className="flex flex-wrap gap-1.5">
+      <div role="group" aria-label={L('Agrupar por')} className="flex flex-wrap gap-1.5">
         {dims.map(d => (
           <button key={d.id} type="button" aria-pressed={by === d.id} onClick={() => setBy(d.id)} className={tabBtn(by === d.id)}>
             {d.label}
@@ -227,31 +228,31 @@ export default function UsagePage() {
       {error && <p role="alert" className="text-sm text-err bg-err-light rounded-md px-4 py-3">{error}</p>}
 
       {t && (
-        <section aria-label="Resumen" className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
-          <Tile label="Costo estimado" value={usd(t.cost)}
+        <section aria-label={L('Resumen')} className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
+          <Tile label={L('Costo estimado')} value={usd(t.cost)}
             note={t.unpriced
-              ? `Sin contar ${nf(t.unpriced)} ${t.unpriced === 1 ? 'request' : 'requests'} de modelos sin precio: ponéselo en Modelos`
-              : 'Tokens × precio de lista del catálogo'}
+              ? (t.unpriced === 1 ? L('Sin contar 1 request de modelos sin precio: ponéselo en Modelos') : L('Sin contar {n} requests de modelos sin precio: ponéselo en Modelos', { n: nf(t.unpriced) }))
+              : L('Tokens × precio de lista del catálogo')}
             tone={t.unpriced ? 'warn' : undefined} />
-          <Tile label="Requests" value={nf(t.requests)}
-            note={`${pct(t.errors, t.requests)} con error · ${nf(t.blocked)} rechazados por política`}
+          <Tile label={L('Requests')} value={nf(t.requests)}
+            note={L('{errors} con error · {blocked} rechazados por política', { errors: pct(t.errors, t.requests), blocked: nf(t.blocked) })}
             tone={t.requests && t.errors / t.requests > 0.05 ? 'warn' : undefined} />
-          <Tile label="Tokens" value={tokens(t.tokens_in + t.tokens_out)} note={`${tokens(t.tokens_in)} de entrada · ${tokens(t.tokens_out)} de salida`} />
-          <Tile label="Latencia p95" value={ms(t.p95_ms)} note={`p50 ${ms(t.p50_ms)} · de los requests que llegaron al proveedor`} />
-          <Tile label="Emisiones estimadas"
-            value={t.impact.gwp_g ? `${co2(middle(t.impact.gwp_g))} CO2e` : 'Sin dato'}
+          <Tile label={L('Tokens')} value={tokens(t.tokens_in + t.tokens_out)} note={L('{tokens_in} de entrada · {tokens_out} de salida', { tokens_in: tokens(t.tokens_in), tokens_out: tokens(t.tokens_out) })} />
+          <Tile label={L('Latencia p95')} value={ms(t.p95_ms)} note={L('p50 {p50_ms} · de los requests que llegaron al proveedor', { p50_ms: ms(t.p50_ms) })} />
+          <Tile label={L('Emisiones estimadas')}
+            value={t.impact.gwp_g ? `${co2(middle(t.impact.gwp_g))} CO2e` : L('Sin dato')}
             note={t.impact.gwp_g
-              ? `entre ${co2(t.impact.gwp_g.min)} y ${co2(t.impact.gwp_g.max)} · ${energy(middle(t.impact.energy_wh))} · ${water(middle(t.impact.water_ml))} de agua`
-                + (t.impact.missing ? ` · ${nf(t.impact.missing)} requests sin dato` : '')
-              : t.impact.missing ? `${nf(t.impact.missing)} requests de modelos sin estimación` : 'Sin requests con respuesta'} />
+              ? L('entre {min} y {max} · {v3} · {v4} de agua', { min: co2(t.impact.gwp_g.min), max: co2(t.impact.gwp_g.max), v3: energy(middle(t.impact.energy_wh)), v4: water(middle(t.impact.water_ml)) })
+                + (t.impact.missing ? L(' · {missing} requests sin dato', { missing: nf(t.impact.missing) }) : '')
+              : t.impact.missing ? L('{missing} requests de modelos sin estimación', { missing: nf(t.impact.missing) }) : L('Sin requests con respuesta')} />
         </section>
       )}
 
       {chart && (
         <section aria-labelledby="daily" className="bg-card border border-border rounded-[10px] px-5 md:px-6 py-5 space-y-3.5">
           <div className="flex flex-wrap justify-between items-baseline gap-2.5">
-            <h2 id="daily" className="text-base font-semibold text-strong">{METRICS.find(m => m.id === shown).label} por día</h2>
-            <div role="group" aria-label="Medida" className="flex gap-1.5">
+            <h2 id="daily" className="text-base font-semibold text-strong">{METRICS.find(m => m.id === shown).label} {L('por día')}</h2>
+            <div role="group" aria-label={L('Medida')} className="flex gap-1.5">
               {METRICS.map(m => (
                 <button key={m.id} type="button" aria-pressed={shown === m.id} onClick={() => setMetric(m.id)} className={tabBtn(shown === m.id)}>
                   {m.label}
@@ -260,7 +261,7 @@ export default function UsagePage() {
             </div>
           </div>
           {chart.series.length > 1 && (
-            <ul className="flex flex-wrap gap-x-3.5 gap-y-1 text-[13px] text-default" aria-label="Referencias">
+            <ul className="flex flex-wrap gap-x-3.5 gap-y-1 text-[13px] text-default" aria-label={L('Referencias')}>
               {chart.series.map(k => (
                 <li key={k} className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-sm" style={{ background: chart.color(k) }} aria-hidden="true" />
@@ -270,9 +271,9 @@ export default function UsagePage() {
             </ul>
           )}
           {chart.series.length === 0 ? (
-            <p className="text-sm text-muted py-10 text-center">Sin requests en este período.</p>
+            <p className="text-sm text-muted py-10 text-center">{L('Sin requests en este período.')}</p>
           ) : (
-            <div className="h-[220px]" role="img" aria-label={`${METRICS.find(m => m.id === shown).label} por día, apilado por ${dimOf(by).one.toLowerCase()}. La tabla de abajo tiene los mismos datos.`}>
+            <div className="h-[220px]" role="img" aria-label={L('{label} por día, apilado por {v2}. La tabla de abajo tiene los mismos datos.', { label: METRICS.find(m => m.id === shown).label, v2: dimOf(by).one.toLowerCase() })}>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chart.days} margin={{ top: 4, right: 4, left: 0, bottom: 0 }} barCategoryGap="20%">
                   <CartesianGrid vertical={false} stroke="#eef0f3" />
@@ -289,29 +290,29 @@ export default function UsagePage() {
               </ResponsiveContainer>
             </div>
           )}
-          <p className="text-xs text-muted">Días en UTC.</p>
+          <p className="text-xs text-muted">{L('Días en UTC.')}</p>
         </section>
       )}
 
       {data && (
         <section aria-labelledby="table" tabIndex={0} className="bg-card border border-border rounded-[10px] overflow-x-auto">
-          <h2 id="table" className="px-5 pt-[18px] pb-1.5 text-base font-semibold text-strong">Por {dimOf(by).one.toLowerCase()}</h2>
+          <h2 id="table" className="px-5 pt-[18px] pb-1.5 text-base font-semibold text-strong">{L('Por {v}', { v: dimOf(by).one.toLowerCase() })}</h2>
           {data.rows.length === 0 ? (
-            <p className="px-5 pb-5 text-sm text-muted">Sin requests en este período.</p>
+            <p className="px-5 pb-5 text-sm text-muted">{L('Sin requests en este período.')}</p>
           ) : (
             <table className="stack w-full min-w-[1000px] text-sm tabular">
               <thead>
                 <tr className="text-left text-xs uppercase tracking-wide text-muted">
                   <th className="px-5 py-2.5 font-semibold">{dimOf(by).one}</th>
-                  {by === 'app' && <th className="px-3 py-2.5 font-semibold text-right">Personas</th>}
-                  <th className="px-3 py-2.5 font-semibold text-right">Requests</th>
-                  <th className="px-3 py-2.5 font-semibold text-right">Con error</th>
-                  <th className="px-3 py-2.5 font-semibold text-right">Rechazados</th>
-                  <th className="px-3 py-2.5 font-semibold text-right">Tokens ent. / sal.</th>
-                  <th className="px-3 py-2.5 font-semibold text-right">Costo</th>
-                  <th className="px-3 py-2.5 font-semibold text-right">CO2e est.</th>
-                  <th className="px-3 py-2.5 font-semibold text-right">p50 / p95</th>
-                  <th className="px-5 py-2.5 font-semibold">Último uso</th>
+                  {by === 'app' && <th className="px-3 py-2.5 font-semibold text-right">{L('Personas')}</th>}
+                  <th className="px-3 py-2.5 font-semibold text-right">{L('Requests')}</th>
+                  <th className="px-3 py-2.5 font-semibold text-right">{L('Con error')}</th>
+                  <th className="px-3 py-2.5 font-semibold text-right">{L('Rechazados')}</th>
+                  <th className="px-3 py-2.5 font-semibold text-right">{L('Tokens ent. / sal.')}</th>
+                  <th className="px-3 py-2.5 font-semibold text-right">{L('Costo')}</th>
+                  <th className="px-3 py-2.5 font-semibold text-right">{L('CO2e est.')}</th>
+                  <th className="px-3 py-2.5 font-semibold text-right">{L('p50 / p95')}</th>
+                  <th className="px-5 py-2.5 font-semibold">{L('Último uso')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -337,9 +338,9 @@ export default function UsagePage() {
                       <td className="px-3 py-2.5 text-right">{nf(r.blocked)}</td>
                       <td className="px-3 py-2.5 text-right whitespace-nowrap">{tokens(r.tokens_in)} / {tokens(r.tokens_out)}</td>
                       <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                        {r.unpriced && r.unpriced === r.requests ? <span className="text-muted">Sin precio</span> : usd(r.cost)}
+                        {r.unpriced && r.unpriced === r.requests ? <span className="text-muted">{L('Sin precio')}</span> : usd(r.cost)}
                         {r.unpriced > 0 && r.unpriced < r.requests && (
-                          <span className="block text-xs text-warn">+ {nf(r.unpriced)} sin precio</span>
+                          <span className="block text-xs text-warn">{L('+ {unpriced} sin precio', { unpriced: nf(r.unpriced) })}</span>
                         )}
                       </td>
                       <td className="px-3 py-2.5 text-right whitespace-nowrap"><Emissions impact={r.impact} /></td>
@@ -355,21 +356,14 @@ export default function UsagePage() {
       )}
 
       <p className="text-[13px] text-muted max-w-3xl leading-relaxed">
-        Agentes: lo que cada agente hace por su cuenta. Aplicaciones: lo que una aplicación hace en nombre de personas
-        (un portal de chat, por ejemplo, con un agente que actúa por personas); ese uso también figura en Personas y en el
-        equipo de cada persona, no en el del agente.
+        {L('Agentes: lo que cada agente hace por su cuenta. Aplicaciones: lo que una aplicación hace en nombre de personas (un portal de chat, por ejemplo, con un agente que actúa por personas); ese uso también figura en Personas y en el equipo de cada persona, no en el del agente.')}
       </p>
       <p className="text-[13px] text-muted max-w-3xl leading-relaxed">
-        Costo estimado = tokens que informa el proveedor × precio de lista del catálogo vigente al registrar el request.
-        No reemplaza la factura: no incluye impuestos, créditos ni descuentos. Con error: respuestas 4xx y 5xx, incluidos
-        los rechazos por política (modelo o proveedor no permitido, cuota, datos sensibles).
+        {L('Costo estimado = tokens que informa el proveedor × precio de lista del catálogo vigente al registrar el request. No reemplaza la factura: no incluye impuestos, créditos ni descuentos. Con error: respuestas 4xx y 5xx, incluidos los rechazos por política (modelo o proveedor no permitido, cuota, datos sensibles).')}
       </p>
       <p className="text-[13px] text-muted max-w-3xl leading-relaxed">
-        Emisiones, energía y agua son estimaciones con el método de EcoLogits, a partir del modelo, los tokens de salida y la
-        duración de cada request. Muestran el valor medio; el rango (al pasar el mouse) viene de que los modelos cerrados no
-        publican su tamaño. No incluyen el entrenamiento de los modelos, la red ni los dispositivos. Un modelo sin estimación
-        (propio o local) figura como «sin dato» y lo marca un asterisco, nunca como cero.{' '}
-        <a href={METHOD_URL} target="_blank" rel="noreferrer" className="text-accent hover:text-accent-hover">Cómo se estima</a>
+        {L('Emisiones, energía y agua son estimaciones con el método de EcoLogits, a partir del modelo, los tokens de salida y la duración de cada request. Muestran el valor medio; el rango (al pasar el mouse) viene de que los modelos cerrados no publican su tamaño. No incluyen el entrenamiento de los modelos, la red ni los dispositivos. Un modelo sin estimación (propio o local) figura como «sin dato» y lo marca un asterisco, nunca como cero.')}{' '}
+        <a href={METHOD_URL} target="_blank" rel="noreferrer" className="text-accent hover:text-accent-hover">{L('Cómo se estima')}</a>
       </p>
     </div>
   )

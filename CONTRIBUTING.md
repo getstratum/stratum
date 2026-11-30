@@ -13,6 +13,14 @@ Thanks for helping. A few rules keep the project healthy.
 - **Never log prompt or response content.** Not in debug mode either.
 - **Changing the sync contract** (`api/sync/`) means updating the schema, the
   examples and both sides, and respecting N/N-1 compatibility (ADR-0003).
+- **The console speaks Spanish and English** (`control-plane/dashboard/lib/i18n.js`).
+  Every text a person reads goes through `L('El texto en español', { vars })`,
+  with its English in `messages/en.js`; a text made when a module loads is
+  marked `M('…')` inside `tr({...})`. `test/i18n.test.mjs` fails on a text
+  without its English, or with different `{placeholders}`. Numbers and dates use
+  `intlLocale()`, never a fixed `'es-UY'`. Emails go out in their recipient's
+  language (`withLocale`). API error codes stay in English; their `message`
+  follows the session.
 
 ## Workflow
 

@@ -8,6 +8,7 @@
  */
 
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
+import { L } from './i18n.js'
 
 const N = 2 ** 15
 const R = 8
@@ -26,9 +27,9 @@ function scrypt(password, salt, n, r, p) {
 
 /** Why `password` is not acceptable, or null. */
 export function passwordProblem(password) {
-  if (typeof password !== 'string') return 'La contraseña es obligatoria.'
-  if (password.length < MIN_LENGTH) return `La contraseña necesita al menos ${MIN_LENGTH} caracteres.`
-  if (password.length > MAX_LENGTH) return `La contraseña admite hasta ${MAX_LENGTH} caracteres.`
+  if (typeof password !== 'string') return L('La contraseña es obligatoria.')
+  if (password.length < MIN_LENGTH) return L('La contraseña necesita al menos {MIN_LENGTH} caracteres.', { MIN_LENGTH })
+  if (password.length > MAX_LENGTH) return L('La contraseña admite hasta {MAX_LENGTH} caracteres.', { MAX_LENGTH })
   return null
 }
 

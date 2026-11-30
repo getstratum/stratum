@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 import { route, json, badRequest } from '../../../lib/route.js'
+import { L } from '../../../lib/i18n.js'
 
 // GET /api/audit?limit=100&before=<id>&result=denied
 // The organization's audit log, newest first. `before` pages backwards.
@@ -9,13 +10,13 @@ export const GET = route('audit.read', async (req, { session, db }) => {
   const where = ['org_id = $1']
   const before = sp.get('before')
   if (before) {
-    if (!/^\d{1,18}$/.test(before)) throw badRequest('before inválido.')
+    if (!/^\d{1,18}$/.test(before)) throw badRequest(L('before inválido.'))
     params.push(before)
     where.push(`id < $${params.length}`)
   }
   const result = sp.get('result')
   if (result) {
-    if (!['ok', 'denied', 'failed'].includes(result)) throw badRequest('result inválido.')
+    if (!['ok', 'denied', 'failed'].includes(result)) throw badRequest(L('result inválido.'))
     params.push(result)
     where.push(`result = $${params.length}`)
   }

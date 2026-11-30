@@ -20,6 +20,7 @@ import { badRequest } from './route.js'
 import { CATALOG } from './provider-catalog.js'
 import { kindHint } from './model-kind.js'
 import { capabilityHints } from './model-capabilities.js'
+import { L } from './i18n.js'
 
 // base:     the gateway's default address (null: the configuration must give one)
 // models:   path that lists models, for the connection test (null: no test)
@@ -57,14 +58,14 @@ export const CUSTOM_RE = /^custom-[a-z0-9][a-z0-9-]{0,38}$/
 export function describe(provider) {
   if (typeof provider !== 'string') return null
   if (Object.hasOwn(PROVIDERS, provider)) return { ...PROVIDERS[provider], custom: false }
-  if (CUSTOM_RE.test(provider)) return { label: 'Custom', protocol: 'openai', base: null, models: null, key: false, custom: true }
+  if (CUSTOM_RE.test(provider)) return { label: L('Custom'), protocol: 'openai', base: null, models: null, key: false, custom: true }
   return null
 }
 
 /** The provider name in a request, validated. */
 export function providerName(value) {
   if (typeof value !== 'string' || !describe(value)) {
-    throw badRequest('Proveedor desconocido: elegí uno de la lista, o custom-<nombre> para un endpoint compatible con OpenAI.')
+    throw badRequest(L('Proveedor desconocido: elegí uno de la lista, o custom-<nombre> para un endpoint compatible con OpenAI.'))
   }
   return value
 }
@@ -77,7 +78,7 @@ export function providerName(value) {
  */
 export function baseUrl(value, info) {
   if (value == null || value === '') {
-    if (!info.base) throw badRequest('Este proveedor necesita una URL base.')
+    if (!info.base) throw badRequest(L('Este proveedor necesita una URL base.'))
     // A catalog provider's address travels to gateways, which do not know it.
     return info.stored ? info.base : null
   }
@@ -85,14 +86,14 @@ export function baseUrl(value, info) {
   try {
     u = new URL(value)
   } catch {
-    throw badRequest('URL base inválida.')
+    throw badRequest(L('URL base inválida.'))
   }
   const internalOk = info.custom || info.base === null
   if (u.protocol !== 'https:' && !(internalOk && u.protocol === 'http:')) {
-    throw badRequest(internalOk ? 'La URL base tiene que ser http(s).' : 'La URL base tiene que ser https.')
+    throw badRequest(internalOk ? L('La URL base tiene que ser http(s).') : L('La URL base tiene que ser https.'))
   }
   if (u.username || u.password || u.search || u.hash) {
-    throw badRequest('La URL base no puede llevar credenciales, parámetros (?…) ni fragmento (#…).')
+    throw badRequest(L('La URL base no puede llevar credenciales, parámetros (?…) ni fragmento (#…).'))
   }
   return value.replace(/\/+$/, '')
 }
@@ -102,7 +103,7 @@ export function extraConfig(value, provider) {
   if (provider !== 'azure') return {}
   const v = value?.api_version
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}(-preview)?$/.test(v)) {
-    throw badRequest('Azure necesita api_version (por ejemplo 2024-10-21).')
+    throw badRequest(L('Azure necesita api_version (por ejemplo 2024-10-21).'))
   }
   return { api_version: v }
 }
@@ -131,7 +132,7 @@ export const MAX_IDS = 1000
 
 export async function testConnection(provider, apiKey, { fetchImpl = fetch, timeoutMs = 8000 } = {}) {
   const info = testable(provider) ? describe(provider) : null
-  if (!info) return { ok: false, ms: 0, message: 'Este proveedor se prueba desde un gateway.' }
+  if (!info) return { ok: false, ms: 0, message: L('Este proveedor se prueba desde un gateway.') }
   const headers = { accept: 'application/json' }
   if (info.protocol === 'anthropic') {
     headers['x-api-key'] = apiKey
@@ -145,8 +146,8 @@ export async function testConnection(provider, apiKey, { fetchImpl = fetch, time
     const ms = Date.now() - started
     if (!res.ok) {
       const message = res.status === 401 || res.status === 403
-        ? 'El proveedor rechazó la credencial.'
-        : `El proveedor respondió ${res.status}.`
+        ? L('El proveedor rechazó la credencial.')
+        : L('El proveedor respondió {status}.', { status: res.status })
       return { ok: false, status: res.status, ms, message }
     }
     const body = await res.json().catch(() => null)
@@ -165,8 +166,8 @@ export async function testConnection(provider, apiKey, { fetchImpl = fetch, time
     return { ok: true, status: res.status, ms, models: list?.length, ids: entries.map(m => m.id),
       kinds: Object.fromEntries(entries.filter(m => m.kind).map(m => [m.id, m.kind])),
       capabilities: Object.fromEntries(entries.filter(m => Object.keys(m.caps).length).map(m => [m.id, m.caps])),
-      message: 'Conexión correcta.' }
+      message: L('Conexión correcta.') }
   } catch (err) {
-    return { ok: false, ms: Date.now() - started, message: err?.name === 'TimeoutError' ? 'El proveedor no respondió a tiempo.' : 'No se pudo conectar con el proveedor.' }
+    return { ok: false, ms: Date.now() - started, message: err?.name === 'TimeoutError' ? L('El proveedor no respondió a tiempo.') : L('No se pudo conectar con el proveedor.') }
   }
 }

@@ -25,6 +25,7 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, ran
 import { encryptSecret, decryptSecret } from './secrets.js'
 import { badRequest } from './route.js'
 import { effectiveLocale } from './locale.js'
+import { L, M } from './i18n.js'
 
 export const INTERACTION_MINUTES = 10
 export const CODE_SECONDS = 60
@@ -34,9 +35,9 @@ export const CODE_SECONDS = 60
 export const CODE_SECONDS_AFTER_SETUP = 600
 export const TOKEN_SECONDS = 300
 export const SCOPES = ['openid', 'profile', 'email']
-export const EXPIRED = 'El ingreso venció o no existe. Volvé a la aplicación y empezá de nuevo.'
+export const EXPIRED = M('El ingreso venció o no existe. Volvé a la aplicación y empezá de nuevo.')
 // After the right password, so it tells the person nothing a stranger could use.
-export const NO_APPS = 'Tu cuenta no tiene acceso a las aplicaciones de la organización. Pedíselo a un Owner o Admin.'
+export const NO_APPS = M('Tu cuenta no tiene acceso a las aplicaciones de la organización. Pedíselo a un Owner o Admin.')
 
 const sha256 = (v) => createHash('sha256').update(v).digest('hex')
 const b64url = (buf) => Buffer.from(buf).toString('base64url')
@@ -90,18 +91,18 @@ function isLoopback(host) {
  * for development; no fragment, no credentials. Compared exactly later.
  */
 export function redirectUriProblem(value) {
-  if (typeof value !== 'string' || value.length > 500) return 'Una dirección de retorno tiene hasta 500 caracteres.'
+  if (typeof value !== 'string' || value.length > 500) return L('Una dirección de retorno tiene hasta 500 caracteres.')
   let u
   try {
     u = new URL(value)
   } catch {
-    return `«${value}» no es una dirección válida.`
+    return L('«{value}» no es una dirección válida.', { value })
   }
-  if (u.hash || value.includes('#')) return `«${value}» no puede tener #fragmento.`
-  if (u.username || u.password) return `«${value}» no puede tener usuario ni contraseña.`
+  if (u.hash || value.includes('#')) return L('«{value}» no puede tener #fragmento.', { value })
+  if (u.username || u.password) return L('«{value}» no puede tener usuario ni contraseña.', { value })
   if (u.protocol === 'https:') return null
   if (u.protocol === 'http:' && isLoopback(u.hostname)) return null
-  return `«${value}» tiene que ser https (o http en localhost, para probar).`
+  return L('«{value}» tiene que ser https (o http en localhost, para probar).', { value })
 }
 
 // What the console shows of an application (never the secret's hash).
@@ -109,7 +110,7 @@ export const CLIENT_COLUMNS = `c.id, c.name, c.redirect_uris, c.require_mfa, c.u
 
 export function parseRedirectUris(value) {
   if (!Array.isArray(value) || value.length === 0 || value.length > 10) {
-    throw badRequest('Tiene que haber entre una y diez direcciones de retorno.')
+    throw badRequest(L('Tiene que haber entre una y diez direcciones de retorno.'))
   }
   const uris = [...new Set(value.map(v => (typeof v === 'string' ? v.trim() : v)))]
   for (const u of uris) {
@@ -131,7 +132,7 @@ export function appHome(uri) {
 
 export function parseAppName(value) {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > 100) {
-    throw badRequest('El nombre es obligatorio (hasta 100 caracteres).')
+    throw badRequest(L('El nombre es obligatorio (hasta 100 caracteres).'))
   }
   return value.trim()
 }

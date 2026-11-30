@@ -16,13 +16,14 @@ import { audit } from '@/lib/audit'
 import { withRoom } from '@/lib/org-limits'
 import { RECENT_MINUTES } from '@/lib/gateway-version'
 import { syncIntervalS } from '@/lib/sync-interval'
+import { L } from '../../../../lib/i18n.js'
 
 export const dynamic = 'force-dynamic'
 
 export const POST = route('gateways.manage', async (req, { session, db }) => {
   const body = await readJson(req)
   const name = body.label ?? body.name // 'label' and 'name' are both accepted
-  if (typeof name !== 'string' || !name.trim()) throw badRequest('label (o name) es obligatorio.')
+  if (typeof name !== 'string' || !name.trim()) throw badRequest(L('label (o name) es obligatorio.'))
 
   const rawToken   = `dp_sync_${randomBytes(32).toString('hex')}`
   const tokenHash  = createHash('sha256').update(rawToken).digest('hex')
@@ -75,9 +76,9 @@ export const GET = route('gateways.read', async (req, { session, db }) => {
 
 export const PATCH = route('gateways.manage', async (req, { session, db }) => {
   const instanceId = new URL(req.url).searchParams.get('id')
-  if (!instanceId) throw badRequest('id es obligatorio.')
+  if (!instanceId) throw badRequest(L('id es obligatorio.'))
   const { action } = await readJson(req)
-  if (action !== 'rotate-token') throw badRequest('Acción desconocida.')
+  if (action !== 'rotate-token') throw badRequest(L('Acción desconocida.'))
   const rawToken  = `dp_sync_${randomBytes(32).toString('hex')}`
   const tokenHash = createHash('sha256').update(rawToken).digest('hex')
   const { rows } = await db.query(
@@ -85,18 +86,18 @@ export const PATCH = route('gateways.manage', async (req, { session, db }) => {
       WHERE id = $1 AND org_id = $2 AND NOT disabled
       RETURNING id, name`,
     [instanceId, session.orgId, tokenHash])
-  if (!rows[0]) throw notFound('Instancia no encontrada.')
+  if (!rows[0]) throw notFound(L('Instancia no encontrada.'))
   await audit(db, { req, session, action: 'gateway.token.rotate', targetType: 'gateway', targetId: instanceId, details: { name: rows[0].name } })
   return json({ id: instanceId, name: rows[0].name, sync_token: rawToken, warning: 'Store this token securely. It will NOT be shown again.' })
 })
 
 export const DELETE = route('gateways.manage', async (req, { session, db }) => {
   const instanceId = new URL(req.url).searchParams.get('id')
-  if (!instanceId) throw badRequest('id es obligatorio.')
+  if (!instanceId) throw badRequest(L('id es obligatorio.'))
   const { rows } = await db.query(
     `UPDATE data_plane_instances SET disabled = true WHERE id = $1 AND org_id = $2 RETURNING id, name`,
     [instanceId, session.orgId])
-  if (!rows[0]) throw notFound('Instancia no encontrada.')
+  if (!rows[0]) throw notFound(L('Instancia no encontrada.'))
   await audit(db, { req, session, action: 'gateway.disable', targetType: 'gateway', targetId: instanceId, details: { name: rows[0].name } })
   return json({ disabled: instanceId })
 })

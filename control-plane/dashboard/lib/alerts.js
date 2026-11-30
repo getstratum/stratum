@@ -4,6 +4,7 @@
 
 import { badRequest } from './route.js'
 import { webhookProblem } from './alert-delivery.js'
+import { L } from './i18n.js'
 
 // default_model: when the team's default model stops working as set
 // (lib/default-model-notices.js); model_retiring: when a model the team
@@ -15,21 +16,21 @@ const EMAIL_RE = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/
 export function alertFields(body, { create = false } = {}) {
   const out = {}
   if (create || body.alertType !== undefined) {
-    if (!TYPES.has(body.alertType)) throw badRequest('Tipo de alerta inválido.')
+    if (!TYPES.has(body.alertType)) throw badRequest(L('Tipo de alerta inválido.'))
     out.alertType = body.alertType
   }
   if (create || body.channel !== undefined) {
-    if (!CHANNELS.has(body.channel)) throw badRequest('Canal inválido.')
+    if (!CHANNELS.has(body.channel)) throw badRequest(L('Canal inválido.'))
     out.channel = body.channel
   }
   if (create || body.destination !== undefined) {
     const d = body.destination
-    if (typeof d !== 'string' || !d.trim() || d.length > 500) throw badRequest('Destino inválido.')
+    if (typeof d !== 'string' || !d.trim() || d.length > 500) throw badRequest(L('Destino inválido.'))
     out.destination = d.trim()
   }
   if (body.thresholdPct !== undefined) {
     const n = Number(body.thresholdPct)
-    if (!Number.isInteger(n) || n < 1 || n > 1000) throw badRequest('Umbral inválido.')
+    if (!Number.isInteger(n) || n < 1 || n > 1000) throw badRequest(L('Umbral inválido.'))
     out.thresholdPct = n
   }
   return out
@@ -41,9 +42,9 @@ export function alertFields(body, { create = false } = {}) {
  * allows (lib/alert-delivery.js).
  */
 export function checkDestination(channel, destination) {
-  if (channel === 'email' && !EMAIL_RE.test(destination)) throw badRequest('La dirección de email no es válida.')
+  if (channel === 'email' && !EMAIL_RE.test(destination)) throw badRequest(L('La dirección de email no es válida.'))
   if (channel === 'slack') {
     const problem = webhookProblem(destination)
-    if (problem) throw badRequest(`El webhook ${problem}.`)
+    if (problem) throw badRequest(L('El webhook {problem}.', { problem }))
   }
 }

@@ -1025,6 +1025,53 @@ test('accessible: axe finds nothing in the sections and in a modal', async () =>
   expect(found).toEqual([])
 })
 
+// English (lib/i18n.js): chosen in My account, the console follows at once,
+// pages and API messages; the organization's language comes back when the
+// person clears theirs. Before signing in, the sign-in page has its own switch.
+test('english: the owner switches the console to English, and back', async () => {
+  await page.goto('/account')
+  await page.locator('#locale').selectOption('en')
+  await expect(page.getByRole('heading', { level: 1, name: 'My account' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  for (const name of ['Home', 'Providers', 'Models', 'Gateways', 'Users', 'Agents', 'Policies', 'Usage', 'Audit']) {
+    await expect(nav().getByRole('link', { name, exact: true })).toBeVisible()
+  }
+  const sections = { '/policy': 'Policies', '/teams': 'Teams', '/usage': 'Usage', '/logs': 'Requests', '/alerts': 'Alerts', '/organization': 'My organization' }
+  const shots = process.env.STRATUM_E2E_SCREENSHOTS
+  for (const [path, name] of Object.entries(sections)) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+    if (shots) {
+      await page.waitForLoadState('networkidle')
+      await page.screenshot({ path: `${shots}/en${path.replace(/\//g, '-')}.png`, fullPage: true })
+    }
+  }
+  // API messages too: the session's language.
+  const refused = await api('POST', '/api/teams', {})
+  expect(refused.status).toBe(400)
+  expect(refused.body.message).toBe('The team needs a name.')
+  // Accessible in English as well.
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
+  expect(violations.map(v => v.id)).toEqual([])
+
+  await page.goto('/account')
+  await page.locator('#locale').selectOption('')
+  await expect(page.getByRole('heading', { level: 1, name: 'Mi cuenta' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'es')
+  expect((await api('POST', '/api/teams', {})).body.message).toBe('El equipo necesita un nombre.')
+})
+
+test('english: the sign-in page has a switch of its own', async ({ browser }) => {
+  const other = await (await browser.newContext()).newPage()
+  await other.goto('/login')
+  await expect(other.getByRole('heading', { level: 1, name: 'Ingresá a tu organización' })).toBeVisible()
+  await other.getByRole('button', { name: 'English' }).click()
+  await expect(other.getByRole('heading', { level: 1, name: 'Sign in to your organization' })).toBeVisible()
+  await other.getByRole('button', { name: 'Español' }).click()
+  await expect(other.getByRole('heading', { level: 1, name: 'Ingresá a tu organización' })).toBeVisible()
+  await other.close()
+})
+
 test('sign-out: the session ends on the server too', async () => {
   const cookies = await page.context().cookies()
   await signOut()

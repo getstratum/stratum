@@ -1,3 +1,5 @@
+import { L } from '../i18n.js'
+import { intlLocale } from '../i18n.js'
 /**
  * Formatting of impact estimates for the console (browser and server).
  * Kept apart from ./index.js so pages do not bundle the EcoLogits data.
@@ -6,7 +8,7 @@
  * closed models do not publish their size, so the range is the honest part.
  */
 
-const nf = (v, digits) => Number(v).toLocaleString('es-UY', { maximumFractionDigits: digits, minimumFractionDigits: 0 })
+const nf = (v, digits) => Number(v).toLocaleString(intlLocale(), { maximumFractionDigits: digits, minimumFractionDigits: 0 })
 
 function scaled(v, steps) {
   const n = Number(v ?? 0)
@@ -32,7 +34,7 @@ export function withRange(r, fmt) {
   if (!r) return '—'
   const lo = Number(r.min), hi = Number(r.max)
   if (lo === hi) return fmt(lo)
-  return `${fmt(middle(r))} (entre ${fmt(lo)} y ${fmt(hi)})`
+  return L('{v1} (entre {lo} y {hi})', { v1: fmt(middle(r)), lo: fmt(lo), hi: fmt(hi) })
 }
 
 export const METHOD_URL = 'https://github.com/getstratum/stratum/blob/main/docs/console/usage.md#environmental-impact-estimated'

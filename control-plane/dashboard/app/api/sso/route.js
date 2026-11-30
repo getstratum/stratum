@@ -15,6 +15,7 @@ import { route, readJson, json, badRequest } from '../../../lib/route.js'
 import { audit } from '../../../lib/audit.js'
 import { encryptSecret, secretHint, decryptSecret } from '../../../lib/secrets.js'
 import { GOOGLE_ISSUER, callbackUrl, parseDomains, parseIssuer, providerConfig, refusedPublicDomains } from '../../../lib/sso.js'
+import { L } from '../../../lib/i18n.js'
 
 const shape = (r) => r && ({
   kind: r.kind, issuer: r.issuer, clientId: r.client_id, clientSecretHint: secretHint(decryptSecret(r.client_secret_encrypted)),
@@ -27,41 +28,41 @@ export const GET = route('sso.read', async (req, { session, db }) => {
 })
 
 export const PUT = route('sso.manage', async (req, { session, db }) => {
-  if (!callbackUrl()) throw badRequest('Falta la dirección pública de la consola (STRATUM_CONSOLE_URL): el proveedor necesita a dónde volver.')
+  if (!callbackUrl()) throw badRequest(L('Falta la dirección pública de la consola (STRATUM_CONSOLE_URL): el proveedor necesita a dónde volver.'))
   const body = await readJson(req)
   const kind = body.kind
-  if (!['google', 'oidc'].includes(kind)) throw badRequest('kind tiene que ser google u oidc.')
+  if (!['google', 'oidc'].includes(kind)) throw badRequest(L('kind tiene que ser google u oidc.'))
   const iss = kind === 'google' ? GOOGLE_ISSUER : parseIssuer(body.issuer)
   const clientId = typeof body.clientId === 'string' ? body.clientId.trim() : ''
-  if (!clientId || clientId.length > 300) throw badRequest('Falta el client ID.')
+  if (!clientId || clientId.length > 300) throw badRequest(L('Falta el client ID.'))
   const domains = parseDomains(body.domains)
   const publicOnes = refusedPublicDomains(domains)
   if (publicOnes.length) {
-    throw badRequest(`${publicOnes.join(', ')} es un correo público: cualquiera puede tener una dirección ahí, así que no identifica a la organización. Usá el dominio propio de la organización.`)
+    throw badRequest(L('{v1} es un correo público: cualquiera puede tener una dirección ahí, así que no identifica a la organización. Usá el dominio propio de la organización.', { v1: publicOnes.join(', ') }))
   }
   for (const k of ['enforce', 'enabled']) {
-    if (body[k] !== undefined && typeof body[k] !== 'boolean') throw badRequest(`${k} tiene que ser true o false.`)
+    if (body[k] !== undefined && typeof body[k] !== 'boolean') throw badRequest(L('{k} tiene que ser true o false.', { k }))
   }
   const { rows: [current] } = await db.query('SELECT * FROM sso_providers WHERE org_id = $1', [session.orgId])
   let secret = typeof body.clientSecret === 'string' ? body.clientSecret.trim() : ''
-  if (!secret && !current) throw badRequest('Falta el client secret.')
-  if (secret.length > 500) throw badRequest('El client secret es demasiado largo.')
+  if (!secret && !current) throw badRequest(L('Falta el client secret.'))
+  if (secret.length > 500) throw badRequest(L('El client secret es demasiado largo.'))
 
   // A domain belongs to one organization's provider.
   const { rows: taken } = await db.query(
     'SELECT unnest(domains) AS d FROM sso_providers WHERE org_id <> $1', [session.orgId])
   const clash = domains.find(d => taken.some(t => t.d === d))
-  if (clash) throw badRequest(`${clash} ya ingresa con el proveedor de otra organización.`)
+  if (clash) throw badRequest(L('{clash} ya ingresa con el proveedor de otra organización.', { clash }))
   // Its people: whoever turns enforcement on must not lock everyone else out by a typo.
   const { rows: [{ n }] } = await db.query(
     `SELECT count(*)::int AS n FROM users WHERE org_id = $1 AND split_part(lower(email), '@', 2) = ANY($2)`,
     [session.orgId, domains])
-  if (body.enforce && n === 0) throw badRequest('Ninguna persona de la organización tiene un mail de esos dominios.')
+  if (body.enforce && n === 0) throw badRequest(L('Ninguna persona de la organización tiene un mail de esos dominios.'))
 
   try {
     await providerConfig(iss)
   } catch (err) {
-    throw badRequest(`No se pudo leer la configuración del proveedor en ${iss}/.well-known/openid-configuration (${err.message}).`)
+    throw badRequest(L('No se pudo leer la configuración del proveedor en {iss}/.well-known/openid-configuration ({message}).', { iss, message: err.message }))
   }
 
   const enc = secret ? encryptSecret(secret) : current.client_secret_encrypted

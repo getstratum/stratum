@@ -23,6 +23,7 @@
  */
 
 import { isKind, KINDS } from './model-kind.js'
+import { L } from './i18n.js'
 
 export const DEFAULT_FEED_URL = 'https://raw.githubusercontent.com/getstratum/stratum/main/catalog/models.json'
 export const MAX_FEED_BYTES = 2 * 1024 * 1024
@@ -64,7 +65,7 @@ function unitPrice(v, name, where) {
  */
 export function parseFeed(feed) {
   if (!feed || typeof feed !== 'object' || Array.isArray(feed)) throw new FeedError('the feed is not a JSON object')
-  if (feed.schema !== 1) throw new FeedError(`unsupported schema ${JSON.stringify(feed.schema)} (expected 1)`)
+  if (feed.schema !== 1) throw new FeedError(L('unsupported schema {schema} (expected 1)', { schema: JSON.stringify(feed.schema) }))
   if (typeof feed.updated !== 'string' || !DATE_RE.test(feed.updated)) throw new FeedError('"updated" must be a YYYY-MM-DD date')
   if (!Array.isArray(feed.models) || feed.models.length === 0 || feed.models.length > MAX_MODELS) {
     throw new FeedError(`"models" must list 1 to ${MAX_MODELS} models`)
@@ -73,13 +74,13 @@ export function parseFeed(feed) {
   const models = feed.models.map((m, i) => {
     const where = `models[${i}]`
     if (!m || typeof m !== 'object') throw new FeedError(`${where}: not an object`)
-    if (typeof m.provider !== 'string' || !PROVIDER_RE.test(m.provider)) throw new FeedError(`${where}: invalid provider`)
-    if (typeof m.id !== 'string' || !MODEL_RE.test(m.id)) throw new FeedError(`${where}: invalid id`)
+    if (typeof m.provider !== 'string' || !PROVIDER_RE.test(m.provider)) throw new FeedError(L('{where}: invalid provider', { where }))
+    if (typeof m.id !== 'string' || !MODEL_RE.test(m.id)) throw new FeedError(L('{where}: invalid id', { where }))
     const at = `${where} (${m.provider}/${m.id})`
-    if (typeof m.name !== 'string' || !m.name.trim() || m.name.length > 255) throw new FeedError(`${at}: invalid name`)
+    if (typeof m.name !== 'string' || !m.name.trim() || m.name.length > 255) throw new FeedError(L('{at}: invalid name', { at }))
     const aliases = m.aliases ?? []
     if (!Array.isArray(aliases) || aliases.length > 20 || aliases.some(a => typeof a !== 'string' || !MODEL_RE.test(a) || a === m.id)) {
-      throw new FeedError(`${at}: invalid aliases`)
+      throw new FeedError(L('{at}: invalid aliases', { at }))
     }
     const names = seen.get(m.provider) ?? new Set()
     for (const n of [m.id, ...aliases]) {

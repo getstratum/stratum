@@ -5,6 +5,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { assignableRoles } from './authz.js'
 import { forbidden, notFound, isUuid, badRequest } from './route.js'
+import { L } from './i18n.js'
 
 // Columns a console API may return about a user. Never password or key hashes.
 export const USER_COLUMNS = `
@@ -36,17 +37,17 @@ export const validEmail = (e) => typeof e === 'string' && e.length <= 254 && EMA
  *     (an admin cannot change an owner, a team manager only members).
  */
 export async function loadManagedUser(db, session, id) {
-  if (!isUuid(id)) throw notFound('Usuario no encontrado.')
+  if (!isUuid(id)) throw notFound(L('Usuario no encontrado.'))
   const { rows } = await db.query(
     `SELECT u.id, u.email, u.role, COALESCE(u.is_active, true) AS is_active,
             u.team_id::text AS team_id
        FROM users u WHERE u.id = $1 AND u.org_id = $2`,
     [id, session.orgId])
   const u = rows[0]
-  if (!u) throw notFound('Usuario no encontrado.')
-  if (session.scope === 'team' && u.team_id !== session.teamId) throw notFound('Usuario no encontrado.')
+  if (!u) throw notFound(L('Usuario no encontrado.'))
+  if (session.scope === 'team' && u.team_id !== session.teamId) throw notFound(L('Usuario no encontrado.'))
   if (!assignableRoles(session.role).includes(u.role)) {
-    throw forbidden('Tu rol no puede modificar a esta persona.')
+    throw forbidden(L('Tu rol no puede modificar a esta persona.'))
   }
   return u
 }
@@ -57,7 +58,7 @@ export async function assertAnotherOwner(db, orgId, userId) {
     `SELECT count(*)::int AS n FROM users
       WHERE org_id = $1 AND role = 'owner' AND COALESCE(is_active, true) AND id <> $2`,
     [orgId, userId])
-  if (rows[0].n === 0) throw forbidden('La organización tiene que conservar al menos un Owner activo.')
+  if (rows[0].n === 0) throw forbidden(L('La organización tiene que conservar al menos un Owner activo.'))
 }
 
 // Columns a console API may return about an agent. Never the key hash.
@@ -73,13 +74,13 @@ const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$/
 
 export function fixedModelProvider(value) {
   if (value == null || value === '') return null
-  if (typeof value !== 'string' || !PROVIDER_RE.test(value.trim())) throw badRequest('Proveedor del modelo inválido.')
+  if (typeof value !== 'string' || !PROVIDER_RE.test(value.trim())) throw badRequest(L('Proveedor del modelo inválido.'))
   return value.trim()
 }
 
 export function fixedModel(value) {
   if (value == null || value === '') return null
-  if (typeof value !== 'string' || !MODEL_RE.test(value.trim())) throw badRequest('Modelo inválido.')
+  if (typeof value !== 'string' || !MODEL_RE.test(value.trim())) throw badRequest(L('Modelo inválido.'))
   return value.trim()
 }
 
@@ -90,9 +91,9 @@ export function fixedModel(value) {
  */
 export function delegatesFlag(value, session) {
   if (value === undefined) return undefined
-  if (typeof value !== 'boolean') throw badRequest('delegates tiene que ser true o false.')
+  if (typeof value !== 'boolean') throw badRequest(L('delegates tiene que ser true o false.'))
   if (value && session.scope !== 'org') {
-    throw forbidden('Solo Owner o Admin pueden hacer que un agente actúe en nombre de personas.')
+    throw forbidden(L('Solo Owner o Admin pueden hacer que un agente actúe en nombre de personas.'))
   }
   return value
 }
