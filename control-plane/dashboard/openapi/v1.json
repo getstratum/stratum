@@ -1,0 +1,6475 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Stratum console API",
+    "version": "1.0.0",
+    "summary": "Manage a Stratum organization and read its usage and logs.",
+    "description": "The console's API for integrations: people, teams, agents, policies, alerts, models, providers and gateways, and the usage, request log and audit log. docs/console/api-v1.md explains authentication, errors, pagination, entity tags, idempotency keys and rate limits.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "/api/v1",
+      "description": "This console"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Agents",
+      "description": "Applications and automations with their own API key for the gateway."
+    },
+    {
+      "name": "Alerts",
+      "description": "Notices when a team approaches its quota or budget, or its default model fails."
+    },
+    {
+      "name": "Applications",
+      "description": "Applications that sign people in with the console (OpenID Connect)."
+    },
+    {
+      "name": "Audit",
+      "description": "Who did what in the console."
+    },
+    {
+      "name": "Gateways",
+      "description": "The organization's gateways (data plane instances)."
+    },
+    {
+      "name": "Invitations",
+      "description": "Open invitations to join the organization."
+    },
+    {
+      "name": "MCP servers",
+      "description": "MCP servers whose tools policies may allow."
+    },
+    {
+      "name": "Models",
+      "description": "Models, model routes (stratum/<name>) and the catalog."
+    },
+    {
+      "name": "Policies",
+      "description": "What each team may use and spend."
+    },
+    {
+      "name": "Providers",
+      "description": "The organization's AI providers. Credentials are set only in the console."
+    },
+    {
+      "name": "Requests",
+      "description": "The request log of the gateways."
+    },
+    {
+      "name": "SSO",
+      "description": "The organization's identity provider."
+    },
+    {
+      "name": "Teams",
+      "description": "Teams, their policy and budget."
+    },
+    {
+      "name": "Usage",
+      "description": "Consumption, cost and impact, grouped."
+    },
+    {
+      "name": "People",
+      "description": "The organization's people."
+    }
+  ],
+  "security": [
+    {
+      "serviceToken": []
+    },
+    {
+      "consoleSession": []
+    }
+  ],
+  "paths": {
+    "/agents": {
+      "get": {
+        "operationId": "listAgents",
+        "tags": [
+          "Agents"
+        ],
+        "summary": "List agents",
+        "security": [
+          {
+            "serviceToken": [
+              "users.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "users.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "users.read",
+        "description": "With their usage this month and how their tasks ended in the last 30 days.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAgent",
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Create an agent",
+        "security": [
+          {
+            "serviceToken": [
+              "keys.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "keys.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "keys.manage",
+        "description": "Answers with its API key, once.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentCreated"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/agents/{id}": {
+      "get": {
+        "operationId": "getAgent",
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Read an agent",
+        "security": [
+          {
+            "serviceToken": [
+              "users.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "users.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "users.read",
+        "description": "Its ETag leaves out the usage fields, so traffic does not make an If-Match fail.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateAgent",
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Change an agent",
+        "security": [
+          {
+            "serviceToken": [
+              "keys.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "keys.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "keys.manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/agents/{id}/key": {
+      "delete": {
+        "operationId": "deleteAgentKey",
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Remove an agent's API key",
+        "security": [
+          {
+            "serviceToken": [
+              "keys.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "keys.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "keys.manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/NoContent"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/agents/{id}/rotate-key": {
+      "post": {
+        "operationId": "rotateAgentKey",
+        "tags": [
+          "Agents"
+        ],
+        "summary": "Give an agent a new API key",
+        "security": [
+          {
+            "serviceToken": [
+              "keys.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "keys.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "keys.manage",
+        "description": "The old key stops working at once.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/agents/{id}/tasks": {
+      "get": {
+        "operationId": "getAgentTasks",
+        "tags": [
+          "Agents"
+        ],
+        "summary": "How an agent's tasks ended",
+        "security": [
+          {
+            "serviceToken": [
+              "users.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "users.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "users.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1,
+                7,
+                30,
+                90
+              ],
+              "default": 30
+            },
+            "description": "The window in days."
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTasks"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/alerts": {
+      "get": {
+        "operationId": "listAlerts",
+        "tags": [
+          "Alerts"
+        ],
+        "summary": "List alerts",
+        "security": [
+          {
+            "serviceToken": [
+              "alerts.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "alerts.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "alerts.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAlert",
+        "tags": [
+          "Alerts"
+        ],
+        "summary": "Create an alert",
+        "security": [
+          {
+            "serviceToken": [
+              "alerts.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "alerts.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "alerts.manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alert"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/alerts/delivery": {
+      "get": {
+        "operationId": "getAlertDelivery",
+        "tags": [
+          "Alerts"
+        ],
+        "summary": "How alerts are delivered",
+        "security": [
+          {
+            "serviceToken": [
+              "alerts.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "alerts.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "alerts.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertDelivery"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/alerts/{id}": {
+      "get": {
+        "operationId": "getAlert",
+        "tags": [
+          "Alerts"
+        ],
+        "summary": "Read an alert",
+        "security": [
+          {
+            "serviceToken": [
+              "alerts.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "alerts.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "alerts.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alert"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateAlert",
+        "tags": [
+          "Alerts"
+        ],
+        "summary": "Change an alert",
+        "security": [
+          {
+            "serviceToken": [
+              "alerts.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "alerts.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "alerts.manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alert"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAlert",
+        "tags": [
+          "Alerts"
+        ],
+        "summary": "Delete an alert",
+        "security": [
+          {
+            "serviceToken": [
+              "alerts.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "alerts.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "alerts.manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/NoContent"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/alerts/{id}/test": {
+      "post": {
+        "operationId": "testAlert",
+        "tags": [
+          "Alerts"
+        ],
+        "summary": "Send a test of an alert",
+        "security": [
+          {
+            "serviceToken": [
+              "alerts.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "alerts.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "alerts.manage",
+        "description": "At most one per alert per minute (429). 502 when the destination did not take it.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/NoContent"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/apps": {
+      "get": {
+        "operationId": "listApps",
+        "tags": [
+          "Applications"
+        ],
+        "summary": "List applications",
+        "security": [
+          {
+            "serviceToken": [
+              "apps.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "apps.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "apps.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/apps/{id}": {
+      "get": {
+        "operationId": "getApp",
+        "tags": [
+          "Applications"
+        ],
+        "summary": "Read an application",
+        "security": [
+          {
+            "serviceToken": [
+              "apps.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "apps.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "apps.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/App"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/audit-events": {
+      "get": {
+        "operationId": "listAuditEvents",
+        "tags": [
+          "Audit"
+        ],
+        "summary": "Read the audit log",
+        "security": [
+          {
+            "serviceToken": [
+              "audit.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "audit.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "audit.read",
+        "description": "Newest first.",
+        "parameters": [
+          {
+            "name": "result",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ok",
+                "denied",
+                "failed"
+              ]
+            },
+            "description": "Only these."
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEventPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/gateways": {
+      "get": {
+        "operationId": "listGateways",
+        "tags": [
+          "Gateways"
+        ],
+        "summary": "List gateways",
+        "security": [
+          {
+            "serviceToken": [
+              "gateways.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "gateways.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "gateways.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/gateways/{id}": {
+      "get": {
+        "operationId": "getGateway",
+        "tags": [
+          "Gateways"
+        ],
+        "summary": "Read a gateway",
+        "security": [
+          {
+            "serviceToken": [
+              "gateways.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "gateways.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "gateways.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gateway"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/invitations": {
+      "get": {
+        "operationId": "listInvitations",
+        "tags": [
+          "Invitations"
+        ],
+        "summary": "List open invitations",
+        "security": [
+          {
+            "serviceToken": [
+              "users.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "users.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "users.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/mcp-servers": {
+      "get": {
+        "operationId": "listMcpServers",
+        "tags": [
+          "MCP servers"
+        ],
+        "summary": "List MCP servers",
+        "security": [
+          {
+            "serviceToken": [
+              "providers.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "providers.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "providers.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpServerPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/mcp-servers/{id}": {
+      "get": {
+        "operationId": "getMcpServer",
+        "tags": [
+          "MCP servers"
+        ],
+        "summary": "Read an MCP server",
+        "security": [
+          {
+            "serviceToken": [
+              "providers.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "providers.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "providers.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpServer"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/model-aliases": {
+      "get": {
+        "operationId": "listModelAliases",
+        "tags": [
+          "Models"
+        ],
+        "summary": "List model routes",
+        "security": [
+          {
+            "serviceToken": [
+              "models.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "models.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "models.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelAliasPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createModelAlias",
+        "tags": [
+          "Models"
+        ],
+        "summary": "Create a model route",
+        "security": [
+          {
+            "serviceToken": [
+              "models.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "models.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "models.manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelAliasCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelAlias"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/model-aliases/{name}": {
+      "get": {
+        "operationId": "getModelAlias",
+        "tags": [
+          "Models"
+        ],
+        "summary": "Read a model route",
+        "security": [
+          {
+            "serviceToken": [
+              "models.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "models.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "models.read",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The route's name: stratum/<name>."
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelAlias"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "replaceModelAlias",
+        "tags": [
+          "Models"
+        ],
+        "summary": "Replace a model route's models",
+        "security": [
+          {
+            "serviceToken": [
+              "models.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "models.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "models.manage",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The route's name: stratum/<name>."
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelAliasReplace"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelAlias"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteModelAlias",
+        "tags": [
+          "Models"
+        ],
+        "summary": "Delete a model route",
+        "security": [
+          {
+            "serviceToken": [
+              "models.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "models.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "models.manage",
+        "description": "409 while an agent or policy uses it.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The route's name: stratum/<name>."
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/NoContent"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/models": {
+      "get": {
+        "operationId": "listModels",
+        "tags": [
+          "Models"
+        ],
+        "summary": "List models",
+        "security": [
+          {
+            "serviceToken": [
+              "models.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "models.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "models.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateModelSettings",
+        "tags": [
+          "Models"
+        ],
+        "summary": "Change the organization's settings for a model",
+        "security": [
+          {
+            "serviceToken": [
+              "models.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "models.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "models.manage",
+        "description": "The model is named in the body (provider and model_id): model IDs may hold slashes.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelSettingsSaved"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/models/catalog": {
+      "get": {
+        "operationId": "getModelCatalog",
+        "tags": [
+          "Models"
+        ],
+        "summary": "The catalog feed's state",
+        "security": [
+          {
+            "serviceToken": [
+              "models.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "models.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "models.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelCatalog"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/models/catalog/refresh": {
+      "post": {
+        "operationId": "refreshModelCatalog",
+        "tags": [
+          "Models"
+        ],
+        "summary": "Read the catalog feed now",
+        "security": [
+          {
+            "serviceToken": [
+              "models.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "models.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "models.manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelCatalogRefresh"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/models/retiring": {
+      "get": {
+        "operationId": "listRetiringModels",
+        "tags": [
+          "Models"
+        ],
+        "summary": "Models that retire soon and the organization uses",
+        "security": [
+          {
+            "serviceToken": [
+              "models.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "models.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "models.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetiringModelPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/policies": {
+      "get": {
+        "operationId": "listPolicies",
+        "tags": [
+          "Policies"
+        ],
+        "summary": "List policies",
+        "security": [
+          {
+            "serviceToken": [
+              "policies.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "policies.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "policies.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createPolicy",
+        "tags": [
+          "Policies"
+        ],
+        "summary": "Create a policy",
+        "security": [
+          {
+            "serviceToken": [
+              "policies.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "policies.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "policies.manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/policies/{id}": {
+      "get": {
+        "operationId": "getPolicy",
+        "tags": [
+          "Policies"
+        ],
+        "summary": "Read a policy",
+        "security": [
+          {
+            "serviceToken": [
+              "policies.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "policies.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "policies.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updatePolicy",
+        "tags": [
+          "Policies"
+        ],
+        "summary": "Change a policy",
+        "security": [
+          {
+            "serviceToken": [
+              "policies.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "policies.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "policies.manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deletePolicy",
+        "tags": [
+          "Policies"
+        ],
+        "summary": "Delete a policy",
+        "security": [
+          {
+            "serviceToken": [
+              "policies.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "policies.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "policies.manage",
+        "description": "409 while a team uses it.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/NoContent"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/provider-types": {
+      "get": {
+        "operationId": "listProviderTypes",
+        "tags": [
+          "Providers"
+        ],
+        "summary": "The kinds of provider Stratum knows",
+        "security": [
+          {
+            "serviceToken": [
+              "providers.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "providers.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "providers.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderTypePage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/providers": {
+      "get": {
+        "operationId": "listProviders",
+        "tags": [
+          "Providers"
+        ],
+        "summary": "List providers",
+        "security": [
+          {
+            "serviceToken": [
+              "providers.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "providers.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "providers.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/providers/{id}": {
+      "get": {
+        "operationId": "getProvider",
+        "tags": [
+          "Providers"
+        ],
+        "summary": "Read a provider",
+        "security": [
+          {
+            "serviceToken": [
+              "providers.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "providers.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "providers.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Provider"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/requests": {
+      "get": {
+        "operationId": "listRequests",
+        "tags": [
+          "Requests"
+        ],
+        "summary": "Read the request log",
+        "security": [
+          {
+            "serviceToken": [
+              "logs.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "logs.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "logs.read",
+        "description": "Newest first. A team manager reads only their team's; a member, only their own.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "First day (YYYY-MM-DD), with to."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Last day (YYYY-MM-DD), with from."
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$"
+            },
+            "description": "A month (YYYY-MM) instead of from and to. Default: this month."
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this team."
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this provider."
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Model IDs containing this."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "success",
+                "error"
+              ]
+            },
+            "description": "Only successes or errors."
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/sso": {
+      "get": {
+        "operationId": "getSso",
+        "tags": [
+          "SSO"
+        ],
+        "summary": "Read the identity provider",
+        "security": [
+          {
+            "serviceToken": [
+              "sso.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "sso.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "sso.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sso"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/teams": {
+      "get": {
+        "operationId": "listTeams",
+        "tags": [
+          "Teams"
+        ],
+        "summary": "List teams",
+        "security": [
+          {
+            "serviceToken": [
+              "teams.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "teams.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "teams.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createTeam",
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Create a team",
+        "security": [
+          {
+            "serviceToken": [
+              "teams.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "teams.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "teams.manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamSaved"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/teams/{id}": {
+      "get": {
+        "operationId": "getTeam",
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Read a team",
+        "security": [
+          {
+            "serviceToken": [
+              "teams.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "teams.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "teams.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Team"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateTeam",
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Change a team",
+        "security": [
+          {
+            "serviceToken": [
+              "teams.budget"
+            ]
+          },
+          {
+            "consoleSession": [
+              "teams.budget"
+            ]
+          }
+        ],
+        "x-stratum-permission": "teams.budget",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamSaved"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteTeam",
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Delete a team",
+        "security": [
+          {
+            "serviceToken": [
+              "teams.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "teams.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "teams.manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/NoContent"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/usage": {
+      "get": {
+        "operationId": "getUsage",
+        "tags": [
+          "Usage"
+        ],
+        "summary": "Consumption grouped by one dimension",
+        "security": [
+          {
+            "serviceToken": [
+              "usage.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "usage.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "usage.read",
+        "parameters": [
+          {
+            "name": "by",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "team",
+                "agent",
+                "app",
+                "user",
+                "model",
+                "provider",
+                "label"
+              ],
+              "default": "team"
+            },
+            "description": "How to group."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "First day (YYYY-MM-DD), with to."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Last day (YYYY-MM-DD), with from."
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$"
+            },
+            "description": "A month (YYYY-MM) instead of from and to. Default: this month."
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this team (one filter at a time)."
+          },
+          {
+            "name": "agent",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this agent."
+          },
+          {
+            "name": "app",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this application."
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only this person."
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this model."
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this provider."
+          },
+          {
+            "name": "label",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only requests with this label."
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "operationId": "listUsers",
+        "tags": [
+          "People"
+        ],
+        "summary": "List people",
+        "security": [
+          {
+            "serviceToken": [
+              "users.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "users.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "users.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createUser",
+        "tags": [
+          "People"
+        ],
+        "summary": "Add a person",
+        "security": [
+          {
+            "serviceToken": [
+              "users.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "users.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "users.manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserCreated"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/users/{id}": {
+      "get": {
+        "operationId": "getUser",
+        "tags": [
+          "People"
+        ],
+        "summary": "Read a person",
+        "security": [
+          {
+            "serviceToken": [
+              "users.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "users.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "users.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateUser",
+        "tags": [
+          "People"
+        ],
+        "summary": "Change a person",
+        "security": [
+          {
+            "serviceToken": [
+              "users.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "users.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "users.manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/users/{id}/key": {
+      "delete": {
+        "operationId": "deleteUserKey",
+        "tags": [
+          "People"
+        ],
+        "summary": "Remove a person's API key",
+        "security": [
+          {
+            "serviceToken": [
+              "keys.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "keys.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "keys.manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/NoContent"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Decimal": {
+        "type": "string",
+        "pattern": "^-?\\d+(\\.\\d+)?$",
+        "description": "A decimal number as a string, to keep its precision (US$ amounts, prices)."
+      },
+      "Int64": {
+        "type": "string",
+        "pattern": "^-?\\d+$",
+        "description": "A 64-bit integer as a string (counts and quotas that can pass 2^53)."
+      },
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "description": "Identifies the problem: an anchor of the documentation's table of problems."
+          },
+          "title": {
+            "type": "string",
+            "description": "The HTTP status, in words."
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string",
+            "description": "What went wrong, for a person. In English unless Accept-Language asks for Spanish."
+          },
+          "code": {
+            "type": "string",
+            "description": "Stable, machine-readable code of the problem (docs/console/api-v1.md#problems)."
+          },
+          "error": {
+            "type": "string",
+            "description": "Same as code: the console's routes call it error."
+          },
+          "message": {
+            "type": "string",
+            "description": "Same as detail: the console's routes call it message."
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "code"
+        ],
+        "description": "Problem details (RFC 9457), with the console's error and message as extensions."
+      },
+      "TeamRef": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "team_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "team_id",
+          "team_name"
+        ]
+      },
+      "Agent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "api_key_prefix": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The start of its API key, to tell keys apart; null when it has none."
+          },
+          "is_active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "default_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delegates": {
+            "type": "boolean"
+          },
+          "team_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "team_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policy_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requests_month": {
+            "$ref": "#/components/schemas/Int64"
+          },
+          "tokens_month": {
+            "$ref": "#/components/schemas/Decimal"
+          },
+          "cost_month": {
+            "$ref": "#/components/schemas/Decimal"
+          },
+          "last_request_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "agent_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tasks_30d": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Tasks it closed in the last 30 days and how they ended (ADR-0019)."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "is_active",
+          "created_at",
+          "delegates",
+          "team_id"
+        ],
+        "description": "An agent: an application or automation with its own API key for the gateway. Usage fields (requests_month and on) come only in the list and in GET /agents/{id}."
+      },
+      "AgentCreated": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Agent"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "api_key": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The agent's API key for the gateway. Shown only here, once: a replay with the same Idempotency-Key shows null."
+              }
+            },
+            "required": [
+              "api_key"
+            ]
+          }
+        ]
+      },
+      "AgentCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "team_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A fixed model for every request of the agent's key; empty for none."
+          },
+          "default_provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delegates": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "AgentUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "team_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "default_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delegates": {
+            "type": "boolean"
+          }
+        },
+        "description": "Only the fields sent change."
+      },
+      "ApiKey": {
+        "type": "object",
+        "properties": {
+          "api_key": {
+            "type": "string",
+            "description": "Shown only here, once."
+          }
+        },
+        "required": [
+          "api_key"
+        ]
+      },
+      "AgentTasks": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer"
+          },
+          "summary": {
+            "type": "object"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "outcome": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "count": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "outcome",
+                "reason",
+                "count"
+              ]
+            }
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "open": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "days",
+          "summary",
+          "versions",
+          "reasons",
+          "recent",
+          "open"
+        ],
+        "description": "How an agent's tasks ended over the last `days` (ADR-0019)."
+      },
+      "Alert": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alert_type": {
+            "type": "string",
+            "enum": [
+              "budget",
+              "quota",
+              "policy_violation",
+              "default_model",
+              "model_retiring"
+            ]
+          },
+          "threshold_pct": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "email",
+              "webhook"
+            ]
+          },
+          "destination": {
+            "type": "string"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "last_fired_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "team_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "team_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "alert_type",
+          "channel",
+          "destination",
+          "is_active",
+          "created_at",
+          "team_id"
+        ]
+      },
+      "AlertCreate": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alert_type": {
+            "type": "string",
+            "enum": [
+              "budget",
+              "quota",
+              "policy_violation",
+              "default_model",
+              "model_retiring"
+            ]
+          },
+          "threshold_pct": {
+            "type": "integer",
+            "description": "Percent of the quota or budget that fires it (budget, quota). 80 by default."
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "email",
+              "webhook"
+            ]
+          },
+          "destination": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "team_id",
+          "alert_type",
+          "channel",
+          "destination"
+        ]
+      },
+      "AlertUpdate": {
+        "type": "object",
+        "properties": {
+          "alert_type": {
+            "type": "string",
+            "enum": [
+              "budget",
+              "quota",
+              "policy_violation",
+              "default_model",
+              "model_retiring"
+            ]
+          },
+          "threshold_pct": {
+            "type": "integer"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "email",
+              "webhook"
+            ]
+          },
+          "destination": {
+            "type": "string"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "reset_fired": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AlertDelivery": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "boolean"
+          },
+          "webhook_hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "interval_s": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "email",
+          "webhook_hosts",
+          "interval_s"
+        ],
+        "description": "How this installation delivers alerts."
+      },
+      "App": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "redirect_uris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "require_mfa": {
+            "type": "boolean"
+          },
+          "usage_reports": {
+            "type": "boolean"
+          },
+          "history_audit": {
+            "type": "boolean"
+          },
+          "console_link": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "redirect_uris",
+          "require_mfa",
+          "usage_reports",
+          "history_audit",
+          "console_link",
+          "created_at",
+          "revoked_at"
+        ],
+        "description": "An application that signs people in with the console (OpenID Connect client)."
+      },
+      "AuditEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Int64"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor_user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "actor_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actor_role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "action": {
+            "type": "string"
+          },
+          "target_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "denied",
+              "failed"
+            ]
+          },
+          "ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "details": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actor_user_id",
+          "actor_label",
+          "actor_role",
+          "action",
+          "target_type",
+          "target_id",
+          "result",
+          "ip",
+          "details"
+        ]
+      },
+      "Gateway": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "seconds_since_sync": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seconds_since_usage": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "online",
+              "stale",
+              "offline",
+              "never",
+              "disabled"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "last_seen_at",
+          "last_version",
+          "disabled",
+          "seconds_since_sync",
+          "seconds_since_usage",
+          "versions",
+          "status"
+        ]
+      },
+      "Invitation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "team_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "invited_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expired": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role",
+          "team_id",
+          "team_name",
+          "invited_by",
+          "created_at",
+          "expires_at",
+          "expired"
+        ]
+      },
+      "McpServer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "auth_header": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secret_hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "updated_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tools": {
+            "type": [
+              "array",
+              "object",
+              "null"
+            ]
+          },
+          "tools_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tools_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "enabled"
+        ]
+      },
+      "ModelAliasTarget": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model"
+        ]
+      },
+      "ModelAlias": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Called as stratum/<name>."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelAliasTarget"
+            }
+          },
+          "updated_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "name",
+          "targets"
+        ]
+      },
+      "ModelAliasCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelAliasTarget"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "targets"
+        ]
+      },
+      "ModelAliasReplace": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelAliasTarget"
+            }
+          }
+        },
+        "required": [
+          "targets"
+        ]
+      },
+      "Model": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "catalog",
+              "provider"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "auto_kind": {
+            "type": "string"
+          },
+          "capabilities": {
+            "type": "object"
+          },
+          "auto_capabilities": {
+            "type": "object"
+          },
+          "cost_per_1k_input_tokens": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_per_1k_output_tokens": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_per_1k_cache_write_tokens": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_per_1k_cache_read_tokens": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_per_image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_per_audio_minute": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "org_cost_per_1k_input_tokens": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "org_cost_per_1k_output_tokens": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "org_cost_per_1k_cache_write_tokens": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "org_cost_per_1k_cache_read_tokens": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "org_cost_per_image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "org_cost_per_audio_minute": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "org_kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "org_vision": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "org_tools": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "deprecated_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "impact_per_1k": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "model_id",
+          "source",
+          "enabled",
+          "kind"
+        ],
+        "description": "A model the organization can use: from the catalog or listed by one of its providers. org_* fields are the organization's own prices and settings."
+      },
+      "ModelSettings": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "input_per_mtok": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "output_per_mtok": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cache_write_per_mtok": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cache_read_per_mtok": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "per_image": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "per_audio_minute": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vision": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "tools": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "model_id"
+        ],
+        "description": "The organization's settings for one model. Prices in US$ per million tokens (or per image, per minute of audio); null goes back to the list price."
+      },
+      "ModelSettingsSaved": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "cost_per_1k_input_tokens": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_per_1k_output_tokens": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_per_1k_cache_write_tokens": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_per_1k_cache_read_tokens": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_per_image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_per_audio_minute": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vision": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "tools": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "model_id"
+        ],
+        "description": "What the organization set for the model; null where it keeps the catalog's or the provider's."
+      },
+      "ModelCatalog": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "feed_updated": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "models": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "changed": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "applied_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "feed_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "feed_url"
+        ],
+        "description": "The state of the model catalog feed."
+      },
+      "ModelCatalogRefresh": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ModelCatalog"
+          }
+        },
+        "required": [
+          "result",
+          "state"
+        ]
+      },
+      "RetiringModel": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deprecated_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "days": {
+            "type": "integer"
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "provider",
+          "model_id",
+          "deprecated_on",
+          "days"
+        ],
+        "description": "A model that retires (or retired) close to today and that the organization uses or allows."
+      },
+      "Policy": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "allowed_models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allow_all_models": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "allowed_providers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "max_tokens_per_request": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "monthly_token_quota": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Int64"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "monthly_budget_usd": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "budget_enforced": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "people_instructions": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mcp_tools": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "pii_action": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dlp_action": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pii_types": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "org_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "$ref": "#/components/schemas/Int64"
+          },
+          "revoked": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "teams_using": {
+            "$ref": "#/components/schemas/Int64"
+          },
+          "default_state": {
+            "type": "object",
+            "description": "Whether its default model can be used now (only in reads)."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "allowed_models",
+          "created_at"
+        ]
+      },
+      "PolicyWrite": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "allowed_models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allow_all_models": {
+            "type": "boolean"
+          },
+          "allowed_providers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "max_tokens_per_request": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "monthly_token_quota": {
+            "type": "integer"
+          },
+          "monthly_budget_usd": {
+            "type": "number"
+          },
+          "budget_enforced": {
+            "type": "boolean"
+          },
+          "people_instructions": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mcp_tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pii_action": {
+            "type": "string"
+          },
+          "dlp_action": {
+            "type": "string"
+          }
+        },
+        "description": "Creating one requires name. Updating changes only the fields sent."
+      },
+      "Provider": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "base_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "extra_config": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "$ref": "#/components/schemas/Int64"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "api_key_hint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last characters of the credential; the credential itself never leaves the console."
+          },
+          "key_updated_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key_updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "provider_label": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "default_base_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "testable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "display_name",
+          "enabled",
+          "protocol"
+        ]
+      },
+      "ProviderType": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "base": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key_required": {
+            "type": "boolean"
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "free": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "docs": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "testable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "protocol"
+        ]
+      },
+      "Request": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "tokens_input": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tokens_output": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tokens_cache_write": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tokens_cache_read": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cost_usd": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "client_ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latency_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "auth_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "policy_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "provider_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "trace_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "status_code": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "pii_types": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "images": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "audio_seconds": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_stream": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "team_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "provider",
+          "model_id"
+        ],
+        "description": "One request through a gateway. The prompt and the answer are never here."
+      },
+      "Sso": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "google",
+                      "oidc"
+                    ]
+                  },
+                  "issuer": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "client_id": {
+                    "type": "string"
+                  },
+                  "client_secret_hint": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "domains": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "enforce": {
+                    "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "updated_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "client_id",
+                  "domains",
+                  "enforce",
+                  "enabled"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "callback_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "callback_url"
+        ]
+      },
+      "Team": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "monthly_budget_usd": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "policy_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "policy_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "allowed_models": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "allow_all_models": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "allowed_providers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "policy_id"
+        ]
+      },
+      "TeamSaved": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policy_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "monthly_budget_usd": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Decimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "TeamCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policy_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "monthly_budget_usd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "TeamUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "policy_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "monthly_budget_usd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "description": "A team manager may change only monthly_budget_usd of their own team; the rest needs teams.manage."
+      },
+      "Usage": {
+        "type": "object",
+        "properties": {
+          "by": {
+            "type": "string",
+            "enum": [
+              "team",
+              "agent",
+              "app",
+              "user",
+              "model",
+              "provider",
+              "label"
+            ]
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "filter": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UsageFigures"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "label": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "label"
+                  ]
+                },
+                {
+                  "$ref": "#/components/schemas/UsageFigures"
+                }
+              ]
+            }
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "day": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "requests": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                },
+                "co2": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "day",
+                "key",
+                "requests",
+                "tokens",
+                "cost",
+                "co2"
+              ]
+            }
+          }
+        },
+        "required": [
+          "by",
+          "from",
+          "to",
+          "filter",
+          "totals",
+          "rows",
+          "days"
+        ]
+      },
+      "UsageFigures": {
+        "type": "object",
+        "properties": {
+          "requests": {
+            "type": "number"
+          },
+          "errors": {
+            "type": "number"
+          },
+          "blocked": {
+            "type": "number"
+          },
+          "tokens_in": {
+            "type": "number"
+          },
+          "tokens_out": {
+            "type": "number"
+          },
+          "cost": {
+            "type": "number"
+          },
+          "unpriced": {
+            "type": "number"
+          },
+          "p50_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "p95_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "last_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "impact": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "requests",
+          "errors",
+          "tokens_in",
+          "tokens_out",
+          "cost"
+        ]
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "api_key_prefix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_login_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "has_password": {
+            "type": "boolean"
+          },
+          "has_api_key": {
+            "type": "boolean"
+          },
+          "has_mfa": {
+            "type": "boolean"
+          },
+          "app_access": {
+            "type": "boolean"
+          },
+          "locale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "org_locale": {
+            "type": "string"
+          },
+          "effective_locale": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "team_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role",
+          "is_active",
+          "created_at",
+          "team_id"
+        ],
+        "description": "A person of the organization."
+      },
+      "UserCreated": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/User"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "api_key": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Their API key for the gateway when give_api_key was true. Shown only here, once."
+              }
+            },
+            "required": [
+              "api_key"
+            ]
+          }
+        ]
+      },
+      "UserCreate": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "password": {
+            "type": "string",
+            "description": "Optional: without one, the person signs in through the organization's identity provider."
+          },
+          "give_api_key": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "UserUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "app_access": {
+            "type": "boolean"
+          },
+          "locale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "new_password": {
+            "type": "string"
+          },
+          "remove_password": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AgentPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Agent"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "AlertPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Alert"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "AppPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/App"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          },
+          "issuer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "discovery": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "AuditEventPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEvent"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "GatewayPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Gateway"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          },
+          "current_version": {
+            "type": "integer"
+          },
+          "sync_interval_s": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "InvitationPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Invitation"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "McpServerPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpServer"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "ModelAliasPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelAlias"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "ModelPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Model"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "RetiringModelPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetiringModel"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "PolicyPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Policy"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "ProviderPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          },
+          "sync_interval_s": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "ProviderTypePage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderType"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "RequestPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Request"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "TeamPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Team"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "UserPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/User"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "serviceToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "stsvc_...",
+        "description": "A service token of the organization (Settings → Service tokens). The scopes listed on each operation are the token scopes it needs; a token acts for the whole organization."
+      },
+      "consoleSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "stratum_session",
+        "description": "A console session. The role needs the same permission the operation names in x-stratum-permission; a team manager reaches only their team."
+      }
+    },
+    "parameters": {
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 50
+        },
+        "description": "How many items per page."
+      },
+      "Cursor": {
+        "name": "cursor",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        },
+        "description": "The next_cursor of the previous page. Opaque: do not build or change it."
+      },
+      "Id": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "IfMatch": {
+        "name": "If-Match",
+        "in": "header",
+        "schema": {
+          "type": "string"
+        },
+        "description": "The ETag of the object as it was read: if it changed since, the answer is 412 and nothing changes."
+      },
+      "IfNoneMatch": {
+        "name": "If-None-Match",
+        "in": "header",
+        "schema": {
+          "type": "string"
+        },
+        "description": "The ETag of what the client has: 304 if nothing changed."
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "description": "A key the client makes up (a UUID): sent again with the same request within 24 hours, the first answer comes back with Idempotent-Replayed: true, and nothing is done twice."
+      }
+    },
+    "headers": {
+      "RateLimit": {
+        "schema": {
+          "type": "string"
+        },
+        "description": "What is left of the quota: \"default\";r=<requests left>;t=<seconds until it resets> (draft-ietf-httpapi-ratelimit-headers)."
+      },
+      "RateLimitPolicy": {
+        "schema": {
+          "type": "string"
+        },
+        "description": "The quota: \"default\";q=<requests>;w=60. Counted per credential and per console replica."
+      },
+      "ETag": {
+        "schema": {
+          "type": "string"
+        },
+        "description": "Weak entity tag of the answer, for If-None-Match (and, on objects, If-Match)."
+      },
+      "RetryAfter": {
+        "schema": {
+          "type": "string"
+        },
+        "description": "Seconds to wait before trying again."
+      },
+      "Location": {
+        "schema": {
+          "type": "string"
+        },
+        "description": "Where the new object is read."
+      },
+      "IdempotentReplayed": {
+        "schema": {
+          "type": "string",
+          "enum": [
+            "true"
+          ]
+        },
+        "description": "This answer is a replay of the first request with the same Idempotency-Key."
+      }
+    },
+    "responses": {
+      "Problem": {
+        "description": "An error, as problem details.",
+        "headers": {
+          "RateLimit": {
+            "$ref": "#/components/headers/RateLimit"
+          },
+          "RateLimit-Policy": {
+            "$ref": "#/components/headers/RateLimitPolicy"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "NotModified": {
+        "description": "Nothing changed since the ETag in If-None-Match.",
+        "headers": {
+          "RateLimit": {
+            "$ref": "#/components/headers/RateLimit"
+          },
+          "RateLimit-Policy": {
+            "$ref": "#/components/headers/RateLimitPolicy"
+          }
+        }
+      },
+      "NoContent": {
+        "description": "Done.",
+        "headers": {
+          "RateLimit": {
+            "$ref": "#/components/headers/RateLimit"
+          },
+          "RateLimit-Policy": {
+            "$ref": "#/components/headers/RateLimitPolicy"
+          }
+        }
+      }
+    }
+  }
+}

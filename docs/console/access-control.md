@@ -155,6 +155,9 @@ What a token does is in the audit log as `token:<name>`, role `service`,
 refusals included. Revoking takes effect at the next request; an expired
 token answers 401 like an unknown one.
 
+Integrations use the [console API v1](api-v1.md) (`/api/v1`), whose
+contract names the permission each operation needs.
+
 ## Enforcement
 
 - Every console API route is built with `route(permission, handler)`

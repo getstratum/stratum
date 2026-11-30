@@ -18,6 +18,7 @@ lint:
 contract:
 	check-jsonschema --check-metaschema api/sync/v2/sync-response.schema.json
 	check-jsonschema --schemafile api/sync/v2/sync-response.schema.json api/sync/v2/examples/*.json
+	openapi-spec-validator control-plane/dashboard/openapi/v1.json
 
 build:
 	cd gateway && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "$(LDFLAGS)" -o ../bin/stratum-gateway ./cmd/stratum-gateway

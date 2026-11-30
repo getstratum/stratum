@@ -961,6 +961,60 @@ test('sso: required for the domain, the password stops working except for Owners
   await signIn(OWNER.email, OWNER.password)
 })
 
+// --- API v1 ----------------------------------------------------------------------------
+
+test('api v1: a service token manages a team through /api/v1, with the contract\'s rules', async ({ playwright }) => {
+  const made = await api('POST', '/api/service-tokens', { name: `${RUN}-api`, scopes: ['teams.read', 'teams.manage', 'teams.budget'], expiresInDays: 30 })
+  expect(made.status).toBe(201)
+  const client = await playwright.request.newContext({ baseURL: env('STRATUM_E2E_CONSOLE_URL') })
+  const auth = { authorization: `Bearer ${made.body.value}` }
+  try {
+    // The contract and its reference are public.
+    const spec = await client.get('/api/v1/openapi.json')
+    expect(spec.status()).toBe(200)
+    expect((await spec.json()).openapi).toBe('3.1.1')
+    expect((await client.get('/api/v1/docs')).headers()['content-type']).toContain('text/html')
+
+    // Without a credential: a problem, in English, saying what to send.
+    const none = await client.get('/api/v1/teams')
+    expect(none.status()).toBe(401)
+    expect(none.headers()['content-type']).toBe('application/problem+json')
+    expect(none.headers()['www-authenticate']).toBe('Bearer realm="stratum"')
+    expect(none.headers().ratelimit).toMatch(/^"default";r=\d+;t=\d+$/)
+
+    const key = `${RUN}-team`
+    const create = () => client.post('/api/v1/teams', { headers: { ...auth, 'idempotency-key': key }, data: { name: `${RUN}-api-team` } })
+    const first = await create()
+    expect(first.status()).toBe(201)
+    const team = await first.json()
+    expect(first.headers().location).toBe(`/api/v1/teams/${team.id}`)
+    const again = await create()
+    expect(again.headers()['idempotent-replayed']).toBe('true')
+    expect((await again.json()).id).toBe(team.id)
+
+    const read = await client.get(`/api/v1/teams/${team.id}`, { headers: auth })
+    const etag = read.headers().etag
+    expect((await client.get(`/api/v1/teams/${team.id}`, { headers: { ...auth, 'if-none-match': etag } })).status()).toBe(304)
+    const stale = await client.patch(`/api/v1/teams/${team.id}`, { headers: { ...auth, 'if-match': 'W/"old"' }, data: { monthly_budget_usd: 5 } })
+    expect(stale.status()).toBe(412)
+    const ok = await client.patch(`/api/v1/teams/${team.id}`, { headers: { ...auth, 'if-match': etag }, data: { monthly_budget_usd: 5 } })
+    expect(ok.status()).toBe(200)
+    expect((await ok.json()).monthly_budget_usd).toMatch(/^5(\.0+)?$/)
+
+    const page1 = await (await client.get('/api/v1/teams?limit=1', { headers: auth })).json()
+    expect(page1.data).toHaveLength(1)
+    expect(page1.next_cursor).toBeTruthy()
+    // Outside its permissions: 403 as a problem.
+    expect((await client.get('/api/v1/users', { headers: auth })).status()).toBe(403)
+
+    expect((await client.delete(`/api/v1/teams/${team.id}`, { headers: auth })).status()).toBe(204)
+    expect((await client.get(`/api/v1/teams/${team.id}`, { headers: auth })).status()).toBe(404)
+  } finally {
+    await client.dispose()
+    await api('DELETE', `/api/service-tokens/${made.body.token.id}`)
+  }
+})
+
 // --- audit log -------------------------------------------------------------------------
 
 test('audit log: everything above is recorded, refusals included', async () => {
