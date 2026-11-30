@@ -58,3 +58,8 @@ podAnnotations:
   example.com/team: platform
 nodeSelector:
   kubernetes.io/os: linux
+metrics:
+  serviceMonitor:
+    enabled: true
+    tokenSecret:
+      name: stratum-metrics-token

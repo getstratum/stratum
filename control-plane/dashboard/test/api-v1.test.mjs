@@ -202,13 +202,17 @@ async function v1(method, path, { token, body, headers = {}, raw } = {}) {
   })
   const res = await dispatch(req)
   const text = await res.text()
-  const json = text ? JSON.parse(text) : null
+  const isJson = /json/.test(res.headers.get('content-type') ?? '')
+  const json = text && isJson ? JSON.parse(text) : null
   const m = match(method, path.split('?')[0])
   if (res.status >= 400) {
     assert.equal(res.headers.get('content-type'), 'application/problem+json', `${method} ${path}`)
     assert.deepEqual(check(spec, { $ref: '#/components/schemas/Problem' }, json), [], `${method} ${path}`)
     assert.equal(json.status, res.status)
     assert.equal(json.type, `https://github.com/getstratum/stratum/blob/main/docs/console/api-v1.md#${json.code}`)
+  } else if (m?.op && !isJson && text) {
+    assert.ok(spec.paths[m.op.path][method.toLowerCase()].responses[res.status].content['text/plain'], `${method} ${m.op.path}`)
+    checked.add(m.op.id)
   } else if (m?.op && ![204, 304].includes(res.status)) {
     const schema = answerSchema(spec, m.op.path, method, res.status)
     assert.ok(schema, `${method} ${m.op.path} answers ${res.status}, which the contract does not name`)
@@ -220,7 +224,7 @@ async function v1(method, path, { token, body, headers = {}, raw } = {}) {
     checked.add(m.op.id)
   }
   assert.match(res.headers.get('ratelimit') ?? '', /^"default";r=\d+;t=\d+$/)
-  return { status: res.status, body: json, headers: res.headers }
+  return { status: res.status, body: isJson ? json : text, headers: res.headers }
 }
 
 let A, B, token, tokenB, few

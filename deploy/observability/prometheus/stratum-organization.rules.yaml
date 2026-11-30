@@ -1,0 +1,91 @@
+# Alerting rules on an organization's figures (GET /api/v1/metrics of the
+# console, docs/console/metrics.md), for any Prometheus: rule_files, or the
+# groups inside a PrometheusRule with the Prometheus Operator. The
+# gateway's own (SLO burn, stale configuration) are in its chart
+# (metrics.prometheusRule).
+#
+# Every console pod answers the same figures: max without (instance, pod)
+# counts them once.
+groups:
+  - name: stratum-organization
+    rules:
+      - alert: StratumTeamBudgetNearlySpent
+        expr: |
+          max without (instance, pod) (stratum_org_team_month_cost_usd)
+            / max without (instance, pod) (stratum_org_team_budget_usd > 0) >= 0.9
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Team {{ $labels.team }} spent {{ $value | humanizePercentage }} of its monthly budget'
+          description: 'Raise the budget (Equipos) or check what the team is calling (Consumo). With "budget cuts" in its policy, the gateways refuse its requests at 100 %.'
+
+      - alert: StratumTeamBudgetSpent
+        expr: |
+          max without (instance, pod) (stratum_org_team_month_cost_usd)
+            / max without (instance, pod) (stratum_org_team_budget_usd > 0) >= 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Team {{ $labels.team }} spent its whole monthly budget'
+          description: 'If its policy cuts at the budget, its requests are being refused until the month ends or the budget is raised.'
+
+      - alert: StratumTeamQuotaNearlySpent
+        expr: |
+          sum without (type) (max without (instance, pod) (stratum_org_team_month_tokens))
+            / max without (instance, pod) (stratum_org_team_token_quota > 0) >= 0.9
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Team {{ $labels.team }} used {{ $value | humanizePercentage }} of its monthly token quota'
+          description: 'At 100 % the gateways refuse its requests until the month ends or the policy gives it more.'
+
+      - alert: StratumTeamErrorsHigh
+        expr: |
+          (
+            max without (instance, pod) (stratum_org_team_month_errors)
+              / max without (instance, pod) (stratum_org_team_month_requests > 100)
+          ) > 0.2
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Team {{ $labels.team }}: {{ $value | humanizePercentage }} of its requests this month failed or were refused'
+          description: 'Requests (the console) shows why: policy refusals, quotas, or a provider failing.'
+
+      - alert: StratumGatewayNotSyncing
+        expr: max without (instance, pod) (stratum_org_gateway_sync_age_seconds) > 600
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Gateway {{ $labels.gateway }} has not synced with the console for {{ $value | humanizeDuration }}'
+          description: 'It keeps serving with its last configuration (ADR-0005), but changes in the console do not reach it. Check that it is running and can reach the console.'
+
+      - alert: StratumGatewayNeverSynced
+        expr: max without (instance, pod) (stratum_org_gateway_sync_age_seconds) == -1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Gateway {{ $labels.gateway }} was registered and never synced'
+          description: 'Start it with its instance id and sync token, or disable it in Gateways.'
+
+      - alert: StratumAlertDeliveryFailing
+        expr: time() - max without (instance, pod) (stratum_org_alert_last_error_timestamp_seconds > 0) < 3600
+        labels:
+          severity: warning
+        annotations:
+          summary: 'An alert of team {{ $labels.team }} ({{ $labels.type }}) could not be delivered in the last hour'
+          description: 'Its email or webhook failed: Alertas shows the error.'
+
+      - alert: StratumConsoleMetricsStale
+        expr: time() - max without (instance, pod) (stratum_org_metrics_generated_timestamp_seconds) > 600
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The console's figures are {{ $value | humanizeDuration }} old"
+          description: 'The console answers, but has not computed the figures again: check its database.'

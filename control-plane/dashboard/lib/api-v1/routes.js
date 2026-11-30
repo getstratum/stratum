@@ -26,6 +26,7 @@
  *   out       (legacy answer) → v1 answer
  *   secrets   fields of the answer shown only once: never kept for a replay
  *   noContent answers 204
+ *   raw       answers what the route wrote, not JSON (the Prometheus text format)
  *   ifMatch   the operation that reads the object, for If-Match
  *   volatile  (item reads) fields left out of the entity tag: usage that
  *             changes with traffic is not a change of the object
@@ -44,6 +45,7 @@ import * as instances from '../../app/api/internal/instances/route.js'
 import * as providers from '../../app/api/internal/providers/route.js'
 import * as invitations from '../../app/api/invitations/route.js'
 import * as logs from '../../app/api/logs/route.js'
+import * as metrics from '../../app/api/metrics/route.js'
 import * as mcpServers from '../../app/api/mcp-servers/route.js'
 import * as aliases from '../../app/api/model-aliases/route.js'
 import * as alias from '../../app/api/model-aliases/[name]/route.js'
@@ -147,6 +149,8 @@ export const OPERATIONS = [
 
   // Usage
   { id: 'getUsage', method: 'GET', path: '/usage', run: [consumption, 'GET'] },
+  // The same figures for Prometheus, Grafana, Datadog (lib/org-metrics.js).
+  { id: 'getMetrics', method: 'GET', path: '/metrics', run: [metrics, 'GET'], raw: true },
 
   // People
   { id: 'listUsers', method: 'GET', path: '/users', run: [users, 'GET'], list: {} },

@@ -64,7 +64,9 @@ paga nada) y una organización de demo con cuatro semanas de uso.
   CSV, auditoría de cada cambio en la consola, alertas por email o webhook
   de Slack, un catálogo de modelos con precios que se actualiza solo, y
   métricas de Prometheus y trazas OpenTelemetry con las convenciones
-  semánticas de GenAI.
+  semánticas de GenAI; el mes de cada organización por equipo y modelo
+  para Prometheus, Grafana o Datadog, con tableros y reglas de alerta
+  ([docs/console/metrics.md](docs/console/metrics.md)).
 
 **Operación**
 

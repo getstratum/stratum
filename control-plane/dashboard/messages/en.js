@@ -276,6 +276,8 @@ export default {
   // app/api/logs/route
   "Equipo inválido.": "Invalid team.",
   "Cursor inválido.": "Invalid cursor.",
+  // app/api/metrics/route
+  "Las métricas son de toda la organización.": "The metrics are the whole organization's.",
   // app/api/mcp-servers/[id]/route
   "Servidor MCP no encontrado.": "MCP server not found.",
   "El nombre no cambia: lo usan los agentes y las políticas. Crea otro servidor.": "The name does not change: agents and policies use it. Create another server.",

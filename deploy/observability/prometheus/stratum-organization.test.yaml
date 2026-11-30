@@ -1,0 +1,56 @@
+# promtool test rules stratum-organization.test.yaml
+rule_files:
+  - stratum-organization.rules.yaml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      # Two console pods answer the same figures.
+      - series: 'stratum_org_team_month_cost_usd{team="Datos",team_id="t1",pod="cp-a"}'
+        values: '50+0x10 91+0x30'
+      - series: 'stratum_org_team_month_cost_usd{team="Datos",team_id="t1",pod="cp-b"}'
+        values: '50+0x10 91+0x30'
+      - series: 'stratum_org_team_budget_usd{team="Datos",team_id="t1",pod="cp-a"}'
+        values: '100+0x40'
+      - series: 'stratum_org_team_budget_usd{team="Datos",team_id="t1",pod="cp-b"}'
+        values: '100+0x40'
+      - series: 'stratum_org_team_month_cost_usd{team="Ventas",team_id="t2",pod="cp-a"}'
+        values: '10+0x40'
+      - series: 'stratum_org_team_budget_usd{team="Ventas",team_id="t2",pod="cp-a"}'
+        values: '0+0x40'
+      - series: 'stratum_org_gateway_sync_age_seconds{gateway="gw-a",gateway_id="dp_1",pod="cp-a"}'
+        values: '30+0x5 900+60x20'
+      - series: 'stratum_org_team_month_tokens{team="Datos",team_id="t1",type="input",pod="cp-a"}'
+        values: '600000+0x20'
+      - series: 'stratum_org_team_month_tokens{team="Datos",team_id="t1",type="output",pod="cp-a"}'
+        values: '350000+0x20'
+      - series: 'stratum_org_team_token_quota{team="Datos",team_id="t1",pod="cp-a"}'
+        values: '1000000+0x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: StratumTeamBudgetNearlySpent
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: StratumTeamBudgetNearlySpent
+        exp_alerts:
+          - exp_labels: { severity: warning, team: Datos, team_id: t1 }
+            exp_annotations:
+              summary: 'Team Datos spent 91% of its monthly budget'
+              description: 'Raise the budget (Equipos) or check what the team is calling (Consumo). With "budget cuts" in its policy, the gateways refuse its requests at 100 %.'
+      - eval_time: 30m
+        alertname: StratumTeamBudgetSpent
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: StratumGatewayNotSyncing
+        exp_alerts:
+          - exp_labels: { severity: critical, gateway: gw-a, gateway_id: dp_1 }
+            exp_annotations:
+              summary: 'Gateway gw-a has not synced with the console for 29m 0s'
+              description: 'It keeps serving with its last configuration (ADR-0005), but changes in the console do not reach it. Check that it is running and can reach the console.'
+      - eval_time: 20m
+        alertname: StratumTeamQuotaNearlySpent
+        exp_alerts:
+          - exp_labels: { severity: warning, team: Datos, team_id: t1 }
+            exp_annotations:
+              summary: 'Team Datos used 95% of its monthly token quota'
+              description: 'At 100 % the gateways refuse its requests until the month ends or the policy gives it more.'

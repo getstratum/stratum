@@ -60,7 +60,9 @@ Details and the demo accounts: [deploy/demo](deploy/demo/README.md).
 - Request logs (metadata only, never prompts) with CSV export, an audit log of every change
   in the console, alerts by email or Slack webhook, a live model catalog
   with prices, and Prometheus metrics and OpenTelemetry traces with the GenAI
-  semantic conventions.
+  semantic conventions; each organization's month per team and model for
+  Prometheus, Grafana or Datadog, with dashboards and alerting rules
+  ([docs/console/metrics.md](docs/console/metrics.md)).
 
 **Operations**
 
