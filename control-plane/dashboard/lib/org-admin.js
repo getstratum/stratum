@@ -14,6 +14,7 @@
 import { HttpError } from './http-error.js'
 import { mergeLimits, countAll, featuresOf } from './org-limits.js'
 import { platformAudit } from './org-deletion.js'
+import { L } from './i18n.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -82,10 +83,10 @@ function featuresArg(features) {
 }
 
 async function lockOrg(db, orgId) {
-  if (!UUID.test(String(orgId))) throw new HttpError(404, 'not_found', `No organization with id ${orgId}.`)
+  if (!UUID.test(String(orgId))) throw new HttpError(404, 'not_found', L('No organization with id {orgId}.', { orgId }))
   const { rows } = await db.query(
     'SELECT id, name, status, limits, plan_name, features, delete_after FROM organizations WHERE id = $1 FOR UPDATE', [orgId])
-  if (!rows[0]) throw new HttpError(404, 'not_found', `No organization with id ${orgId}.`)
+  if (!rows[0]) throw new HttpError(404, 'not_found', L('No organization with id {orgId}.', { orgId }))
   return rows[0]
 }
 

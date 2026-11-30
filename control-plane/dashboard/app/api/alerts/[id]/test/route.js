@@ -8,6 +8,8 @@ export const dynamic = 'force-dynamic'
 import { route, json, notFound, idParam, HttpError } from '../../../../../lib/route.js'
 import { audit } from '../../../../../lib/audit.js'
 import { alertConfig, buildMessage, deliver, measure, teamUsage } from '../../../../../lib/alert-delivery.js'
+import { L } from '../../../../../lib/i18n.js'
+import { recipientLocale, withLocale } from '../../../../../lib/locale-server.js'
 
 export const POST = route('alerts.manage', async (req, { session, db, params }) => {
   const id = idParam(params)
@@ -19,27 +21,28 @@ export const POST = route('alerts.manage', async (req, { session, db, params }) 
       JOIN teams t ON t.id = a.team_id AND t.org_id = a.org_id
       LEFT JOIN policies p ON p.id = t.policy_id
      WHERE a.id = $1 AND a.org_id = $2`, [id, session.orgId])
-  if (!alert || (session.scope === 'team' && alert.team_id !== session.teamId)) throw notFound('Alerta no encontrada.')
+  if (!alert || (session.scope === 'team' && alert.team_id !== session.teamId)) throw notFound(L('Alerta no encontrada.'))
 
   const { rowCount } = await db.query(`
     UPDATE alerts SET last_test_at = now()
      WHERE id = $1 AND (last_test_at IS NULL OR last_test_at < now() - interval '1 minute')`, [id])
-  if (!rowCount) throw new HttpError(429, 'too_many_requests', 'Ya se envió una prueba hace menos de un minuto.')
+  if (!rowCount) throw new HttpError(429, 'too_many_requests', L('Ya se envió una prueba hace menos de un minuto.'))
 
   const cfg = alertConfig()
   const usage = (await teamUsage(db, [alert.team_id])).get(alert.team_id)
   const { used, limit } = measure(alert, usage)
-  const message = alert.alert_type === 'default_model'
-    ? { subject: `[Stratum] Prueba de la alerta de ${alert.team_name}`,
-        text: `Esta es una prueba de la alerta de ${alert.team_name}: avisa cuando el modelo predeterminado de su política no se puede usar o está usando su segundo modelo, y cuando vuelve a funcionar.` }
+  // In its recipient's language, like the real one.
+  const message = withLocale(await recipientLocale(db, session.orgId, alert.destination), () => alert.alert_type === 'default_model'
+    ? { subject: L('[Stratum] Prueba de la alerta de {team_name}', { team_name: alert.team_name }),
+        text: L('Esta es una prueba de la alerta de {team_name}: avisa cuando el modelo predeterminado de su política no se puede usar o está usando su segundo modelo, y cuando vuelve a funcionar.', { team_name: alert.team_name }) }
     : buildMessage(alert, { used, limit: limit ?? 0, pct: limit ? (used / limit) * 100 : 0 },
-      { consoleUrl: cfg.consoleUrl, test: true })
+      { consoleUrl: cfg.consoleUrl, test: true }))
   try {
     await deliver(alert, message, cfg)
   } catch (err) {
     const reason = String(err?.message ?? err).slice(0, 300)
     await audit(db, { req, session, action: 'alert.test', targetType: 'alert', targetId: id, details: { ok: false } })
-    return json({ ok: false, message: `No se pudo enviar: ${reason}` }, 502)
+    return json({ ok: false, message: L('No se pudo enviar: {reason}', { reason }) }, 502)
   }
   await audit(db, { req, session, action: 'alert.test', targetType: 'alert', targetId: id, details: { ok: true } })
   return json({ ok: true })

@@ -17,6 +17,7 @@
  */
 
 import { HttpError } from './http-error.js'
+import { L } from './i18n.js'
 
 export const GRACE_DAYS = 30
 export const MAINTENANCE = 'maintenance'
@@ -64,7 +65,7 @@ export async function markForDeletion(db, { orgId, confirmName, reason, actor })
     const { rows } = await db.query(
       'SELECT id, name, status, delete_after FROM organizations WHERE id = $1 FOR UPDATE', [orgId])
     const org = rows[0]
-    if (!org) throw new HttpError(404, 'not_found', `No organization with id ${orgId}.`)
+    if (!org) throw new HttpError(404, 'not_found', L('No organization with id {orgId}.', { orgId }))
     if (org.delete_after) throw new HttpError(409, 'already_marked', `${org.name} is already marked for deletion, on ${org.delete_after.toISOString()}.`)
     if ((confirmName ?? '').trim() !== org.name.trim()) {
       throw new HttpError(400, 'confirm_mismatch', 'The name to confirm does not match the organization\'s name, as written (org-list shows it).')
@@ -92,7 +93,7 @@ export async function undoDeletion(db, { orgId, reason, actor }) {
     const { rows } = await db.query(
       'SELECT id, name, delete_after, status_before_delete FROM organizations WHERE id = $1 FOR UPDATE', [orgId])
     const org = rows[0]
-    if (!org) throw new HttpError(404, 'not_found', `No organization with id ${orgId}: if it was marked for deletion, it is already deleted.`)
+    if (!org) throw new HttpError(404, 'not_found', L('No organization with id {orgId}: if it was marked for deletion, it is already deleted.', { orgId }))
     if (!org.delete_after) throw new HttpError(409, 'not_marked', `${org.name} is not marked for deletion.`)
     const status = org.status_before_delete === 'suspended' ? 'suspended' : 'active'
     await db.query(

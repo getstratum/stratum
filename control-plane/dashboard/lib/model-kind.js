@@ -1,3 +1,4 @@
+import { tr, M } from './i18n.js'
 /**
  * lib/model-kind.js — what kind of model each one is: chat, embeddings,
  * images, speech to text, text to speech, moderation, or other.
@@ -20,15 +21,15 @@
 
 export const KINDS = Object.freeze(['chat', 'embedding', 'image', 'transcription', 'speech', 'moderation', 'other'])
 
-export const KIND_LABELS = Object.freeze({
-  chat: 'Chat',
-  embedding: 'Embeddings',
-  image: 'Imágenes',
-  transcription: 'Voz a texto',
-  speech: 'Texto a voz',
-  moderation: 'Moderación',
-  other: 'Otro',
-})
+export const KIND_LABELS = tr(Object.freeze({
+  chat: M('Chat'),
+  embedding: M('Embeddings'),
+  image: M('Imágenes'),
+  transcription: M('Voz a texto'),
+  speech: M('Texto a voz'),
+  moderation: M('Moderación'),
+  other: M('Otro'),
+}))
 
 export const isKind = v => typeof v === 'string' && KINDS.includes(v)
 

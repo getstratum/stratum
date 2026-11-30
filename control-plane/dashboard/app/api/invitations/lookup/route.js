@@ -9,13 +9,14 @@ export const dynamic = 'force-dynamic'
 import { publicRoute, readJson, json } from '@/lib/route'
 import { getDb } from '@/lib/db'
 import { lookupInvitation } from '@/lib/invitations'
+import { L } from '../../../../lib/i18n.js'
 
 export const POST = publicRoute(async (req) => {
   const { token } = await readJson(req)
   const inv = await lookupInvitation(getDb(), token)
   if (!inv) {
     return json({ error: 'invitation_invalid',
-      message: 'La invitación no sirve: ya se usó, venció o la reemplazaron por otra. Pedile una nueva a quien te invitó.' }, 410)
+      message: L('La invitación no sirve: ya se usó, venció o la reemplazaron por otra. Pedile una nueva a quien te invitó.') }, 410)
   }
   return json(inv)
 })

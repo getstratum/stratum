@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 import { route, json, badRequest, isUuid } from '../../../lib/route.js'
 import { parseDateRange, logsScope } from '../../../lib/usage.js'
+import { L } from '../../../lib/i18n.js'
 
 export const GET = route('logs.read', async (req, { session, db }) => {
   const sp = new URL(req.url).searchParams
@@ -15,7 +16,7 @@ export const GET = route('logs.read', async (req, { session, db }) => {
   }
   const team = sp.get('team')
   if (team) {
-    if (!isUuid(team)) throw badRequest('Equipo inválido.')
+    if (!isUuid(team)) throw badRequest(L('Equipo inválido.'))
     add('r.team_id = ?', team)
   }
   if (sp.get('provider')) add('r.provider = ?', sp.get('provider'))

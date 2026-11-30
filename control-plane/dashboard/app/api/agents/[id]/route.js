@@ -4,13 +4,14 @@ import { newApiKey, AGENT_COLUMNS, fixedModel, fixedModelProvider, delegatesFlag
 import { assertAliasExists, PREFIX as ALIAS_PREFIX } from '../../../../lib/model-aliases.js'
 import { audit } from '../../../../lib/audit.js'
 import { withRoom } from '../../../../lib/org-limits.js'
+import { L } from '../../../../lib/i18n.js'
 
 async function loadAgent(db, session, params) {
   const id = idParam(params)
   const { rows } = await db.query(
     'SELECT id, name, team_id::text AS team_id, COALESCE(is_active, true) AS is_active FROM agents WHERE id = $1 AND org_id = $2', [id, session.orgId])
   const a = rows[0]
-  if (!a || (session.scope === 'team' && a.team_id !== session.teamId)) throw notFound('Agente no encontrado.')
+  if (!a || (session.scope === 'team' && a.team_id !== session.teamId)) throw notFound(L('Agente no encontrado.'))
   return a
 }
 
@@ -23,17 +24,17 @@ export const PATCH = route('keys.manage', async (req, { session, db, params }) =
   const set = (col, val) => { values.push(val); fields.push(`${col} = $${values.length}`) }
 
   if (body.name !== undefined) {
-    if (typeof body.name !== 'string' || !body.name.trim()) throw badRequest('Nombre inválido.')
+    if (typeof body.name !== 'string' || !body.name.trim()) throw badRequest(L('Nombre inválido.'))
     set('name', body.name.trim().slice(0, 255))
   }
   if (body.description !== undefined) set('description', body.description || null)
   if (body.teamId !== undefined) {
-    if (!body.teamId) throw badRequest('El agente necesita un equipo.')
+    if (!body.teamId) throw badRequest(L('El agente necesita un equipo.'))
     await assertTeamInScope(db, session, body.teamId)
     set('team_id', body.teamId || null)
   }
   if (body.isActive !== undefined) {
-    if (typeof body.isActive !== 'boolean') throw badRequest('isActive tiene que ser true o false.')
+    if (typeof body.isActive !== 'boolean') throw badRequest(L('isActive tiene que ser true o false.'))
     set('is_active', body.isActive)
   }
   if (body.defaultModel !== undefined) set('default_model', fixedModel(body.defaultModel))
@@ -41,7 +42,7 @@ export const PATCH = route('keys.manage', async (req, { session, db, params }) =
   // A fixed model can be a model alias (provider "stratum", ADR-0015).
   if (fixedModelProvider(body.defaultProvider ?? null) === ALIAS_PREFIX) await assertAliasExists(db, session.orgId, fixedModel(body.defaultModel ?? null))
   if (body.delegates !== undefined) set('delegates', delegatesFlag(body.delegates, session))
-  if (!fields.length) throw badRequest('Nada para actualizar.')
+  if (!fields.length) throw badRequest(L('Nada para actualizar.'))
 
   values.push(agent.id, session.orgId)
   const update = (tx) => tx.query(
@@ -72,7 +73,7 @@ export const POST = route('keys.manage', async (req, { session, db, params }) =>
     await audit(db, { req, session, action: 'agent.key.revoke', targetType: 'agent', targetId: agent.id, details: { name: agent.name } })
     return json({ ok: true })
   }
-  if (action !== 'rotate-key') throw badRequest('Acción desconocida.')
+  if (action !== 'rotate-key') throw badRequest(L('Acción desconocida.'))
 
   const key = newApiKey('aig_agt_')
   await db.query(

@@ -1,13 +1,14 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
+import { L, tr, intlLocale, M } from '../lib/i18n.js'
 
-const QUICK = [
-  { label: 'Este mes',        getValue: () => { const n = new Date(); return { period: `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}` } } },
-  { label: 'Mes anterior',    getValue: () => { const n = new Date(new Date().getFullYear(), new Date().getMonth()-1, 1); return { period: `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}` } } },
-  { label: 'Últimos 3 meses', getValue: () => { const n = new Date(); const f = new Date(n.getFullYear(), n.getMonth()-2, 1); return { from: f.toISOString().slice(0,10), to: n.toISOString().slice(0,10) } } },
-  { label: 'Este año',        getValue: () => { const n = new Date(); return { from: `${n.getFullYear()}-01-01`, to: n.toISOString().slice(0,10) } } },
-]
+const QUICK = tr([
+  { label: M('Este mes'),        getValue: () => { const n = new Date(); return { period: `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}` } } },
+  { label: M('Mes anterior'),    getValue: () => { const n = new Date(new Date().getFullYear(), new Date().getMonth()-1, 1); return { period: `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}` } } },
+  { label: M('Últimos 3 meses'), getValue: () => { const n = new Date(); const f = new Date(n.getFullYear(), n.getMonth()-2, 1); return { from: f.toISOString().slice(0,10), to: n.toISOString().slice(0,10) } } },
+  { label: M('Este año'),        getValue: () => { const n = new Date(); return { from: `${n.getFullYear()}-01-01`, to: n.toISOString().slice(0,10) } } },
+])
 
 export default function DateFilter({ value, onChange }) {
   const [open,    setOpen]    = useState(false)
@@ -30,10 +31,10 @@ export default function DateFilter({ value, onChange }) {
   function label() {
     if (value.period) {
       const [y, m] = value.period.split('-')
-      return new Date(y, m-1, 1).toLocaleDateString('es-UY', { month: 'long', year: 'numeric' })
+      return new Date(y, m-1, 1).toLocaleDateString(intlLocale(), { month: 'long', year: 'numeric' })
     }
     if (value.from && value.to) return `${value.from} → ${value.to}`
-    return 'Período'
+    return L('Período')
   }
 
   return (
@@ -55,7 +56,7 @@ export default function DateFilter({ value, onChange }) {
       {open && (
         <div className="absolute right-0 top-full mt-1.5 w-72 bg-card border border-border rounded-xl shadow-dropdown z-40 p-3">
           {/* Quick selectors */}
-          <div className="text-xs font-semibold text-muted uppercase tracking-wide mb-2 px-1">Acceso rápido</div>
+          <div className="text-xs font-semibold text-muted uppercase tracking-wide mb-2 px-1">{L('Acceso rápido')}</div>
           <div className="grid grid-cols-2 gap-1 mb-3">
             {QUICK.map(q => (
               <button
@@ -70,7 +71,7 @@ export default function DateFilter({ value, onChange }) {
 
           {/* Custom range */}
           <div className="border-t border-border pt-3">
-            <div className="text-xs font-semibold text-muted uppercase tracking-wide mb-2 px-1">Rango personalizado</div>
+            <div className="text-xs font-semibold text-muted uppercase tracking-wide mb-2 px-1">{L('Rango personalizado')}</div>
             <div className="flex gap-2 items-center">
               <input
                 type="date"
@@ -91,7 +92,7 @@ export default function DateFilter({ value, onChange }) {
               disabled={!custom.from || !custom.to}
               className="w-full mt-2 bg-ink hover:bg-ink-hover disabled:opacity-40 text-white text-xs font-semibold rounded-lg py-2 transition-colors"
             >
-              Aplicar rango
+              {L('Aplicar rango')}
             </button>
           </div>
         </div>

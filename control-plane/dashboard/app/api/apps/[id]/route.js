@@ -7,14 +7,15 @@ export const dynamic = 'force-dynamic'
 import { route, readJson, json, badRequest, notFound } from '../../../../lib/route.js'
 import { audit } from '../../../../lib/audit.js'
 import { newClientSecret, CLIENT_COLUMNS as COLUMNS, parseRedirectUris, parseAppName } from '../../../../lib/oidc.js'
+import { L } from '../../../../lib/i18n.js'
 
 async function load(db, session, params) {
   const id = params?.id
-  if (typeof id !== 'string' || !/^app_[0-9a-f]{24}$/.test(id)) throw notFound('Aplicación no encontrada.')
+  if (typeof id !== 'string' || !/^app_[0-9a-f]{24}$/.test(id)) throw notFound(L('Aplicación no encontrada.'))
   const { rows: [app] } = await db.query(
     `SELECT ${COLUMNS} FROM oidc_clients c WHERE c.id = $1 AND c.org_id = $2`, [id, session.orgId])
-  if (!app) throw notFound('Aplicación no encontrada.')
-  if (app.revoked_at) throw badRequest('La aplicación está dada de baja.')
+  if (!app) throw notFound(L('Aplicación no encontrada.'))
+  if (app.revoked_at) throw badRequest(L('La aplicación está dada de baja.'))
   return app
 }
 
@@ -27,22 +28,22 @@ export const PATCH = route('apps.manage', async (req, { session, db, params }) =
   if (body.name !== undefined) set('name', parseAppName(body.name))
   if (body.redirectUris !== undefined) set('redirect_uris', parseRedirectUris(body.redirectUris))
   if (body.requireMfa !== undefined) {
-    if (typeof body.requireMfa !== 'boolean') throw badRequest('requireMfa tiene que ser true o false.')
+    if (typeof body.requireMfa !== 'boolean') throw badRequest(L('requireMfa tiene que ser true o false.'))
     set('require_mfa', body.requireMfa)
   }
   if (body.usageReports !== undefined) {
-    if (typeof body.usageReports !== 'boolean') throw badRequest('usageReports tiene que ser true o false.')
+    if (typeof body.usageReports !== 'boolean') throw badRequest(L('usageReports tiene que ser true o false.'))
     set('usage_reports', body.usageReports)
   }
   if (body.historyAudit !== undefined) {
-    if (typeof body.historyAudit !== 'boolean') throw badRequest('historyAudit tiene que ser true o false.')
+    if (typeof body.historyAudit !== 'boolean') throw badRequest(L('historyAudit tiene que ser true o false.'))
     set('history_audit', body.historyAudit)
   }
   if (body.consoleLink !== undefined) {
-    if (typeof body.consoleLink !== 'boolean') throw badRequest('consoleLink tiene que ser true o false.')
+    if (typeof body.consoleLink !== 'boolean') throw badRequest(L('consoleLink tiene que ser true o false.'))
     set('console_link', body.consoleLink)
   }
-  if (!sets.length) throw badRequest('Nada para actualizar.')
+  if (!sets.length) throw badRequest(L('Nada para actualizar.'))
   const { rows: [updated] } = await db.query(
     `UPDATE oidc_clients SET ${sets.join(', ')} WHERE id = $1 RETURNING ${COLUMNS.replaceAll('c.', '')}`, values)
   await audit(db, { req, session, action: 'app.update', targetType: 'oidc_client', targetId: app.id,
@@ -53,7 +54,7 @@ export const PATCH = route('apps.manage', async (req, { session, db, params }) =
 export const POST = route('apps.manage', async (req, { session, db, params }) => {
   const app = await load(db, session, params)
   const { action } = await readJson(req)
-  if (action !== 'rotate-secret') throw badRequest('Acción desconocida.')
+  if (action !== 'rotate-secret') throw badRequest(L('Acción desconocida.'))
   const secret = newClientSecret()
   await db.query('UPDATE oidc_clients SET secret_hash = $2 WHERE id = $1', [app.id, secret.hash])
   await audit(db, { req, session, action: 'app.secret.rotate', targetType: 'oidc_client', targetId: app.id, details: { name: app.name } })

@@ -13,6 +13,7 @@ import { publicRoute, readJson } from '@/lib/route'
 import { getDb } from '@/lib/db'
 import { acceptInvitation } from '@/lib/invitations'
 import { COOKIE, createSession, cookieOptions } from '@/lib/session'
+import { localeOfUser, setLangCookie } from '@/lib/locale-server'
 import { CONSOLE_ROLES } from '@/lib/authz'
 import { mfaRequired } from '@/lib/mfa'
 import { audit, clientIp } from '@/lib/audit'
@@ -38,5 +39,6 @@ export const POST = publicRoute(async (req) => {
   await audit(db, { req, session, action: 'session.login', details: { via: 'invitation', ...(enrollmentOnly ? { mfa: 'enrollment_required' } : {}) } })
   const res = NextResponse.json({ ok: true, next: enrollmentOnly ? '/account?mfa=required' : '/', sso: false, console: true })
   res.cookies.set(COOKIE, token, cookieOptions())
+  setLangCookie(res, await localeOfUser(db, u.id))
   return res
 })

@@ -5,6 +5,7 @@
 export const dynamic = 'force-dynamic'
 import { route, json, idParam, notFound } from '@/lib/route'
 import { audit } from '@/lib/audit'
+import { L } from '../../../../lib/i18n.js'
 
 export const DELETE = route('users.manage', async (req, { session, db, params }) => {
   const id = idParam(params)
@@ -15,7 +16,7 @@ export const DELETE = route('users.manage', async (req, { session, db, params })
         ${team ? 'AND team_id = $3' : ''}
       RETURNING id, email, role`,
     team ? [id, session.orgId, session.teamId] : [id, session.orgId])
-  if (!inv) throw notFound('Invitación no encontrada.')
+  if (!inv) throw notFound(L('Invitación no encontrada.'))
   await audit(db, { req, session, action: 'invitation.revoke', targetType: 'invitation', targetId: inv.id, details: { email: inv.email, role: inv.role } })
   return json({ revoked: inv.id })
 }, { serviceTokens: false })

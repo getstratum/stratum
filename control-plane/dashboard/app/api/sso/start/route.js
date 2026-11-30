@@ -8,6 +8,7 @@ import { publicRoute, readJson, json, notFound } from '../../../../lib/route.js'
 import { cookieOptions } from '../../../../lib/session.js'
 import { loadInteraction, EXPIRED } from '../../../../lib/oidc.js'
 import { BROWSER_COOKIE, LOGIN_MINUTES, SsoError, providerFor, startSso } from '../../../../lib/sso.js'
+import { L } from '../../../../lib/i18n.js'
 
 export const POST = publicRoute(async (req) => {
   const db = getDb()
@@ -16,11 +17,11 @@ export const POST = publicRoute(async (req) => {
   let interaction = null
   if (body.i !== undefined) {
     const i = await loadInteraction(db, body.i)
-    if (!i) throw notFound(EXPIRED)
+    if (!i) throw notFound(L(EXPIRED))
     // The application's organization must be the one of that domain.
     const p = await providerFor(db, email)
     if (p && p.org_id !== String(i.org_id)) {
-      return json({ error: 'no_sso', message: 'Ese dominio no ingresa con SSO a esta organización.' }, 400)
+      return json({ error: 'no_sso', message: L('Ese dominio no ingresa con SSO a esta organización.') }, 400)
     }
     interaction = body.i
   }
@@ -32,9 +33,9 @@ export const POST = publicRoute(async (req) => {
   } catch (err) {
     if (!(err instanceof SsoError)) throw err
     if (err.code === 'no_provider') {
-      return json({ error: 'no_sso', message: 'Tu organización no tiene ingreso con SSO para ese dominio. Entrá con tu contraseña.' }, 400)
+      return json({ error: 'no_sso', message: L('Tu organización no tiene ingreso con SSO para ese dominio. Entrá con tu contraseña.') }, 400)
     }
     console.error(`[sso] cannot start a sign-in: ${err.message}`)
-    return json({ error: 'sso_unavailable', message: 'El proveedor de identidad de tu organización no responde. Probá de nuevo en un rato.' }, 502)
+    return json({ error: 'sso_unavailable', message: L('El proveedor de identidad de tu organización no responde. Probá de nuevo en un rato.') }, 502)
   }
 })

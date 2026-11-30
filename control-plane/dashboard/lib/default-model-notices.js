@@ -23,7 +23,9 @@
  */
 
 import { alertConfig, deliver } from './alert-delivery.js'
+import { recipientLocale, withLocale } from './locale-server.js'
 import { loadContext, defaultState } from './default-model.js'
+import { L } from './i18n.js'
 
 export const WINDOW_MIN = 15
 export const FALLBACK_MIN = 2
@@ -31,38 +33,47 @@ export const FALLBACK_SHARE = 0.1
 const DAY_MS = 24 * 60 * 60 * 1000
 const RANK = { ok: 0, degraded: 1, falling_back: 2, unusable: 3 }
 
-/** The state of every policy of `orgId` that has a default or had a notice. */
+/**
+ * The state of every policy of `orgId` that has a default or had a notice.
+ * `detail` in the organization's language (what Políticas keeps), and
+ * `detailIn(locale)` for each recipient's.
+ */
 async function statesOf(db, orgId, policies, traffic) {
   const ctx = await loadContext(db, orgId)
+  const { rows: [org] } = await db.query('SELECT locale FROM organizations WHERE id = $1', [orgId])
   return policies.map(p => {
-    const st = defaultState(p, ctx)
-    const t = traffic.get(String(p.id))
-    const falling = st.route && t && t.fell >= FALLBACK_MIN && t.fell >= FALLBACK_SHARE * t.total
-    if (falling && ['ok', 'degraded'].includes(st.state)) {
-      return { policy: p, state: 'falling_back', detail: `en los últimos ${WINDOW_MIN} minutos, ${t.fell} de ${t.total} pedidos a stratum/${st.route} fueron a otro modelo porque el proveedor del primero falló.` }
+    const describe = () => {
+      const st = defaultState(p, ctx)
+      const t = traffic.get(String(p.id))
+      const falling = st.route && t && t.fell >= FALLBACK_MIN && t.fell >= FALLBACK_SHARE * t.total
+      if (falling && ['ok', 'degraded'].includes(st.state)) {
+        return { state: 'falling_back', detail: L('en los últimos {WINDOW_MIN} minutos, {fell} de {total} pedidos a stratum/{route} fueron a otro modelo porque el proveedor del primero falló.', { WINDOW_MIN, fell: t.fell, total: t.total, route: st.route }) }
+      }
+      return { state: st.state === 'none' ? 'ok' : st.state, detail: st.detail }
     }
-    return { policy: p, state: st.state === 'none' ? 'ok' : st.state, detail: st.detail }
+    const { state, detail } = withLocale(org?.locale, describe)
+    return { policy: p, state, detail, detailIn: (locale) => withLocale(locale, describe).detail }
   })
 }
 
 export function noticeMessage(p, state, detail, teams, { consoleUrl = null, recovered = false } = {}) {
   const what = {
-    degraded: 'no puede usar su primer modelo',
-    unusable: 'no se puede usar',
-    falling_back: 'está usando su segundo modelo',
+    degraded: L('no puede usar su primer modelo'),
+    unusable: L('no se puede usar'),
+    falling_back: L('está usando su segundo modelo'),
   }[state]
   const subject = recovered
-    ? `[Stratum] El modelo predeterminado de ${p.name} volvió a funcionar`
-    : `[Stratum] El modelo predeterminado de ${p.name} ${what}`
+    ? L('[Stratum] El modelo predeterminado de {name} volvió a funcionar', { name: p.name })
+    : L('[Stratum] El modelo predeterminado de {name} {what}', { name: p.name, what })
   const lines = recovered
-    ? [`${p.default_model}, el modelo predeterminado de la política ${p.name}, funciona otra vez como está configurado.`]
-    : [`${p.default_model}, el modelo predeterminado de la política ${p.name}: ${detail}`,
+    ? [L('{default_model}, el modelo predeterminado de la política {name}, funciona otra vez como está configurado.', { default_model: p.default_model, name: p.name })]
+    : [L('{default_model}, el modelo predeterminado de la política {name}: {detail}', { default_model: p.default_model, name: p.name, detail }),
        state === 'unusable'
-         ? 'Las personas de sus equipos empiezan el chat con otro modelo, y los pedidos que no indican modelo se rechazan.'
-         : 'Las personas siguen trabajando, con otro modelo que el elegido.']
-  if (teams.length) lines.push(`Equipos con esta política: ${teams.join(', ')}.`)
-  if (!recovered) lines.push('No se vuelve a avisar por esto en 24 horas, salvo que deje de poder usarse.')
-  if (consoleUrl) lines.push(`Consola: ${consoleUrl}/policy`)
+         ? L('Las personas de sus equipos empiezan el chat con otro modelo, y los pedidos que no indican modelo se rechazan.')
+         : L('Las personas siguen trabajando, con otro modelo que el elegido.')]
+  if (teams.length) lines.push(L('Equipos con esta política: {list}.', { list: teams.join(', ') }))
+  if (!recovered) lines.push(L('No se vuelve a avisar por esto en 24 horas, salvo que deje de poder usarse.'))
+  if (consoleUrl) lines.push(L('Consola: {url}', { url: `${consoleUrl}/policy` }))
   return { subject, text: lines.join('\n') }
 }
 
@@ -96,7 +107,7 @@ export async function evaluateDefaults(db, { cfg = alertConfig(), deps = {}, log
   const results = []
   const byOrg = Map.groupBy(policies, p => p.org_id)
   for (const [orgId, list] of byOrg) {
-    for (const { policy: p, state, detail } of await statesOf(db, orgId, list, traffic)) {
+    for (const { policy: p, state, detail, detailIn } of await statesOf(db, orgId, list, traffic)) {
       // A default taken away: nothing left to tell about.
       if (!p.default_model) {
         await db.query('DELETE FROM default_model_notices WHERE policy_id = $1', [p.id])
@@ -125,34 +136,38 @@ export async function evaluateDefaults(db, { cfg = alertConfig(), deps = {}, log
          WHERE policy_id = $1 AND notified_state IS NOT DISTINCT FROM $3 AND notified_at::text IS NOT DISTINCT FROM $4`,
         [p.id, state, p.notified_state, p.notified_at_text])
       if (!rowCount) continue
-      results.push(await send(db, p, state, detail, recovered, cfg, deps, log))
+      results.push(await send(db, p, state, detailIn, recovered, cfg, deps, log))
     }
   }
   return results
 }
 
-async function send(db, p, state, detail, recovered, cfg, deps, log) {
+async function send(db, p, state, detailIn, recovered, cfg, deps, log) {
   const { rows: teams } = await db.query(
     'SELECT id, name FROM teams WHERE policy_id = $1 AND org_id = $2 ORDER BY name', [p.id, p.org_id])
-  const message = noticeMessage(p, state, detail, teams.map(t => t.name), { consoleUrl: cfg.consoleUrl, recovered })
+  // Each in their language (migration 055).
+  const messageIn = (locale) => withLocale(locale, () =>
+    noticeMessage(p, state, detailIn(locale), teams.map(t => t.name), { consoleUrl: cfg.consoleUrl, recovered }))
   const { rows: people } = await db.query(`
-    SELECT DISTINCT email FROM users
-     WHERE org_id = $1 AND COALESCE(is_active, true) AND email IS NOT NULL
-       AND (role IN ('owner', 'admin') OR (role = 'team_manager' AND team_id = ANY($2::uuid[])))
-     ORDER BY email`, [p.org_id, teams.map(t => t.id)])
+    SELECT DISTINCT u.email, COALESCE(u.locale, o.locale) AS locale
+      FROM users u JOIN organizations o ON o.id = u.org_id
+     WHERE u.org_id = $1 AND COALESCE(u.is_active, true) AND u.email IS NOT NULL
+       AND (u.role IN ('owner', 'admin') OR (u.role = 'team_manager' AND u.team_id = ANY($2::uuid[])))
+     ORDER BY u.email`, [p.org_id, teams.map(t => t.id)])
   const { rows: alerts } = await db.query(`
     SELECT id, channel, destination FROM alerts
      WHERE org_id = $1 AND is_active AND alert_type = 'default_model' AND team_id = ANY($2::uuid[])`,
     [p.org_id, teams.map(t => t.id)])
 
   const targets = [
-    ...(cfg.smtpUrl ? people.map(u => ({ channel: 'email', destination: u.email })) : []),
+    ...(cfg.smtpUrl ? people.map(u => ({ channel: 'email', destination: u.email, locale: u.locale })) : []),
     ...alerts,
   ]
   const errors = []
   for (const t of targets) {
     try {
-      await deliver(t, message, cfg, deps)
+      const locale = t.locale ?? await recipientLocale(db, p.org_id, t.destination)
+      await deliver(t, messageIn(locale), cfg, deps)
       if (t.id) await db.query('UPDATE alerts SET last_fired_at = now(), last_error = NULL, last_error_at = NULL WHERE id = $1', [t.id])
     } catch (err) {
       const reason = String(err?.message ?? err).slice(0, 300)

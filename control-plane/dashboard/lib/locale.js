@@ -6,17 +6,11 @@
  */
 
 import { badRequest } from './route.js'
+import { L, LOCALES, DEFAULT_LOCALE, LANGUAGE_NAMES, supported } from './i18n.js'
 
-export const LOCALES = ['es', 'en']
-export const DEFAULT_LOCALE = 'es'
-export const LOCALE_NAMES = { es: 'Español', en: 'English' }
-
-/** A supported language from what was sent ("en", "EN", "en-US" → "en"), or null. */
-export function supported(value) {
-  if (typeof value !== 'string') return null
-  const base = value.trim().toLowerCase().split(/[-_]/)[0]
-  return LOCALES.includes(base) ? base : null
-}
+// One list of languages, in lib/i18n.js: what the console speaks is what can be chosen.
+export { LOCALES, DEFAULT_LOCALE, supported }
+export const LOCALE_NAMES = LANGUAGE_NAMES
 
 /**
  * A request body's locale: a supported language, or null to clear it when
@@ -26,7 +20,7 @@ export function supported(value) {
 export function parseLocale(value, { nullable = false } = {}) {
   if (value === null && nullable) return null
   const l = supported(value)
-  if (!l) throw badRequest(`Idioma inválido: ${LOCALES.join(' o ')}${nullable ? ', o null para usar el de la organización' : ''}.`)
+  if (!l) throw badRequest(nullable ? L('Idioma inválido: {list}, o null para usar el de la organización.', { list: LOCALES.join(L(' o ')) }) : L('Idioma inválido: {list}.', { list: LOCALES.join(L(' o ')) }))
   return l
 }
 

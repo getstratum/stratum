@@ -7,6 +7,7 @@ import { revokeUserSessions } from '../../../../lib/session.js'
 import { audit } from '../../../../lib/audit.js'
 import { assertRoom } from '../../../../lib/org-limits.js'
 import { parseLocale } from '../../../../lib/locale.js'
+import { L } from '../../../../lib/i18n.js'
 
 async function reload(db, id) {
   const { rows } = await db.query(
@@ -34,19 +35,19 @@ export const PATCH = route('users.manage', async (req, { session, db: pool, para
       set('team_id', teamId, 'teamId')
     }
     if (body.role !== undefined) {
-      if (!ROLES.includes(body.role)) throw badRequest('Rol inválido.')
-      if (self) throw forbidden('No podés cambiar tu propio rol.')
-      if (!assignableRoles(session.role).includes(body.role)) throw forbidden('Tu rol no puede asignar ese rol.')
+      if (!ROLES.includes(body.role)) throw badRequest(L('Rol inválido.'))
+      if (self) throw forbidden(L('No podés cambiar tu propio rol.'))
+      if (!assignableRoles(session.role).includes(body.role)) throw forbidden(L('Tu rol no puede asignar ese rol.'))
       if (target.role === 'owner' && body.role !== 'owner') await assertAnotherOwner(db, session.orgId, target.id)
       set('role', body.role, 'role')
     }
     const finalRole = body.role ?? target.role
     const finalTeam = body.teamId !== undefined ? (body.teamId || null) : target.team_id
-    if (finalRole === 'team_manager' && !finalTeam) throw badRequest('Un gestor de equipo necesita un equipo.')
+    if (finalRole === 'team_manager' && !finalTeam) throw badRequest(L('Un gestor de equipo necesita un equipo.'))
 
     if (body.isActive !== undefined) {
-      if (typeof body.isActive !== 'boolean') throw badRequest('isActive tiene que ser true o false.')
-      if (self && !body.isActive) throw forbidden('No podés desactivarte a vos mismo.')
+      if (typeof body.isActive !== 'boolean') throw badRequest(L('isActive tiene que ser true o false.'))
+      if (self && !body.isActive) throw forbidden(L('No podés desactivarte a vos mismo.'))
       if (target.role === 'owner' && !body.isActive) await assertAnotherOwner(db, session.orgId, target.id)
       // Turning someone back on counts against the plan (ADR-0020); the lock
       // above is the one people's limit uses.
@@ -56,14 +57,14 @@ export const PATCH = route('users.manage', async (req, { session, db: pool, para
     if (body.appAccess !== undefined) {
       // Applications built on the gateway (migration 028): taking access
       // away reaches gateways in the next sync.
-      if (typeof body.appAccess !== 'boolean') throw badRequest('appAccess tiene que ser true o false.')
+      if (typeof body.appAccess !== 'boolean') throw badRequest(L('appAccess tiene que ser true o false.'))
       set('app_access', body.appAccess, 'appAccess')
     }
     // The person's language for the applications (migration 055): Members,
     // who cannot use the console, get theirs set here. null: the organization's.
     if (body.locale !== undefined) set('locale', parseLocale(body.locale, { nullable: true }), 'locale')
     if (body.name !== undefined) {
-      if (typeof body.name !== 'string' || !body.name.trim()) throw badRequest('Nombre inválido.')
+      if (typeof body.name !== 'string' || !body.name.trim()) throw badRequest(L('Nombre inválido.'))
       set('name', body.name.trim().slice(0, 255), 'name')
     }
     if (body.newPassword != null || body.removePassword) {
@@ -71,9 +72,9 @@ export const PATCH = route('users.manage', async (req, { session, db: pool, para
       // which asks for the current one. Team managers do not set passwords:
       // their members have no console access, and a password they knew
       // would still work if the member were promoted later.
-      if (self) throw forbidden('Tu contraseña se cambia desde Mi cuenta.')
-      if (session.role === 'team_manager') throw forbidden('Tu rol no puede definir contraseñas.')
-      if (session.role === 'service') throw forbidden('Un token de servicio no define contraseñas.')
+      if (self) throw forbidden(L('Tu contraseña se cambia desde Mi cuenta.'))
+      if (session.role === 'team_manager') throw forbidden(L('Tu rol no puede definir contraseñas.'))
+      if (session.role === 'service') throw forbidden(L('Un token de servicio no define contraseñas.'))
       if (body.newPassword != null) {
         const problem = passwordProblem(body.newPassword)
         if (problem) throw badRequest(problem)
@@ -83,7 +84,7 @@ export const PATCH = route('users.manage', async (req, { session, db: pool, para
       }
     }
 
-    if (!fields.length) throw badRequest('Nada para actualizar.')
+    if (!fields.length) throw badRequest(L('Nada para actualizar.'))
 
     values.push(target.id, session.orgId)
     await db.query(
@@ -119,7 +120,7 @@ export const POST = route('keys.manage', async (req, { session, db, params }) =>
 
   if (action === 'rotate-key') {
     // A person's key is theirs to hold: automation does not get one.
-    if (session.role === 'service') throw forbidden('Un token de servicio no genera keys de personas.')
+    if (session.role === 'service') throw forbidden(L('Un token de servicio no genera keys de personas.'))
     const key = newApiKey('aig_sk_')
     await db.query(
       'UPDATE users SET api_key_hash = $1, api_key_prefix = $2 WHERE id = $3 AND org_id = $4',
@@ -136,5 +137,5 @@ export const POST = route('keys.manage', async (req, { session, db, params }) =>
     return json({ ok: true })
   }
 
-  throw badRequest('Acción desconocida.')
+  throw badRequest(L('Acción desconocida.'))
 })

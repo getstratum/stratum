@@ -6,13 +6,14 @@
  * turning off the second factor, new recovery codes): a stolen session
  * must not be a way to guess them without limit.
  */
+import { M } from './i18n.js'
 
 // After this many failed attempts in a row the account is locked for
 // LOCK_MINUTES. The counter resets on a successful sign-in.
 export const MAX_FAILED = 10
 export const LOCK_MINUTES = 15
 
-export const INVALID = 'Email o contraseña incorrectos, o la cuenta está bloqueada por unos minutos.'
+export const INVALID = M('Email o contraseña incorrectos, o la cuenta está bloqueada por unos minutos.')
 
 /**
  * Reserves an attempt before checking anything, atomically: at most
@@ -78,4 +79,4 @@ export async function guardedCheck(db, userId, check) {
   return true
 }
 
-export const LOCKED_IN_SESSION = 'Demasiados intentos fallidos: la cuenta queda bloqueada unos minutos.'
+export const LOCKED_IN_SESSION = M('Demasiados intentos fallidos: la cuenta queda bloqueada unos minutos.')

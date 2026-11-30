@@ -10,6 +10,7 @@ export const dynamic = 'force-dynamic'
 import { route, readJson, json, badRequest } from '../../../lib/route.js'
 import { audit } from '../../../lib/audit.js'
 import { issuer, newClientId, newClientSecret, CLIENT_COLUMNS as COLUMNS, parseRedirectUris, parseAppName } from '../../../lib/oidc.js'
+import { L } from '../../../lib/i18n.js'
 
 export const GET = route('apps.read', async (req, { session, db }) => {
   const { rows } = await db.query(
@@ -23,10 +24,10 @@ export const POST = route('apps.manage', async (req, { session, db }) => {
   const body = await readJson(req)
   const name = parseAppName(body.name)
   const uris = parseRedirectUris(body.redirectUris)
-  if (body.requireMfa !== undefined && typeof body.requireMfa !== 'boolean') throw badRequest('requireMfa tiene que ser true o false.')
-  if (body.usageReports !== undefined && typeof body.usageReports !== 'boolean') throw badRequest('usageReports tiene que ser true o false.')
-  if (body.historyAudit !== undefined && typeof body.historyAudit !== 'boolean') throw badRequest('historyAudit tiene que ser true o false.')
-  if (body.consoleLink !== undefined && typeof body.consoleLink !== 'boolean') throw badRequest('consoleLink tiene que ser true o false.')
+  if (body.requireMfa !== undefined && typeof body.requireMfa !== 'boolean') throw badRequest(L('requireMfa tiene que ser true o false.'))
+  if (body.usageReports !== undefined && typeof body.usageReports !== 'boolean') throw badRequest(L('usageReports tiene que ser true o false.'))
+  if (body.historyAudit !== undefined && typeof body.historyAudit !== 'boolean') throw badRequest(L('historyAudit tiene que ser true o false.'))
+  if (body.consoleLink !== undefined && typeof body.consoleLink !== 'boolean') throw badRequest(L('consoleLink tiene que ser true o false.'))
   const id = newClientId()
   const secret = newClientSecret()
   const { rows: [app] } = await db.query(

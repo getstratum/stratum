@@ -1,3 +1,4 @@
+import { L } from './i18n.js'
 /**
  * lib/authz.js — the console's roles and what each one may do.
  *
@@ -67,7 +68,7 @@ export const PERMISSIONS = {
 /** The scope `role` has for `permission`, or null. */
 export function scopeFor(role, permission) {
   const p = PERMISSIONS[permission]
-  if (!p) throw new Error(`unknown permission: ${permission}`)
+  if (!p) throw new Error(L('unknown permission: {permission}', { permission }))
   return p[role] ?? null
 }
 

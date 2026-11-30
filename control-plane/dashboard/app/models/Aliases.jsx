@@ -8,6 +8,7 @@ import { useState } from 'react'
 import Modal, { Field, Input, Btn } from '../../components/Modal'
 import { allowedBy } from '../../lib/catalog'
 import { KINDS, KIND_LABELS, kindOf } from '../../lib/model-kind'
+import { L } from '../../lib/i18n.js'
 
 const MAX = 4
 const formatOf = (provider) => (provider === 'anthropic' ? 'anthropic' : 'openai')
@@ -42,19 +43,19 @@ function AliasModal({ alias, options, onClose, onSaved }) {
   // A model typed in "Otro": checked, then added (button or Enter).
   function addTyped() {
     const v = typed.trim()
-    if (!TYPED_RE.test(v)) return setError('Escribí proveedor/modelo, por ejemplo groq/llama-3.3-70b.')
+    if (!TYPED_RE.test(v)) return setError(L('Escribí proveedor/modelo, por ejemplo groq/llama-3.3-70b.'))
     const [provider, ...rest] = v.split('/')
     const t = { provider, model: rest.join('/') }
-    if (provider === 'stratum') return setError('stratum/… es una ruta, no un modelo.')
-    if (targets.some(x => keyOf(x) === keyOf(t))) return setError('Ese modelo ya está en la ruta.')
-    if (format && formatOf(provider) !== format) return setError('Anthropic y los demás proveedores usan formatos de API distintos: la ruta va solo a uno de los dos.')
-    if (targets.length && kindOfTarget(t) !== kind) return setError(`La ruta es de ${KIND_LABELS[kind].toLowerCase()}: ${v} es de ${KIND_LABELS[kindOfTarget(t)].toLowerCase()}.`)
+    if (provider === 'stratum') return setError(L('stratum/… es una ruta, no un modelo.'))
+    if (targets.some(x => keyOf(x) === keyOf(t))) return setError(L('Ese modelo ya está en la ruta.'))
+    if (format && formatOf(provider) !== format) return setError(L('Anthropic y los demás proveedores usan formatos de API distintos: la ruta va solo a uno de los dos.'))
+    if (targets.length && kindOfTarget(t) !== kind) return setError(L('La ruta es de {v1}: {v} es de {v3}.', { v1: KIND_LABELS[kind].toLowerCase(), v, v3: KIND_LABELS[kindOfTarget(t)].toLowerCase() }))
     setError(''); setTargets(ts => [...ts, t]); setTyped('')
   }
 
   async function save() {
     // Something typed and not added would be lost without a word: say so.
-    if (typed.trim()) return setError(`Agregá ${typed.trim()} con "Agregar este", o borralo, antes de guardar.`)
+    if (typed.trim()) return setError(L('Agregá {v1} con "Agregar este", o borralo, antes de guardar.', { v1: typed.trim() }))
     setSaving(true); setError('')
     const res = await fetch(editing ? `/api/model-aliases/${encodeURIComponent(alias.name)}` : '/api/model-aliases', {
       method: editing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
@@ -62,27 +63,27 @@ function AliasModal({ alias, options, onClose, onSaved }) {
     })
     const data = await res.json().catch(() => ({}))
     setSaving(false)
-    if (!res.ok) return setError(data.message ?? 'No se pudo guardar.')
+    if (!res.ok) return setError(data.message ?? L('No se pudo guardar.'))
     onSaved()
   }
 
   return (
-    <Modal title={editing ? `Ruta stratum/${alias.name}` : 'Nueva ruta'} onClose={onClose} width="max-w-xl">
+    <Modal title={editing ? L('Ruta stratum/{name}', { name: alias.name }) : L('Nueva ruta')} onClose={onClose} width="max-w-xl">
       <div className="space-y-4">
         {!editing && (
-          <Field label="Nombre" hint="Lo que piden las aplicaciones y los agentes: stratum/nombre. Minúsculas, números, punto y guiones.">
+          <Field label={L('Nombre')} hint={L('Lo que piden las aplicaciones y los agentes: stratum/nombre. Minúsculas, números, punto y guiones.')}>
             <Input id="alias-name" value={name} onChange={e => setName(e.target.value.toLowerCase())} placeholder="rapido" autoFocus />
           </Field>
         )}
-        <Field label="Para qué es" hint="Opcional. Lo ven quienes eligen la ruta.">
-          <Input id="alias-description" value={description} onChange={e => setDescription(e.target.value)} placeholder="Respuestas cortas y baratas" />
+        <Field label={L('Para qué es')} hint={L('Opcional. Lo ven quienes eligen la ruta.')}>
+          <Input id="alias-description" value={description} onChange={e => setDescription(e.target.value)} placeholder={L('Respuestas cortas y baratas')} />
         </Field>
 
         <div className="space-y-2">
-          <span className="block text-xs font-semibold text-muted uppercase tracking-wide">Modelos, en orden</span>
-          {targets.length === 0 && <p className="text-sm text-muted">Elegí el primer modelo abajo.</p>}
+          <span className="block text-xs font-semibold text-muted uppercase tracking-wide">{L('Modelos, en orden')}</span>
+          {targets.length === 0 && <p className="text-sm text-muted">{L('Elegí el primer modelo abajo.')}</p>}
           {targets.length === 0 && kinds.length > 1 && (
-            <div role="group" aria-label="Tipo de modelo" className="flex flex-wrap gap-1.5">
+            <div role="group" aria-label={L('Tipo de modelo')} className="flex flex-wrap gap-1.5">
               {kinds.map(k => (
                 <button key={k} type="button" onClick={() => setPickedKind(k)} aria-pressed={kind === k}
                   className={`min-h-[32px] px-3 rounded-full text-xs border ${kind === k
@@ -92,14 +93,14 @@ function AliasModal({ alias, options, onClose, onSaved }) {
               ))}
             </div>
           )}
-          <ol className="space-y-1.5" aria-label="Modelos de la ruta">
+          <ol className="space-y-1.5" aria-label={L('Modelos de la ruta')}>
             {targets.map((t, i) => (
               <li key={keyOf(t)} className="flex items-center gap-2 text-sm">
                 <span className="w-5 text-right text-muted tabular">{i + 1}.</span>
                 <span className="flex-1 min-w-0 truncate font-mono text-strong">{keyOf(t)}</span>
-                <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Subir ${keyOf(t)}`} className="px-2 h-8 rounded border border-border disabled:opacity-30">↑</button>
-                <button type="button" onClick={() => move(i, 1)} disabled={i === targets.length - 1} aria-label={`Bajar ${keyOf(t)}`} className="px-2 h-8 rounded border border-border disabled:opacity-30">↓</button>
-                <button type="button" onClick={() => setTargets(ts => ts.filter((_, j) => j !== i))} aria-label={`Quitar ${keyOf(t)}`} className="px-2 h-8 rounded border border-border text-err">✕</button>
+                <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={L('Subir {name}', { name: keyOf(t) })} className="px-2 h-8 rounded border border-border disabled:opacity-30">↑</button>
+                <button type="button" onClick={() => move(i, 1)} disabled={i === targets.length - 1} aria-label={L('Bajar {name}', { name: keyOf(t) })} className="px-2 h-8 rounded border border-border disabled:opacity-30">↓</button>
+                <button type="button" onClick={() => setTargets(ts => ts.filter((_, j) => j !== i))} aria-label={L('Quitar {name}', { name: keyOf(t) })} className="px-2 h-8 rounded border border-border text-err">✕</button>
               </li>
             ))}
           </ol>
@@ -107,36 +108,32 @@ function AliasModal({ alias, options, onClose, onSaved }) {
             <>
             <div className="flex gap-2">
               {/* Choosing a model adds it: no second step to forget. */}
-              <label htmlFor="alias-pick" className="sr-only">Modelo para agregar</label>
+              <label htmlFor="alias-pick" className="sr-only">{L('Modelo para agregar')}</label>
               <select id="alias-pick" value="" onChange={e => {
                 const o = options.find(x => keyOf(x) === e.target.value)
                 if (o) { setError(''); setTargets(ts => [...ts, { provider: o.provider, model: o.model }]) }
               }}
                       className="flex-1 min-w-0 bg-card border border-border rounded-lg px-3 h-10 text-sm text-strong">
-                <option value="">{targets.length ? 'Si ese falla, probar con…' : 'Elegí un modelo'}</option>
+                <option value="">{targets.length ? L('Si ese falla, probar con…') : L('Elegí un modelo')}</option>
                 {choices.map(o => <option key={keyOf(o)} value={keyOf(o)}>{o.name} · {o.provider}</option>)}
               </select>
             </div>
             <div className="flex gap-2">
-              <label htmlFor="alias-typed" className="sr-only">Otro modelo</label>
-              <input id="alias-typed" value={typed} onChange={e => setTyped(e.target.value)} placeholder="Otro: proveedor/modelo"
+              <label htmlFor="alias-typed" className="sr-only">{L('Otro modelo')}</label>
+              <input id="alias-typed" value={typed} onChange={e => setTyped(e.target.value)} placeholder={L('Otro: proveedor/modelo')}
                      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addTyped() } }}
                      className="flex-1 min-w-0 bg-card border border-border-strong rounded-md px-3 h-10 text-sm text-strong placeholder-subtle" />
-              <Btn variant="secondary" disabled={!TYPED_RE.test(typed.trim())} onClick={addTyped}>Agregar este</Btn>
+              <Btn variant="secondary" disabled={!TYPED_RE.test(typed.trim())} onClick={addTyped}>{L('Agregar este')}</Btn>
             </div>
             </>
           )}
-          <p className="text-xs text-subtle">
-            Cada pedido va al primer modelo que la política del equipo permite. Si su proveedor falla o está pausado, el
-            gateway prueba el siguiente, antes de mandarle nada a la aplicación. Hasta {MAX} modelos, del mismo tipo, y
-            todos de Anthropic o todos de los demás proveedores: usan formatos de API distintos.
-          </p>
+          <p className="text-xs text-subtle">{L('Cada pedido va al primer modelo que la política del equipo permite. Si su proveedor falla o está pausado, el gateway prueba el siguiente, antes de mandarle nada a la aplicación. Hasta {MAX} modelos, del mismo tipo, y todos de Anthropic o todos de los demás proveedores: usan formatos de API distintos.', { MAX })}</p>
         </div>
 
         {error && <p className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">
-          <Btn variant="secondary" onClick={onClose}>Cancelar</Btn>
-          <Btn disabled={saving || targets.length === 0 || (!editing && !name)} onClick={save}>{saving ? 'Guardando…' : 'Guardar'}</Btn>
+          <Btn variant="secondary" onClick={onClose}>{L('Cancelar')}</Btn>
+          <Btn disabled={saving || targets.length === 0 || (!editing && !name)} onClick={save}>{saving ? L('Guardando…') : L('Guardar')}</Btn>
         </div>
       </div>
     </Modal>
@@ -164,7 +161,7 @@ export default function Aliases({ aliases, catalog, configured, policies, canMan
     setError('')
     const res = await fetch(`/api/model-aliases/${encodeURIComponent(a.name)}`, { method: 'DELETE' })
     const data = await res.json().catch(() => ({}))
-    if (!res.ok) return setError(data.message ?? 'No se pudo borrar.')
+    if (!res.ok) return setError(data.message ?? L('No se pudo borrar.'))
     onChanged()
   }
 
@@ -172,18 +169,16 @@ export default function Aliases({ aliases, catalog, configured, policies, canMan
     <section aria-labelledby="aliases" className="bg-card border border-border rounded-[10px] px-5 py-4 space-y-3" data-testid="aliases">
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex-1 min-w-0 space-y-1">
-          <h2 id="aliases" className="text-sm font-semibold text-strong">Rutas</h2>
+          <h2 id="aliases" className="text-sm font-semibold text-strong">{L('Rutas')}</h2>
           <p className="text-sm text-muted max-w-3xl">
-            Un nombre que piden las aplicaciones y los agentes (<code className="font-mono text-default">stratum/rapido</code>) y
-            los modelos a los que va, en orden: si el proveedor del primero falla, el gateway prueba el siguiente. Cambiar
-            los modelos de una ruta cambia el de todas las aplicaciones que la usan, sin tocarlas.
+            {L('Un nombre que piden las aplicaciones y los agentes (')}<code className="font-mono text-default">{L('stratum/rapido')}</code>{L(') y los modelos a los que va, en orden: si el proveedor del primero falla, el gateway prueba el siguiente. Cambiar los modelos de una ruta cambia el de todas las aplicaciones que la usan, sin tocarlas.')}
           </p>
         </div>
-        {canManage && <Btn onClick={() => setEditing({})}>Nueva ruta</Btn>}
+        {canManage && <Btn onClick={() => setEditing({})}>{L('Nueva ruta')}</Btn>}
       </div>
       {error && <p role="alert" className="text-xs text-err bg-err-light rounded-md px-3 py-2">{error}</p>}
       {aliases.length === 0 ? (
-        <p className="text-sm text-muted">Todavía no hay rutas.</p>
+        <p className="text-sm text-muted">{L('Todavía no hay rutas.')}</p>
       ) : (
         <ul className="divide-y divide-border">
           {aliases.map(a => {
@@ -210,13 +205,13 @@ export default function Aliases({ aliases, catalog, configured, policies, canMan
                     ))}
                   </p>
                   <p className="text-xs text-subtle">
-                    {teams.length ? `Políticas que permiten alguno de sus modelos: ${teams.map(p => p.name).join(', ')}` : 'Ninguna política permite sus modelos todavía.'}
+                    {teams.length ? L('Políticas que permiten alguno de sus modelos: {v1}', { v1: teams.map(p => p.name).join(', ') }) : L('Ninguna política permite sus modelos todavía.')}
                   </p>
                 </div>
                 {canManage && (
                   <div className="flex gap-2">
-                    <Btn variant="secondary" onClick={() => setEditing(a)}>Editar</Btn>
-                    <Btn variant="danger" onClick={() => remove(a)} aria-label={`Borrar stratum/${a.name}`}>Borrar</Btn>
+                    <Btn variant="secondary" onClick={() => setEditing(a)}>{L('Editar')}</Btn>
+                    <Btn variant="danger" onClick={() => remove(a)} aria-label={L('Borrar {name}', { name: `stratum/${a.name}` })}>{L('Borrar')}</Btn>
                   </div>
                 )}
               </li>

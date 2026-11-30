@@ -22,6 +22,8 @@ import { HttpError } from './http-error.js'
 import { hashPassword, passwordProblem } from './password.js'
 import { assertRoom, lockKey } from './org-limits.js'
 import { alertConfig, deliver } from './alert-delivery.js'
+import { L, tr, M } from './i18n.js'
+import { withLocale } from './locale-server.js'
 
 // lib/sso.js imports lib/route.js, which needs Next.js.
 const passwordRefused = async (...args) => (await import('./sso.js')).passwordRefused(...args)
@@ -31,7 +33,7 @@ const PREFIX = 'stinv_'
 const hash = (raw) => createHash('sha256').update(raw).digest('hex')
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-const ROLE_NAMES = { owner: 'Owner', admin: 'Admin', team_manager: 'gestor de equipo', auditor: 'Auditor', member: 'integrante' }
+const ROLE_NAMES = tr({ owner: M('Owner'), admin: M('Admin'), team_manager: M('gestor de equipo'), auditor: M('Auditor'), member: M('integrante') })
 
 /**
  * Where links point: STRATUM_CONSOLE_URL, or else the address the request
@@ -41,14 +43,14 @@ const ROLE_NAMES = { owner: 'Owner', admin: 'Admin', team_manager: 'gestor de eq
 export function baseUrl(req, env = process.env) {
   const fixed = (env.STRATUM_CONSOLE_URL ?? '').trim().replace(/\/+$/, '')
   if (fixed) return fixed
-  if (!req) throw new HttpError(500, 'no_console_url', 'Falta STRATUM_CONSOLE_URL: sin ella no se puede armar el enlace.')
+  if (!req) throw new HttpError(500, 'no_console_url', L('Falta STRATUM_CONSOLE_URL: sin ella no se puede armar el enlace.'))
   return new URL(req.url).origin
 }
 
 export const linkFor = (base, raw) => `${base}/invite#${raw}`
 
 const invalid = () => new HttpError(410, 'invitation_invalid',
-  'La invitación no sirve: ya se usó, venció o la reemplazaron por otra. Pedile una nueva a quien te invitó.')
+  L('La invitación no sirve: ya se usó, venció o la reemplazaron por otra. Pedile una nueva a quien te invitó.'))
 
 /**
  * Creates an invitation, replacing the open one for the same email in the
@@ -57,18 +59,18 @@ const invalid = () => new HttpError(410, 'invitation_invalid',
  */
 export async function createInvitation(db, { orgId, email, role = 'owner', teamId = null, invitedBy }) {
   const e = typeof email === 'string' ? email.trim().toLowerCase() : ''
-  if (!EMAIL_RE.test(e) || e.length > 254) throw new HttpError(400, 'bad_email', 'Email inválido.')
-  if (!ROLE_NAMES[role]) throw new HttpError(400, 'bad_role', 'Rol inválido.')
-  if (role === 'team_manager' && !teamId) throw new HttpError(400, 'team_required', 'Un gestor de equipo necesita un equipo.')
+  if (!EMAIL_RE.test(e) || e.length > 254) throw new HttpError(400, 'bad_email', L('Email inválido.'))
+  if (!ROLE_NAMES[role]) throw new HttpError(400, 'bad_role', L('Rol inválido.'))
+  if (role === 'team_manager' && !teamId) throw new HttpError(400, 'team_required', L('Un gestor de equipo necesita un equipo.'))
   await db.query('BEGIN')
   try {
-    const { rows: [org] } = await db.query('SELECT id, name, status, delete_after FROM organizations WHERE id = $1', [orgId])
-    if (!org) throw new HttpError(404, 'not_found', 'La organización no existe.')
+    const { rows: [org] } = await db.query('SELECT id, name, status, delete_after, locale FROM organizations WHERE id = $1', [orgId])
+    if (!org) throw new HttpError(404, 'not_found', L('La organización no existe.'))
     if (org.status !== 'active' || org.delete_after) {
-      throw new HttpError(409, 'org_unavailable', 'La organización está suspendida: nadie de ella puede entrar, así que no se invita a nadie.')
+      throw new HttpError(409, 'org_unavailable', L('La organización está suspendida: nadie de ella puede entrar, así que no se invita a nadie.'))
     }
     const { rows: [taken] } = await db.query('SELECT 1 FROM users WHERE lower(email) = $1', [e])
-    if (taken) throw new HttpError(409, 'email_taken', 'Ya existe una cuenta con ese email.')
+    if (taken) throw new HttpError(409, 'email_taken', L('Ya existe una cuenta con ese email.'))
     await db.query(
       `UPDATE invitations SET revoked_at = now()
         WHERE org_id = $1 AND lower(email) = $2 AND accepted_at IS NULL AND revoked_at IS NULL`, [org.id, e])
@@ -79,7 +81,7 @@ export async function createInvitation(db, { orgId, email, role = 'owner', teamI
        RETURNING id, expires_at`,
       [org.id, e, role, teamId, hash(raw), invitedBy, TTL_HOURS])
     await db.query('COMMIT')
-    return { id: inv.id, email: e, role, orgName: org.name, expiresAt: inv.expires_at, raw }
+    return { id: inv.id, email: e, role, orgName: org.name, orgLocale: org.locale, expiresAt: inv.expires_at, raw }
   } catch (err) {
     await db.query('ROLLBACK').catch(() => {})
     throw err
@@ -90,15 +92,15 @@ export async function createInvitation(db, { orgId, email, role = 'owner', teamI
 export function invitationMessage({ orgName, role, link, expiresAt }) {
   const until = new Date(expiresAt).toISOString().replace('T', ' ').slice(0, 16)
   return {
-    subject: `Te invitaron a ${orgName} en Stratum`,
+    subject: L('Te invitaron a {orgName} en Stratum', { orgName }),
     text: [
-      `Te invitaron a la organización ${orgName} en Stratum, como ${ROLE_NAMES[role]}.`,
+      L('Te invitaron a la organización {orgName} en Stratum, como {v2}.', { orgName, v2: ROLE_NAMES[role] }),
       '',
-      'Para entrar, abrí este enlace y elegí tu contraseña:',
+      L('Para entrar, abrí este enlace y elegí tu contraseña:'),
       link,
       '',
-      `Sirve una sola vez, hasta el ${until} (UTC). Nadie más conoce la contraseña que elijas.`,
-      'Si no esperabas esta invitación, ignorá este mensaje.',
+      L('Sirve una sola vez, hasta el {until} (UTC). Nadie más conoce la contraseña que elijas.', { until }),
+      L('Si no esperabas esta invitación, ignorá este mensaje.'),
     ].join('\n'),
   }
 }
@@ -110,8 +112,10 @@ export function invitationMessage({ orgName, role, link, expiresAt }) {
 export async function sendInvitation(inv, link, { cfg = alertConfig(), deps = {} } = {}) {
   if (!cfg.smtpUrl) return { sent: false, reason: 'no_smtp' }
   try {
-    await deliver({ channel: 'email', destination: inv.email },
-      invitationMessage({ orgName: inv.orgName, role: inv.role, link, expiresAt: inv.expiresAt }), cfg, deps)
+    // In the organization's language: the person has not chosen one yet.
+    const message = withLocale(inv.orgLocale, () =>
+      invitationMessage({ orgName: inv.orgName, role: inv.role, link, expiresAt: inv.expiresAt }))
+    await deliver({ channel: 'email', destination: inv.email }, message, cfg, deps)
     return { sent: true }
   } catch (err) {
     return { sent: false, reason: err.message }
@@ -154,7 +158,7 @@ export async function acceptInvitation(pool, { raw, name, password }) {
     // The same lock as adding a person, so the plan's limit holds.
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [lockKey('people', i.org_id)])
     const { rows: [taken] } = await client.query('SELECT 1 FROM users WHERE lower(email) = $1', [i.email])
-    if (taken) throw new HttpError(409, 'email_taken', 'Ya existe una cuenta con ese email: ingresá con ella.')
+    if (taken) throw new HttpError(409, 'email_taken', L('Ya existe una cuenta con ese email: ingresá con ella.'))
     await assertRoom(client, i.org_id, 'people')
 
     const sso = await passwordRefused(client, { email: i.email, orgId: i.org_id, role: i.role })

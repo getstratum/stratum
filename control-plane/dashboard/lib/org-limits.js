@@ -22,31 +22,32 @@
  */
 
 import { HttpError } from './http-error.js'
+import { L } from './i18n.js'
 
 export const MIN_RETENTION_DAYS = 31
 
 // count: how many the organization has now ($1 = org id).
 export const LIMITS = {
   people: {
-    label: n => n === 1 ? 'persona activa' : 'personas activas',
+    label: n => n === 1 ? L('persona activa') : L('personas activas'),
     count: 'SELECT count(*)::int AS n FROM users WHERE org_id = $1 AND COALESCE(is_active, true)',
   },
   agents: {
-    label: n => n === 1 ? 'agente activo' : 'agentes activos',
+    label: n => n === 1 ? L('agente activo') : L('agentes activos'),
     count: 'SELECT count(*)::int AS n FROM agents WHERE org_id = $1 AND COALESCE(is_active, true)',
   },
   teams: {
-    label: n => n === 1 ? 'equipo' : 'equipos',
+    label: n => n === 1 ? L('equipo') : L('equipos'),
     count: 'SELECT count(*)::int AS n FROM teams WHERE org_id = $1',
   },
   gateways: {
     label: n => n === 1 ? 'gateway' : 'gateways',
     count: 'SELECT count(*)::int AS n FROM data_plane_instances WHERE org_id = $1 AND NOT disabled',
   },
-  monthly_tokens:     { label: () => 'tokens por mes' },
-  monthly_budget_usd: { label: () => 'US$ por mes', decimal: true },
-  retention_days:     { label: n => n === 1 ? 'día de retención' : 'días de retención', min: MIN_RETENTION_DAYS },
-  portal_seats:       { label: n => n === 1 ? 'asiento del portal' : 'asientos del portal' },
+  monthly_tokens:     { label: () => L('tokens por mes') },
+  monthly_budget_usd: { label: () => L('US$ por mes'), decimal: true },
+  retention_days:     { label: n => n === 1 ? L('día de retención') : L('días de retención'), min: MIN_RETENTION_DAYS },
+  portal_seats:       { label: n => n === 1 ? L('asiento del portal') : L('asientos del portal') },
 }
 
 // What the organization's plan includes, by name (migration 050): checked
@@ -71,7 +72,7 @@ export function mergeLimits(current, changes) {
   const out = { ...(current ?? {}) }
   for (const [key, raw] of Object.entries(changes ?? {})) {
     const def = LIMITS[key]
-    if (!def) throw new Error(`Unknown limit "${key}". Limits: ${Object.keys(LIMITS).join(', ')}.`)
+    if (!def) throw new Error(L('Unknown limit "{key}". Limits: {v2}.', { key, v2: Object.keys(LIMITS).join(', ') }))
     if (raw === null) { delete out[key]; continue }
     const n = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw
     const ok = typeof n === 'number' && Number.isFinite(n) && n >= 0 && (def.decimal || Number.isInteger(n))
@@ -98,7 +99,7 @@ export async function countAll(db, orgId) {
 
 /** "Fijado por tu plan (Empresa): 25 personas activas", for a limit the organization reached. */
 export function planHint(kind, max, plan) {
-  return `Fijado por tu plan${plan ? ` (${plan})` : ''}: ${max} ${LIMITS[kind].label(max)}.`
+  return L('Fijado por tu plan{v1}: {max} {max2}.', { v1: plan ? ` (${plan})` : '', max, max2: LIMITS[kind].label(max) })
 }
 
 /**
@@ -124,10 +125,10 @@ export async function planState(db, orgId) {
 }
 
 export function planLimitError(kind, max, plan) {
-  const which = plan ? `tu plan (${plan})` : 'tu plan'
+  const which = plan ? L('tu plan ({plan})', { plan }) : L('tu plan')
   return new HttpError(409, 'plan_limit',
-    `Llegaste al límite de ${which}: ${max} ${LIMITS[kind].label(max)}. ` +
-    'Para sumar más, pedile un cambio de plan a quien administra Stratum.')
+    L('Llegaste al límite de {which}: {max} {max2}. ', { which, max, max2: LIMITS[kind].label(max) }) +
+    L('Para sumar más, pedile un cambio de plan a quien administra Stratum.'))
 }
 
 /**

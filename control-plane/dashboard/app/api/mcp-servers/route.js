@@ -14,6 +14,7 @@ import { route, readJson, json, badRequest, conflict, HttpError } from '../../..
 import { audit } from '../../../lib/audit.js'
 import { encryptSecret, secretHint } from '../../../lib/secrets.js'
 import { serverFields } from '../../../lib/mcp.js'
+import { L } from '../../../lib/i18n.js'
 
 export const COLUMNS = `id, name, description, url, auth_header, secret_hint, enabled, updated_by, updated_at`
 // What each server offers, as the gateways last reported it (ADR-0016, from 0.9).
@@ -23,7 +24,7 @@ export function encrypt(value) {
   try {
     return encryptSecret(value)
   } catch {
-    throw new HttpError(500, 'encryption_failed', 'No se pudo cifrar la credencial: revisá STRATUM_ENCRYPTION_KEY.')
+    throw new HttpError(500, 'encryption_failed', L('No se pudo cifrar la credencial: revisá STRATUM_ENCRYPTION_KEY.'))
   }
 }
 
@@ -41,7 +42,7 @@ export const GET = route('providers.read', async (req, { session, db }) => {
 
 export const POST = route('providers.manage', async (req, { session, db }) => {
   const f = serverFields(await readJson(req), { create: true })
-  if (f.secret && !f.authHeader) throw badRequest('Indicá en qué encabezado va la credencial (por ejemplo Authorization).')
+  if (f.secret && !f.authHeader) throw badRequest(L('Indicá en qué encabezado va la credencial (por ejemplo Authorization).'))
   const id = `mcp_${randomBytes(8).toString('hex')}`
   try {
     const { rows: [row] } = await db.query(`
@@ -54,7 +55,7 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
       details: { url: f.url, authHeader: f.authHeader ?? null } })
     return json({ server: row }, 201)
   } catch (err) {
-    if (err.code === '23505') throw conflict(`Ya hay un servidor MCP llamado ${f.name}.`)
+    if (err.code === '23505') throw conflict(L('Ya hay un servidor MCP llamado {name}.', { name: f.name }))
     throw err
   }
 })

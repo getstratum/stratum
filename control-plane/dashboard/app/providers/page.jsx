@@ -5,6 +5,7 @@ import Link from 'next/link'
 import Modal, { Field, Input, Btn } from '../../components/Modal'
 import { allowedBy } from '../../lib/catalog'
 import { formatInterval } from '../../lib/format'
+import { L, tr, intlLocale, M } from '../../lib/i18n.js'
 
 const API = '/api/internal/providers'
 
@@ -18,7 +19,7 @@ async function send(url, method, body) {
 }
 
 function fmtDate(v) {
-  return v ? new Date(v).toLocaleDateString('es-UY', { day: 'numeric', month: 'short' }) : ''
+  return v ? new Date(v).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short' }) : ''
 }
 
 function TestResult({ result }) {
@@ -26,17 +27,17 @@ function TestResult({ result }) {
   return (
     <p role="status" className={`text-xs rounded-lg px-3 py-2 ${result.ok ? 'text-ok bg-ok-light' : 'text-err bg-err-light'}`}>
       {result.message}
-      {result.ok && result.models != null && ` ${result.models} modelos disponibles.`}
+      {result.ok && result.models != null && L(' {models} modelos disponibles.', { models: result.models })}
       {result.ms > 0 && ` (${result.ms} ms)`}
     </p>
   )
 }
 
 // ── Provider picker: search, category and free tier ───────────────────────
-const CATEGORIES = [
-  ['all', 'Todos'], ['lab', 'Laboratorios'], ['inference', 'Inferencia'], ['cloud', 'Nubes'],
-  ['regional', 'Regionales'], ['router', 'Routers'], ['self', 'Propios'],
-]
+const CATEGORIES = tr([
+  ['all', M('Todos')], ['lab', M('Laboratorios')], ['inference', M('Inferencia')], ['cloud', M('Nubes')],
+  ['regional', M('Regionales')], ['router', M('Routers')], ['self', M('Propios')],
+])
 const CATEGORY_LABEL = Object.fromEntries(CATEGORIES)
 const hostOf = (url) => { try { return new URL(url).host } catch { return '' } }
 
@@ -47,7 +48,7 @@ function ProviderPicker({ presets, value, onChange }) {
   const q = query.trim().toLowerCase()
   const options = [
     ...presets,
-    { id: 'custom', label: 'Custom (compatible con OpenAI)', category: 'self', free: false, base: null },
+    { id: 'custom', label: L('Custom (compatible con OpenAI)'), category: 'self', free: false, base: null },
   ].filter(p => (category === 'all' || p.category === category) && (!freeOnly || p.free) &&
     (!q || p.label.toLowerCase().includes(q) || p.id.includes(q) || hostOf(p.base).includes(q)))
   // Counts follow the free-tier filter, so a chip never promises more than it shows.
@@ -59,15 +60,15 @@ function ProviderPicker({ presets, value, onChange }) {
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <input
-          type="search" value={query} onChange={e => setQuery(e.target.value)} aria-label="Buscar proveedor"
-          placeholder="Buscar proveedor…"
+          type="search" value={query} onChange={e => setQuery(e.target.value)} aria-label={L('Buscar proveedor')}
+          placeholder={L('Buscar proveedor…')}
           className="flex-1 min-w-[12rem] h-9 px-3 rounded-md border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-accent"
         />
         <label className="flex items-center gap-1.5 text-xs text-muted">
-          <input type="checkbox" checked={freeOnly} onChange={e => setFreeOnly(e.target.checked)} /> Con plan gratis
+          <input type="checkbox" checked={freeOnly} onChange={e => setFreeOnly(e.target.checked)} /> {L('Con plan gratis')}
         </label>
       </div>
-      <div className="flex flex-wrap gap-1" role="group" aria-label="Categoría">
+      <div className="flex flex-wrap gap-1" role="group" aria-label={L('Categoría')}>
         {CATEGORIES.map(([c, label]) => (
           <button
             key={c} type="button" onClick={() => setCategory(c)} aria-pressed={category === c}
@@ -77,8 +78,8 @@ function ProviderPicker({ presets, value, onChange }) {
           </button>
         ))}
       </div>
-      <ul className="max-h-60 overflow-y-auto border border-border rounded-md divide-y divide-border" aria-label="Proveedores">
-        {options.length === 0 && <li className="px-3 py-3 text-xs text-muted">Ninguno coincide.</li>}
+      <ul className="max-h-60 overflow-y-auto border border-border rounded-md divide-y divide-border" aria-label={L('Proveedores')}>
+        {options.length === 0 && <li className="px-3 py-3 text-xs text-muted">{L('Ninguno coincide.')}</li>}
         {options.map(p => (
           <li key={p.id}>
             <button
@@ -88,10 +89,10 @@ function ProviderPicker({ presets, value, onChange }) {
               <span className="min-w-0">
                 <span className="block text-sm font-medium text-strong truncate">{p.label}</span>
                 <span className="block text-xs text-muted truncate">
-                  {CATEGORY_LABEL[p.category]}{p.base ? ` · ${hostOf(p.base)}` : p.id === 'custom' ? ' · cualquier endpoint' : ' · dirección propia'}
+                  {CATEGORY_LABEL[p.category]}{p.base ? ` · ${hostOf(p.base)}` : p.id === 'custom' ? L(' · cualquier endpoint') : L(' · dirección propia')}
                 </span>
               </span>
-              {p.free && <span className="shrink-0 text-[11px] font-semibold text-ok">Plan gratis</span>}
+              {p.free && <span className="shrink-0 text-[11px] font-semibold text-ok">{L('Plan gratis')}</span>}
             </button>
           </li>
         ))}
@@ -126,79 +127,75 @@ function AddModal({ presets, existing, onClose, onSaved }) {
   }
 
   async function runTest() {
-    setTest({ ok: true, message: 'Probando…', ms: 0 })
+    setTest({ ok: true, message: L('Probando…'), ms: 0 })
     const { data } = await send(`${API}/test`, 'POST', { provider, api_key: form.apiKey })
-    setTest(data.message ? data : { ok: false, message: 'No se pudo probar.', ms: 0 })
+    setTest(data.message ? data : { ok: false, message: L('No se pudo probar.'), ms: 0 })
   }
 
   async function save() {
     setSaving(true); setError('')
     const { ok, data } = await send(API, 'POST', payload())
     setSaving(false)
-    if (!ok) return setError(data.message ?? 'No se pudo guardar.')
+    if (!ok) return setError(data.message ?? L('No se pudo guardar.'))
     onSaved()
   }
 
   return (
-    <Modal title="Agregar proveedor" onClose={onClose}>
+    <Modal title={L('Agregar proveedor')} onClose={onClose}>
       <div className="space-y-4">
-        <Field label="Proveedor">
+        <Field label={L('Proveedor')}>
           <ProviderPicker presets={presets} value={form.kind} onChange={v => set('kind', v)} />
         </Field>
         {preset && (preset.docs || preset.category === 'router') && (
           <div className="text-xs text-muted space-y-1">
             {preset.docs && (
               <p>
-                <a href={preset.docs} target="_blank" rel="noopener noreferrer" className="text-accent hover:text-accent-hover">
-                  Conseguir una API key de {preset.label} ↗
-                </a>
+                <a href={preset.docs} target="_blank" rel="noopener noreferrer" className="text-accent hover:text-accent-hover">{L('Conseguir una API key de {label} ↗', { label: preset.label })}</a>
               </p>
             )}
             {preset.category === 'router' && (
               <p className="text-warn bg-warn-light rounded-lg px-3 py-2">
-                Un router revende acceso a modelos de otros proveedores: los datos pasan también por él. Revisá sus términos antes de habilitarlo.
+                {L('Un router revende acceso a modelos de otros proveedores: los datos pasan también por él. Revisá sus términos antes de habilitarlo.')}
               </p>
             )}
           </div>
         )}
         {custom && (
-          <Field label="Nombre corto" hint={`Los clientes lo usan como modelo "${provider}/<modelo>". Minúsculas, números y guiones.`}>
+          <Field label={L('Nombre corto')} hint={L('Los clientes lo usan como modelo "{provider}/<modelo>". Minúsculas, números y guiones.', { provider })}>
             <Input value={form.customName} onChange={e => set('customName', e.target.value)} placeholder="vllm-interno" />
           </Field>
         )}
-        <Field label="Nombre visible">
-          <Input value={form.displayName} onChange={e => set('displayName', e.target.value)} placeholder={custom ? 'vLLM interno' : preset?.label} />
+        <Field label={L('Nombre visible')}>
+          <Input value={form.displayName} onChange={e => set('displayName', e.target.value)} placeholder={custom ? L('vLLM interno') : preset?.label} />
         </Field>
         <Field
-          label={needsUrl ? 'URL base' : 'URL base (opcional)'}
+          label={needsUrl ? L('URL base') : L('URL base (opcional)')}
           hint={needsUrl
-            ? 'La resuelven los gateways, no la consola: puede ser una dirección interna de tu red.'
-            : `Por defecto ${preset?.base}. Cambiala solo para pasar por un proxy corporativo.`}
+            ? L('La resuelven los gateways, no la consola: puede ser una dirección interna de tu red.')
+            : L('Por defecto {v1}. Cambiala solo para pasar por un proxy corporativo.', { v1: preset?.base })}
         >
           <Input value={form.baseUrl} onChange={e => set('baseUrl', e.target.value)} placeholder={needsUrl ? 'http://vllm.interno:8000' : preset?.base} />
         </Field>
         {form.kind === 'azure' && (
-          <Field label="API version" hint="Por ejemplo 2024-10-21">
+          <Field label={L('API version')} hint={L('Por ejemplo 2024-10-21')}>
             <Input value={form.apiVersion} onChange={e => set('apiVersion', e.target.value)} placeholder="2024-10-21" />
           </Field>
         )}
-        <Field label={preset?.keyRequired === false || custom ? 'API key (opcional)' : 'API key'} hint="Se guarda cifrada. Después solo vas a ver sus últimos 4 caracteres.">
+        <Field label={preset?.keyRequired === false || custom ? L('API key (opcional)') : L('API key')} hint={L('Se guarda cifrada. Después solo vas a ver sus últimos 4 caracteres.')}>
           <Input type="password" autoComplete="off" value={form.apiKey} onChange={e => set('apiKey', e.target.value)} />
         </Field>
 
         {replaces && (
-          <p className="text-xs text-warn bg-warn-light rounded-lg px-3 py-2">
-            Ya hay una configuración de {replaces.provider_label}: guardar la reemplaza (los gateways usan una por proveedor).
-          </p>
+          <p className="text-xs text-warn bg-warn-light rounded-lg px-3 py-2">{L('Ya hay una configuración de {provider_label}: guardar la reemplaza (los gateways usan una por proveedor).', { provider_label: replaces.provider_label })}</p>
         )}
         <TestResult result={test} />
         {error && <p className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
 
         <div className="flex flex-wrap justify-end gap-2 pt-1">
-          {testable && <Btn variant="secondary" onClick={runTest} disabled={!form.apiKey}>Probar conexión</Btn>}
-          <Btn variant="secondary" onClick={onClose}>Cancelar</Btn>
+          {testable && <Btn variant="secondary" onClick={runTest} disabled={!form.apiKey}>{L('Probar conexión')}</Btn>}
+          <Btn variant="secondary" onClick={onClose}>{L('Cancelar')}</Btn>
           <Btn onClick={save} disabled={saving || (custom && !form.customName.trim())}>
-            {saving ? 'Guardando…' : replaces ? 'Reemplazar' : 'Guardar'}
+            {saving ? L('Guardando…') : replaces ? L('Reemplazar') : L('Guardar')}
           </Btn>
         </div>
       </div>
@@ -228,31 +225,31 @@ function EditModal({ provider, onClose, onSaved }) {
     setSaving(true); setError('')
     const { ok, data } = await send(`${API}?id=${provider.id}`, 'PATCH', body)
     setSaving(false)
-    if (!ok) return setError(data.message ?? 'No se pudo guardar.')
+    if (!ok) return setError(data.message ?? L('No se pudo guardar.'))
     onSaved()
   }
 
   return (
-    <Modal title={`Editar ${provider.display_name}`} onClose={onClose}>
+    <Modal title={L('Editar {name}', { name: provider.display_name })} onClose={onClose}>
       <div className="space-y-4">
-        <Field label="Nombre visible">
+        <Field label={L('Nombre visible')}>
           <Input value={form.displayName} onChange={e => set('displayName', e.target.value)} />
         </Field>
-        <Field label="URL base" hint={provider.default_base_url ? `Vacía = ${provider.default_base_url}` : 'Obligatoria para este proveedor.'}>
+        <Field label={L('URL base')} hint={provider.default_base_url ? L('Vacía = {default_base_url}', { default_base_url: provider.default_base_url }) : L('Obligatoria para este proveedor.')}>
           <Input value={form.baseUrl} onChange={e => set('baseUrl', e.target.value)} placeholder={provider.default_base_url ?? ''} />
         </Field>
         {provider.provider === 'azure' && (
-          <Field label="API version">
+          <Field label={L('API version')}>
             <Input value={form.apiVersion} onChange={e => set('apiVersion', e.target.value)} />
           </Field>
         )}
-        <Field label="Reemplazar la API key" hint={provider.api_key_hint ? `Actual: ${provider.api_key_hint}. Vacío = no cambia.` : 'Vacío = no cambia.'}>
+        <Field label={L('Reemplazar la API key')} hint={provider.api_key_hint ? L('Actual: {api_key_hint}. Vacío = no cambia.', { api_key_hint: provider.api_key_hint }) : L('Vacío = no cambia.')}>
           <Input type="password" autoComplete="off" value={form.apiKey} onChange={e => set('apiKey', e.target.value)} />
         </Field>
         {error && <p className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">
-          <Btn variant="secondary" onClick={onClose}>Cancelar</Btn>
-          <Btn onClick={save} disabled={saving}>{saving ? 'Guardando…' : 'Guardar y publicar a gateways'}</Btn>
+          <Btn variant="secondary" onClick={onClose}>{L('Cancelar')}</Btn>
+          <Btn onClick={save} disabled={saving}>{saving ? L('Guardando…') : L('Guardar y publicar a gateways')}</Btn>
         </div>
       </div>
     </Modal>
@@ -275,7 +272,7 @@ export default function ProvidersPage() {
   const load = useCallback(async () => {
     const res = await fetch(API)
     const data = await res.json().catch(() => ({}))
-    if (!res.ok) { setError(data.message ?? 'No se pudieron cargar los proveedores.'); setLoading(false); return }
+    if (!res.ok) { setError(data.message ?? L('No se pudieron cargar los proveedores.')); setLoading(false); return }
     setProviders(data.providers); setPresets(data.presets); setInterval_(data.sync_interval_s ?? 30); setLoading(false)
     const [m, pol] = await Promise.all([
       fetch('/api/models').then(r => (r.ok ? r.json() : [])).catch(() => []),
@@ -302,21 +299,21 @@ export default function ProvidersPage() {
 
   async function toggle(p) {
     const { ok, data } = await send(`${API}?id=${p.id}`, 'PATCH', { enabled: !p.enabled })
-    if (!ok) window.alert(data.message ?? 'No se pudo cambiar.')
+    if (!ok) window.alert(data.message ?? L('No se pudo cambiar.'))
     load()
   }
 
   async function revoke(p) {
-    if (!window.confirm(`¿Revocar ${p.display_name}? Los gateways dejan de usarlo en ${formatInterval(interval)} como máximo y la credencial se descarta.`)) return
+    if (!window.confirm(L('¿Revocar {display_name}? Los gateways dejan de usarlo en {interval} como máximo y la credencial se descarta.', { display_name: p.display_name, interval: formatInterval(interval) }))) return
     const { ok, data } = await send(`${API}?id=${p.id}`, 'DELETE')
-    if (!ok) window.alert(data.message ?? 'No se pudo revocar.')
+    if (!ok) window.alert(data.message ?? L('No se pudo revocar.'))
     load()
   }
 
   async function test(p) {
-    setTests(t => ({ ...t, [p.id]: { ok: true, message: 'Probando…', ms: 0 } }))
+    setTests(t => ({ ...t, [p.id]: { ok: true, message: L('Probando…'), ms: 0 } }))
     const { data } = await send(`${API}/test`, 'POST', { id: p.id })
-    setTests(t => ({ ...t, [p.id]: data.message ? data : { ok: false, message: 'No se pudo probar.', ms: 0 } }))
+    setTests(t => ({ ...t, [p.id]: data.message ? data : { ok: false, message: L('No se pudo probar.'), ms: 0 } }))
     if (data.ok) load() // the models it listed count in Modelos now
   }
 
@@ -326,34 +323,31 @@ export default function ProvidersPage() {
     <div className="px-4 py-6 md:px-10 md:py-8 max-w-6xl">
       <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
         <div className="max-w-2xl">
-          <h1 className="text-[26px] font-semibold text-strong tracking-tight">Proveedores</h1>
-          <p className="text-sm text-muted mt-1">
-            Las credenciales se cifran en el control plane y llegan cifradas a los gateways, que las usan en {formatInterval(interval)} como máximo.
-            Nadie puede volver a verlas: solo reemplazarlas.
-          </p>
+          <h1 className="text-[26px] font-semibold text-strong tracking-tight">{L('Proveedores')}</h1>
+          <p className="text-sm text-muted mt-1">{L('Las credenciales se cifran en el control plane y llegan cifradas a los gateways, que las usan en {interval} como máximo. Nadie puede volver a verlas: solo reemplazarlas.', { interval: formatInterval(interval) })}</p>
         </div>
-        {canManage && <Btn onClick={() => setModal({ add: true })}>Agregar proveedor</Btn>}
+        {canManage && <Btn onClick={() => setModal({ add: true })}>{L('Agregar proveedor')}</Btn>}
       </div>
 
       {error && <p className="text-sm text-err bg-err-light rounded-lg px-4 py-3 mb-4">{error}</p>}
 
-      <div className="relative bg-card border border-border rounded-[10px] overflow-x-auto" tabIndex={0} role="region" aria-label="Proveedores">
+      <div className="relative bg-card border border-border rounded-[10px] overflow-x-auto" tabIndex={0} role="region" aria-label={L('Proveedores')}>
         {loading ? (
-          <p className="p-6 text-sm text-muted">Cargando…</p>
+          <p className="p-6 text-sm text-muted">{L('Cargando…')}</p>
         ) : providers.length === 0 ? (
           <div className="p-8 text-sm text-muted">
-            Todavía no hay proveedores. {canManage ? 'Agregá uno para que los gateways puedan atender requests.' : ''}
+            {L('Todavía no hay proveedores.')} {canManage ? L('Agregá uno para que los gateways puedan atender requests.') : ''}
           </div>
         ) : (
           <table className="stack w-full min-w-[980px] text-sm">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wide text-muted border-b border-border">
-                <th className="px-5 py-3 font-semibold">Conexión</th>
-                <th className="px-4 py-3 font-semibold">Credencial</th>
-                <th className="px-4 py-3 font-semibold">Dirección</th>
-                <th className="px-4 py-3 font-semibold">Modelos</th>
-                <th className="px-4 py-3 font-semibold">Estado</th>
-                <th className="px-5 py-3"><span className="sr-only">Acciones</span></th>
+                <th className="px-5 py-3 font-semibold">{L('Conexión')}</th>
+                <th className="px-4 py-3 font-semibold">{L('Credencial')}</th>
+                <th className="px-4 py-3 font-semibold">{L('Dirección')}</th>
+                <th className="px-4 py-3 font-semibold">{L('Modelos')}</th>
+                <th className="px-4 py-3 font-semibold">{L('Estado')}</th>
+                <th className="px-5 py-3"><span className="sr-only">{L('Acciones')}</span></th>
               </tr>
             </thead>
             <tbody>
@@ -361,38 +355,37 @@ export default function ProvidersPage() {
                 <tr key={p.id} className="border-b border-border last:border-0 align-top">
                   <td className="px-5 py-3.5">
                     <div className="font-semibold text-strong">{p.display_name}</div>
-                    <div className="text-xs text-muted">{p.provider_label} · modelo <code>{p.provider}/…</code></div>
+                    <div className="text-xs text-muted">{p.provider_label} {L('· modelo')} <code>{p.provider}/…</code></div>
                   </td>
                   <td className="px-4 py-3.5">
-                    <code className="text-xs">{p.api_key_hint ?? (p.key_updated_at ? 'sin credencial' : 'configurada')}</code>
+                    <code className="text-xs">{p.api_key_hint ?? (p.key_updated_at ? L('sin credencial') : L('configurada'))}</code>
                     {p.key_updated_by && <div className="text-xs text-muted">{p.key_updated_by} · {fmtDate(p.key_updated_at)}</div>}
                   </td>
                   <td className="px-4 py-3.5 text-xs text-muted break-all">
-                    {p.base_url ?? <span>por defecto</span>}
+                    {p.base_url ?? <span>{L('por defecto')}</span>}
                   </td>
                   <td className="px-4 py-3.5 text-xs">
                     {(() => {
                       const n = modelsOf(p.provider)
                       return n.catalog + n.listed === 0 ? (
-                        <span className="text-muted">Fuera del catálogo: sin precios</span>
+                        <span className="text-muted">{L('Fuera del catálogo: sin precios')}</span>
                       ) : (
                         <div className="space-y-0.5">
-                          {n.catalog > 0 && <div className="text-strong tabular">{n.catalog} en el catálogo</div>}
+                          {n.catalog > 0 && <div className="text-strong tabular">{L('{catalog} en el catálogo', { catalog: n.catalog })}</div>}
                           {n.listed > 0 && (
                             <div className={`tabular ${n.catalog ? 'text-muted' : 'text-strong'}`}
-                                 title="Los que listó la prueba de conexión y el catálogo no tiene: ponéles precio en Modelos para que cuenten en el costo.">
-                              {n.listed} del proveedor, sin precio
-                            </div>
+                                 title={L('Los que listó la prueba de conexión y el catálogo no tiene: ponéles precio en Modelos para que cuenten en el costo.')}>
+                              {L('{listed} del proveedor, sin precio', { listed: n.listed })}</div>
                           )}
-                          <div className="text-muted tabular">{n.allowed} {n.allowed === 1 ? 'permitido' : 'permitidos'} por alguna política</div>
-                          <Link href={`/models?provider=${encodeURIComponent(p.provider)}`} className="text-accent hover:text-accent-hover">Ver modelos</Link>
+                          <div className="text-muted tabular">{n.allowed === 1 ? L('1 permitido por alguna política') : L('{n} permitidos por alguna política', { n: n.allowed })}</div>
+                          <Link href={`/models?provider=${encodeURIComponent(p.provider)}`} className="text-accent hover:text-accent-hover">{L('Ver modelos')}</Link>
                         </div>
                       )
                     })()}
                   </td>
                   <td className="px-4 py-3.5">
                     <span className={`text-xs font-semibold ${p.enabled ? 'text-ok' : 'text-subtle'}`}>
-                      {p.enabled ? '● Habilitado' : '○ Deshabilitado'}
+                      {p.enabled ? L('● Habilitado') : L('○ Deshabilitado')}
                     </span>
                     {tests[p.id] && <div className="mt-2 max-w-xs"><TestResult result={tests[p.id]} /></div>}
                   </td>
@@ -400,13 +393,13 @@ export default function ProvidersPage() {
                     {canManage && (
                       <div className="flex flex-wrap justify-end gap-1">
                         {p.testable && (
-                          <button onClick={() => test(p)} className="text-xs text-accent hover:text-accent-hover px-2 py-1 rounded hover:bg-raised">Probar</button>
+                          <button onClick={() => test(p)} className="text-xs text-accent hover:text-accent-hover px-2 py-1 rounded hover:bg-raised">{L('Probar')}</button>
                         )}
-                        <button onClick={() => setModal({ edit: p })} className="text-xs text-muted hover:text-default px-2 py-1 rounded hover:bg-raised">Editar</button>
+                        <button onClick={() => setModal({ edit: p })} className="text-xs text-muted hover:text-default px-2 py-1 rounded hover:bg-raised">{L('Editar')}</button>
                         <button onClick={() => toggle(p)} className="text-xs text-muted hover:text-default px-2 py-1 rounded hover:bg-raised">
-                          {p.enabled ? 'Deshabilitar' : 'Habilitar'}
+                          {p.enabled ? L('Deshabilitar') : L('Habilitar')}
                         </button>
-                        <button onClick={() => revoke(p)} className="text-xs text-err px-2 py-1 rounded hover:bg-raised">Revocar</button>
+                        <button onClick={() => revoke(p)} className="text-xs text-err px-2 py-1 rounded hover:bg-raised">{L('Revocar')}</button>
                       </div>
                     )}
                   </td>
@@ -418,8 +411,7 @@ export default function ProvidersPage() {
       </div>
 
       <p className="text-xs text-subtle mt-4 max-w-2xl">
-        Los clientes eligen el proveedor con <code>"model": "proveedor/modelo"</code>, por ejemplo <code>anthropic/claude-haiku-4-5</code>.
-        Con un solo proveedor configurado, el nombre del modelo alcanza.
+        {L('Los clientes eligen el proveedor con')} <code>{L('"model": "proveedor/modelo"')}</code>{L(', por ejemplo')} <code>anthropic/claude-haiku-4-5</code>{L('. Con un solo proveedor configurado, el nombre del modelo alcanza.')}
       </p>
 
       {modal?.add && <AddModal presets={presets} existing={providers} onClose={() => setModal(null)} onSaved={done} />}

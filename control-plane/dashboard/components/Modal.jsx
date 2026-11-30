@@ -2,6 +2,7 @@
 
 import { Children, cloneElement, isValidElement, useEffect, useId, useRef } from 'react'
 import PasswordInput from './PasswordInput'
+import { L } from '../lib/i18n.js'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
@@ -58,7 +59,7 @@ export default function Modal({ title, onClose, children, width = 'max-w-lg' }) 
           <button
             type="button"
             onClick={onClose}
-            aria-label="Cerrar"
+            aria-label={L('Cerrar')}
             className="text-muted hover:text-default transition-colors text-lg leading-none"
           >
             ✕

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { getDb } from '../../../lib/db.js'
 import { route, publicRoute, readJson, json } from '../../../lib/route.js'
 import { COOKIE, createSession, revokeSession, cookieOptions } from '../../../lib/session.js'
+import { localeOfUser, setLangCookie } from '../../../lib/locale-server.js'
 import { verifyPassword, needsRehash, hashPassword } from '../../../lib/password.js'
 import { CONSOLE_ROLES, PERMISSIONS, scopeFor } from '../../../lib/authz.js'
 import { audit, clientIp } from '../../../lib/audit.js'
@@ -13,6 +14,7 @@ import { passwordRefused } from '../../../lib/sso.js'
 import { planState } from '../../../lib/org-limits.js'
 import { appHome } from '../../../lib/oidc.js'
 import { effectiveLocale } from '../../../lib/locale.js'
+import { L, LANG_COOKIE } from '../../../lib/i18n.js'
 
 // POST /api/session  { email, password }  → sign in
 //
@@ -45,7 +47,7 @@ export const POST = publicRoute(async (req) => {
       req, orgId: u?.org_id ?? null, actor: u?.email ?? (email.slice(0, 200) || null),
       action: 'session.login', result: 'failed', details: { reason },
     })
-    return json({ error: 'invalid_credentials', message: INVALID }, 401)
+    return json({ error: 'invalid_credentials', message: L(INVALID) }, 401)
   }
 
   if (!u) return refuse('unknown_email')
@@ -61,7 +63,7 @@ export const POST = publicRoute(async (req) => {
   // after a right password, so this says nothing about who has an account.
   if (await passwordRefused(db, { email: u.email, orgId: u.org_id, role: u.role })) {
     await audit(db, { req, orgId: u.org_id, actor: u.email, action: 'session.login', result: 'failed', details: { reason: 'sso_required' } })
-    return json({ error: 'sso_required', message: 'Tu organización ingresa con su proveedor de identidad: usá «Entrar con SSO».' }, 401)
+    return json({ error: 'sso_required', message: L('Tu organización ingresa con su proveedor de identidad: usá «Entrar con SSO».') }, 401)
   }
 
   // Second factor set up: the password only earns a challenge. The attempt
@@ -92,6 +94,7 @@ export const POST = publicRoute(async (req) => {
 
   const res = NextResponse.json({ ok: true, role: u.role, mfa_enrollment_required: enrollmentOnly })
   res.cookies.set(COOKIE, token, cookieOptions())
+  setLangCookie(res, await localeOfUser(db, u.id))
   return res
 })
 
@@ -115,7 +118,7 @@ export const GET = route('org.read', async (req, { session, db }) => {
   const { rows: apps } = session.enrollmentOnly ? { rows: [] } : await db.query(
     `SELECT name, redirect_uris[1] AS uri FROM oidc_clients
       WHERE org_id = $1 AND console_link AND revoked_at IS NULL ORDER BY name LIMIT 10`, [session.orgId])
-  return json({
+  const res = json({
     user: { id: session.userId, email: session.email, name: session.name, role: session.role, teamId: session.teamId,
             locale: lang?.own ?? null, effectiveLocale: effectiveLocale(lang?.own, lang?.org) },
     org:  { id: session.orgId, name: session.orgName, plan: plan.plan, managed: plan.managed, reached: plan.reached,
@@ -124,6 +127,10 @@ export const GET = route('org.read', async (req, { session, db }) => {
     links: apps.map(a => ({ name: a.name, url: appHome(a.uri) })).filter(l => l.url),
     mfa: { enabled: mfa.enabled, required: mfaRequired(session.role), enrollmentRequired: !!session.enrollmentOnly },
   })
+  // Chosen elsewhere (another browser, Mi organización): the pages follow (components/Sidebar.jsx).
+  const eff = effectiveLocale(lang?.own, lang?.org)
+  if (req.cookies?.get(LANG_COOKIE)?.value !== eff) setLangCookie(res, eff)
+  return res
 }, { duringEnrollment: true })
 
 // DELETE /api/session → sign out

@@ -5,6 +5,7 @@ import RequestsLog from '../../components/RequestsLog'
 import DateFilter  from '../../components/DateFilter'
 import { toCSV, downloadCSV, LOG_COLUMNS } from '../../lib/csv'
 import { nf } from '../../lib/format'
+import { L, tr, M } from '../../lib/i18n.js'
 
 const PROVIDER_FILTER = [
   ['anthropic', 'Anthropic'], ['openai', 'OpenAI'], ['gemini', 'Google Gemini'], ['mistral', 'Mistral'],
@@ -12,11 +13,11 @@ const PROVIDER_FILTER = [
   ['together', 'Together AI'], ['azure', 'Azure OpenAI'], ['ollama', 'Ollama'],
 ].map(([slug, label]) => ({ slug, label }))
 
-const STATUS_OPTIONS = [
-  { value: '',        label: 'Todos' },
-  { value: 'success', label: 'Correctos (2xx)' },
-  { value: 'error',   label: 'Con error (4xx/5xx)' },
-]
+const STATUS_OPTIONS = tr([
+  { value: '',        label: M('Todos') },
+  { value: 'success', label: M('Correctos (2xx)') },
+  { value: 'error',   label: M('Con error (4xx/5xx)') },
+])
 
 const LIMIT_OPTIONS = [50, 100, 200, 500]
 
@@ -103,10 +104,10 @@ export default function LogsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-[26px] font-semibold text-strong tracking-tight">Requests</h1>
+          <h1 className="text-[26px] font-semibold text-strong tracking-tight">{L('Requests')}</h1>
           <p className="text-sm text-muted mt-0.5">
-            {loading ? 'Cargando…' : `${nf(logs.length)} ${logs.length === 1 ? 'pedido' : 'pedidos'}${logs.length >= filters.limit ? ` (los ${nf(filters.limit)} más recientes)` : ''}`}
-            {hasFilters && <span className="text-accent-text font-medium ml-1">· filtrado</span>}
+            {loading ? L('Cargando…') : (logs.length === 1 ? L('1 pedido') : L('{n} pedidos', { n: nf(logs.length) })) + (logs.length >= filters.limit ? L(' (los {limit} más recientes)', { limit: nf(filters.limit) }) : '')}
+            {hasFilters && <span className="text-accent-text font-medium ml-1">{L('· filtrado')}</span>}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -119,7 +120,7 @@ export default function LogsPage() {
             <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
               <path d="M6.5 1v8M3.5 6l3 3 3-3M1 10.5h11" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
             </svg>
-            Exportar CSV
+            {L('Exportar CSV')}
           </button>
         </div>
       </div>
@@ -130,37 +131,37 @@ export default function LogsPage() {
 
           {/* Team */}
           <div className="flex-1 min-w-36">
-            <label className="block text-xs text-muted mb-1.5 font-medium">Equipo</label>
-            <select aria-label="Equipo"
+            <label className="block text-xs text-muted mb-1.5 font-medium">{L('Equipo')}</label>
+            <select aria-label={L('Equipo')}
               value={filters.team}
               onChange={e => setFilter('team', e.target.value)}
               className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-raised text-default focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/20"
             >
-              <option value="">Todos los equipos</option>
+              <option value="">{L('Todos los equipos')}</option>
               {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
           </div>
 
           {/* Provider */}
           <div className="flex-1 min-w-36">
-            <label className="block text-xs text-muted mb-1.5 font-medium">Proveedor</label>
-            <select aria-label="Proveedor"
+            <label className="block text-xs text-muted mb-1.5 font-medium">{L('Proveedor')}</label>
+            <select aria-label={L('Proveedor')}
               value={filters.provider}
               onChange={e => setFilter('provider', e.target.value)}
               className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-raised text-default focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/20"
             >
-              <option value="">Todos los proveedores</option>
+              <option value="">{L('Todos los proveedores')}</option>
               {providers.map(p => <option key={p.slug} value={p.slug}>{p.label}</option>)}
             </select>
           </div>
 
           {/* Model */}
           <div className="flex-1 min-w-36">
-            <label className="block text-xs text-muted mb-1.5 font-medium">Modelo</label>
+            <label className="block text-xs text-muted mb-1.5 font-medium">{L('Modelo')}</label>
             <input
               type="text"
-              aria-label="Modelo"
-              placeholder="Buscar modelo…"
+              aria-label={L('Modelo')}
+              placeholder={L('Buscar modelo…')}
               value={modelInput}
               onChange={e => handleModelInput(e.target.value)}
               className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-raised text-default focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/20 placeholder-subtle"
@@ -169,8 +170,8 @@ export default function LogsPage() {
 
           {/* Status */}
           <div className="flex-1 min-w-36">
-            <label className="block text-xs text-muted mb-1.5 font-medium">Estado</label>
-            <select aria-label="Estado"
+            <label className="block text-xs text-muted mb-1.5 font-medium">{L('Estado')}</label>
+            <select aria-label={L('Estado')}
               value={filters.status}
               onChange={e => setFilter('status', e.target.value)}
               className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-raised text-default focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/20"
@@ -181,13 +182,13 @@ export default function LogsPage() {
 
           {/* Limit */}
           <div className="w-28">
-            <label className="block text-xs text-muted mb-1.5 font-medium">Mostrar</label>
-            <select aria-label="Mostrar"
+            <label className="block text-xs text-muted mb-1.5 font-medium">{L('Mostrar')}</label>
+            <select aria-label={L('Mostrar')}
               value={filters.limit}
               onChange={e => setFilter('limit', parseInt(e.target.value))}
               className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-raised text-default focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/20"
             >
-              {LIMIT_OPTIONS.map(n => <option key={n} value={n}>{n} filas</option>)}
+              {LIMIT_OPTIONS.map(n => <option key={n} value={n}>{L('{n} filas', { n })}</option>)}
             </select>
           </div>
 
@@ -200,7 +201,7 @@ export default function LogsPage() {
               }}
               className="text-xs text-muted hover:text-err transition-colors pb-0.5"
             >
-              Limpiar filtros
+              {L('Limpiar filtros')}
             </button>
           )}
         </div>

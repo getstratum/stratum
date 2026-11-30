@@ -45,7 +45,7 @@ export async function loadSession(db, token) {
   const { rows } = await db.query(
     `SELECT s.token_hash, s.user_id, s.org_id, s.last_seen_at, s.enrollment_only,
             u.email, u.name, u.role, u.team_id::text AS team_id,
-            o.name AS org_name
+            o.name AS org_name, COALESCE(u.locale, o.locale) AS locale
        FROM console_sessions s
        JOIN users u         ON u.id = s.user_id
        JOIN organizations o ON o.id = s.org_id
@@ -74,6 +74,8 @@ export async function loadSession(db, token) {
     role:    r.role,
     teamId:  r.team_id,
     enrollmentOnly: r.enrollment_only,
+    // The language in effect (migration 055): the person's, else the organization's.
+    locale:  r.locale ?? 'es',
   }
 }
 

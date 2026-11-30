@@ -17,6 +17,7 @@ import { randomBytes } from 'node:crypto'
 import { hashToken } from './session.js'
 import { badRequest } from './route.js'
 import { SCOPES } from './service-token-scopes.js'
+import { L } from './i18n.js'
 
 export { SCOPES }
 
@@ -39,13 +40,13 @@ export function bearerToken(req) {
 /** { name, scopes, days } from a request body, or a 400. */
 export function parseNewToken(body) {
   const name = typeof body?.name === 'string' ? body.name.trim() : ''
-  if (!name || name.length > 100) throw badRequest('El nombre es obligatorio (hasta 100 caracteres).')
+  if (!name || name.length > 100) throw badRequest(L('El nombre es obligatorio (hasta 100 caracteres).'))
   const scopes = Array.isArray(body?.scopes) ? [...new Set(body.scopes)] : []
-  if (!scopes.length) throw badRequest('Elegí al menos un permiso.')
+  if (!scopes.length) throw badRequest(L('Elegí al menos un permiso.'))
   const unknown = scopes.filter(s => !SCOPES.includes(s))
-  if (unknown.length) throw badRequest(`Permisos que un token no puede tener: ${unknown.join(', ')}.`)
+  if (unknown.length) throw badRequest(L('Permisos que un token no puede tener: {v1}.', { v1: unknown.join(', ') }))
   const days = body?.expiresInDays ?? 90
-  if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) throw badRequest(`El vencimiento va de 1 a ${MAX_DAYS} días.`)
+  if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) throw badRequest(L('El vencimiento va de 1 a {MAX_DAYS} días.', { MAX_DAYS }))
   return { name, scopes: SCOPES.filter(s => scopes.includes(s)), days }
 }
 
