@@ -91,7 +91,18 @@ test('two replicas count together through Valkey', async () => {
   assert.equal(r3.headers.RateLimit, '"default";r=0;t=60')
   const [k] = data.keys()
   assert.match(k, /^stratum:api:rate:[0-9a-f]{32}:2000$/, 'the credential is not in the key, only a hash of it')
+  assert.equal(data.get(k), 4, 'counted in Valkey, not on each replica')
   a.close(); b.close()
+})
+
+test('a Valkey without a password, on database 0: nothing to say before the first command', async () => {
+  resetRateLimits()
+  const { port, data } = await fakeValkey()
+  const a = store(port)
+  const now = 60_000 * 2500
+  assert.equal((await take('k-open', { now, quota: 3, store: a })).ok, true)
+  assert.equal([...data.values()][0], 1, 'it reached Valkey')
+  a.close()
 })
 
 test('Valkey away, wrong or silent: each replica counts on its own, at once', async () => {
@@ -132,12 +143,19 @@ test('against a real Valkey', { skip: process.env.STRATUM_TEST_VALKEY_URL ? fals
   const cfg = valkeyConfig({ ...process.env, STRATUM_VALKEY_URL: process.env.STRATUM_TEST_VALKEY_URL, STRATUM_VALKEY_KEY_PREFIX: `test-${randomUUID()}` })
   const a = new Valkey(cfg)
   const b = new Valkey(cfg)
+  // It answers: a failure here is the connection, not the counting.
+  assert.deepEqual(await a.run([['PING']]), ['PONG'])
   const now = Date.now()
   const key = `token:${randomUUID()}`
   const oks = []
   for (let i = 0; i < 4; i++) oks.push((await take(key, { now, quota: 3, store: i % 2 ? b : a })).ok)
   assert.deepEqual(oks, [true, true, true, false])
-  const [ttl] = await a.run([['TTL', a.key('api', 'rate', 'none')]])
-  assert.equal(ttl, -2)
+  // Counted there, with its expiry; not on each replica (which would also give these answers).
+  const [keys] = await a.run([['KEYS', `${cfg.prefix}:api:rate:*`]])
+  assert.equal(keys.length, 1)
+  const [count, ttl] = await a.run([['GET', keys[0]], ['TTL', keys[0]]])
+  assert.equal(count, '4')
+  assert.ok(ttl > 60 && ttl <= 120, String(ttl))
+  await a.run([['DEL', keys[0]]])
   a.close(); b.close()
 })

@@ -129,6 +129,8 @@ export class Valkey {
       const hello = []
       if (this.cfg.password) hello.push(this.cfg.user ? ['AUTH', this.cfg.user, this.cfg.password] : ['AUTH', this.cfg.password])
       if (this.cfg.db) hello.push(['SELECT', this.cfg.db])
+      // Without a password and on database 0 there is nothing to say first.
+      if (!hello.length) return
       for (const r of await this.send(hello)) if (r instanceof Error) throw new Error(`Valkey: ${r.message}`)
     })
     this.ready.catch(fail)
@@ -169,6 +171,8 @@ export class Valkey {
 
   /** Sends commands as one pipeline; resolves with their replies (Error values for error replies). */
   send(commands) {
+    // No command, no reply to wait for: it would only time out.
+    if (!commands.length) return Promise.resolve([])
     return new Promise((resolve, reject) => {
       const replies = []
       let left = commands.length
