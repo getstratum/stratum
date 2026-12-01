@@ -62,6 +62,15 @@ Back up the database before you upgrade.
   policy, each minute) ([console/webhooks.md](console/webhooks.md#destinations)).
   API v1: `POST /webhook-destinations`.
 
+- **OAuth 2.0 client credentials for the API v1** (migration 059,
+  additive): **Clientes OAuth**, under Acceso, next to service tokens. A
+  client authenticates with a secret or with its own key (private_key_jwt)
+  at `/api/oidc/token` (`grant_type=client_credentials`) and gets a
+  15-minute access token for `/api/v1` with its scopes; revoking it stops
+  its tokens at once ([console/api-v1.md](console/api-v1.md#oauth-20-client-credentials)).
+  Needs `STRATUM_CONSOLE_URL`. Discovery also at
+  `/.well-known/oauth-authorization-server`.
+
 ## From 0.9 to 1.0
 
 - **One chart for demo, non-production and production**

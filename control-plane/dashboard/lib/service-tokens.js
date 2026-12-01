@@ -17,6 +17,7 @@ import { randomBytes } from 'node:crypto'
 import { hashToken } from './session.js'
 import { badRequest } from './route.js'
 import { SCOPES } from './service-token-scopes.js'
+import { isAccessToken, loadClientSession } from './machine-clients.js'
 import { L } from './i18n.js'
 
 export { SCOPES }
@@ -29,12 +30,16 @@ export const EXPIRY_CHOICES = [30, 90, 180, 365]
 // (org.read), anything that holds or hands out a secret of the organization
 // (providers, gateways, applications, SSO) and tokens themselves.
 
-/** A Bearer token that looks like a service token, or null. */
+/**
+ * A Bearer token that looks like a service token, or like an access token
+ * of a machine client (lib/machine-clients.js), or null.
+ */
 export function bearerToken(req) {
   const h = req.headers.get('authorization') ?? ''
   const m = /^bearer\s+(\S+)$/i.exec(h.trim())
-  if (!m || !m[1].startsWith(PREFIX) || m[1].length > 128) return null
-  return m[1]
+  if (!m) return null
+  if (m[1].startsWith(PREFIX) && m[1].length <= 128) return m[1]
+  return isAccessToken(m[1]) ? m[1] : null
 }
 
 /** { name, scopes, days } from a request body, or a 400. */
@@ -70,6 +75,8 @@ export async function createToken(db, { orgId, userId }, { name, scopes, days })
  * minute.
  */
 export async function loadServiceSession(db, raw) {
+  // A machine client's access token acts as a token with its scopes.
+  if (isAccessToken(raw)) return loadClientSession(db, raw)
   if (typeof raw !== 'string' || !raw.startsWith(PREFIX)) return null
   const { rows: [t] } = await db.query(
     `UPDATE service_tokens t

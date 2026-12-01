@@ -1021,6 +1021,49 @@ test('api v1: a service token manages a team through /api/v1, with the contract\
   }
 })
 
+test('oauth: an Owner makes a client; it gets a 15-minute token for /api/v1; revoked, it stops at once', async ({ playwright }) => {
+  const info = (await api('GET', '/api/machine-clients')).body
+  test.skip(!info?.tokenEndpoint, 'the console has no public address (STRATUM_CONSOLE_URL)')
+  await page.goto('/machine-clients')
+  await expect(page.getByTestId('token-endpoint')).toHaveText(info.tokenEndpoint)
+  await page.getByRole('button', { name: '+ Nuevo cliente' }).click()
+  const d = dialog('Nuevo cliente OAuth')
+  await d.getByLabel('Nombre *').fill(`${RUN}-oauth`)
+  await d.getByRole('checkbox', { name: /teams\.read/ }).check()
+  await d.getByRole('button', { name: 'Crear cliente' }).click()
+  const clientId = (await page.getByTestId('revealed-client-id').textContent()).trim()
+  const secret = (await page.getByTestId('revealed-client-secret').textContent()).trim()
+  created.oauth = true
+  expect(clientId).toMatch(/^mc_[0-9a-f]{24}$/)
+  expect(secret).toMatch(/^stcs_/)
+  await page.getByRole('button', { name: 'Ya lo guardé, cerrar' }).click()
+  const row = page.getByTestId('machine-client').filter({ hasText: `${RUN}-oauth` })
+  await expect(row).toContainText(clientId)
+  await expect(row).not.toContainText(secret)
+
+  const client = await playwright.request.newContext({ baseURL: env('STRATUM_E2E_CONSOLE_URL') })
+  try {
+    const t = await client.post('/api/oidc/token', {
+      headers: { authorization: `Basic ${Buffer.from(`${clientId}:${secret}`).toString('base64')}` },
+      form: { grant_type: 'client_credentials' },
+    })
+    expect(t.status()).toBe(200)
+    const token = await t.json()
+    expect(token).toMatchObject({ token_type: 'Bearer', expires_in: 900, scope: 'teams.read' })
+    const auth = { authorization: `Bearer ${token.access_token}` }
+    expect((await client.get('/api/v1/teams', { headers: auth })).status()).toBe(200)
+    expect((await client.get('/api/v1/users', { headers: auth })).status()).toBe(403)
+
+    await row.getByRole('button', { name: 'Revocar' }).click()
+    await expect(row).toContainText('revocado')
+    expect((await client.get('/api/v1/teams', { headers: auth })).status()).toBe(401)
+  } finally {
+    await client.dispose()
+    const left = (await api('GET', '/api/machine-clients')).body.clients.find((c) => c.client_id === clientId && !c.revoked_at)
+    if (left) await api('DELETE', `/api/machine-clients/${left.id}`)
+  }
+})
+
 // --- webhooks ---------------------------------------------------------------------------
 
 test('webhooks: create one in the console, its secret shown once; a test event arrives signed', async () => {
@@ -1135,7 +1178,7 @@ test('audit log: everything above is recorded, refusals included', async () => {
   for (const text of ['Agregó un proveedor', 'Revocó un proveedor', 'Registró un gateway', 'Rotó el token de un gateway',
     'Dio de baja un gateway', 'Creó una persona', 'Intento sin permiso', 'Cambió su contraseña',
     'Activó la verificación en dos pasos', 'Reinició la verificación en dos pasos de una persona',
-    'Creó un equipo', 'Eliminó un equipo', 'Creó un webhook', 'Eliminó un webhook', ...(IDP ? ['Configuró el ingreso con SSO', 'Quitó el ingreso con SSO'] : [])]) {
+    'Creó un equipo', 'Eliminó un equipo', 'Creó un webhook', 'Eliminó un webhook', ...(created.oauth ? ['Creó un cliente OAuth', 'Revocó un cliente OAuth'] : []), ...(IDP ? ['Configuró el ingreso con SSO', 'Quitó el ingreso con SSO'] : [])]) {
     await expect(page.getByText(text).first(), text).toBeVisible()
   }
   if (GATEWAY) await expect(page.getByText('Revocó la key de un agente').first()).toBeVisible()
@@ -1149,7 +1192,7 @@ test('audit log: everything above is recorded, refusals included', async () => {
 test('on a phone: no page is wider than the screen; tables become one block per row', async () => {
   await page.setViewportSize({ width: 390, height: 844 })
   try {
-    for (const path of ['/', '/providers', '/models', '/gateways', '/users', '/teams', '/policy', '/usage', '/logs', '/alerts', '/webhooks', '/audit', '/account']) {
+    for (const path of ['/', '/providers', '/models', '/gateways', '/users', '/teams', '/policy', '/usage', '/logs', '/alerts', '/webhooks', '/machine-clients', '/audit', '/account']) {
       await page.goto(path)
       await page.waitForLoadState('networkidle')
       const widths = await page.evaluate(() => {
@@ -1178,7 +1221,7 @@ test('accessible: axe finds nothing in the sections and in a modal', async () =>
       `${where}: ${v.id} (${v.impact}) ${n.target.join(' ')} ${JSON.stringify(n.any?.[0]?.data ?? '')} ${n.html.slice(0, 140)}`)))
   }
   for (const path of ['/', '/providers', '/models', '/mcp', '/gateways', '/apps', '/users', '/agents', '/teams', '/policy',
-    '/usage', '/logs', '/alerts', '/sso', '/service-tokens', '/webhooks', '/audit', '/account']) {
+    '/usage', '/logs', '/alerts', '/sso', '/service-tokens', '/machine-clients', '/webhooks', '/audit', '/account']) {
     await page.goto(path)
     await page.waitForLoadState('networkidle')
     await check(path)

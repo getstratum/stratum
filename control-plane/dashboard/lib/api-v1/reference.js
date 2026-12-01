@@ -100,7 +100,8 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0;display:bl
 <h1>${esc(spec.info.title)} <span class="lead">v${esc(spec.info.version)}</span></h1>
 <p class="lead">${esc(spec.info.description)}</p>
 <p>Contract: <a href="/api/v1/openapi.json"><code>/api/v1/openapi.json</code></a> (OpenAPI ${esc(spec.openapi)}).
-Authenticate with <code>Authorization: Bearer stsvc_…</code>, a service token with the scope each operation lists.
+Authenticate with <code>Authorization: Bearer …</code>: a service token (<code>stsvc_…</code>) or an OAuth access token of a machine client
+(<code>grant_type=client_credentials</code> at <code>/api/oidc/token</code>), with the scope each operation lists.
 Errors are <code>application/problem+json</code>; collections come as <code>{ data, next_cursor }</code>; reads carry an <code>ETag</code>;
 POST and PATCH take an <code>Idempotency-Key</code>; every answer says the rate limit in <code>RateLimit</code>.</p>
 <nav>${nav}${events.length ? '<a href="#events">Webhook events</a>' : ''}<a href="#schemas">Schemas</a></nav>

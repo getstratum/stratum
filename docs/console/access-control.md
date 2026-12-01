@@ -159,6 +159,13 @@ A token works only through the [console API v1](api-v1.md) (`/api/v1`),
 whose contract names the permission each operation needs; the console's
 own routes under `/api` refuse it.
 
+**Clientes OAuth** (next to the tokens) are the same with OAuth 2.0
+client credentials: the integration gets a 15-minute access token with a
+secret or with its own key, instead of keeping a token that lasts months
+([api-v1.md](api-v1.md#oauth-20-client-credentials)). The same permissions,
+the same limits, and the same rules: Owners make them, Owners, Admins and
+Auditors see them, and neither a token nor a client makes another.
+
 ## Enforcement
 
 - Every console API route is built with `route(permission, handler)`

@@ -63,7 +63,7 @@ test('each operation asks for the permission its console route checks, and a tok
     assert.notEqual(guard.serviceTokens, false, `${where}: its route keeps service tokens out`)
     assert.ok(SCOPES.includes(guard.permission), `${where}: ${guard.permission} is not a token scope`)
     assert.equal(op['x-stratum-permission'], guard.permission, where)
-    assert.deepEqual(op.security, [{ serviceToken: [guard.permission] }, { consoleSession: [guard.permission] }], where)
+    assert.deepEqual(op.security, [{ serviceToken: [guard.permission] }, { oauth2: [guard.permission] }, { consoleSession: [guard.permission] }], where)
     assert.ok(op.responses.default, `${where}: errors are documented`)
   }
 })
