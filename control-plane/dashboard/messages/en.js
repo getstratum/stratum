@@ -350,6 +350,7 @@ export default {
   "{clash} ya ingresa con el proveedor de otra organización.": "{clash} already signs in with another organization's provider.",
   "Ninguna persona de la organización tiene un correo de esos dominios.": "Nobody in the organization has an email in those domains.",
   "No se pudo leer la configuración del proveedor en {iss}/.well-known/openid-configuration ({message}).": "Could not read the provider's configuration at {iss}/.well-known/openid-configuration ({message}).",
+  "El proveedor dice que su emisor es {theirs}, y en Emisor está {iss}. Escribe en Emisor exactamente el del proveedor.": "The provider says its issuer is {theirs}, and Issuer has {iss}. Type in Issuer exactly the provider's.",
   // app/api/sso/start/route
   "Ese dominio no ingresa con SSO a esta organización.": "That domain does not sign in with SSO to this organization.",
   "Tu organización no tiene ingreso con SSO para ese dominio. Entra con tu contraseña.": "Your organization has no SSO sign-in for that domain. Sign in with your password.",

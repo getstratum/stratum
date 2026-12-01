@@ -84,6 +84,13 @@ test('an issuer with a trailing slash (Auth0) is the same issuer; only the slash
   assert.equal((await verifyIdToken(jwt(claims()), verifyOpts({ iss: `${ISS}/` }))).email, 'ana@acme.com')
   await refuses(verifyIdToken(jwt(claims({ iss: 'https://acme.us.auth0.com/x' })), verifyOpts({ iss })), 'bad_token')
   await refuses(verifyIdToken(jwt(claims({ iss: 'https://acme.us.auth0.com.evil.example' })), verifyOpts({ iss })), 'bad_token')
+  // Another issuer: the message names the one to type.
+  const entraV1 = async () => new Response(JSON.stringify({ issuer: 'https://sts.windows.net/t1/', authorization_endpoint: 'x', token_endpoint: 'x', jwks_uri: 'x' }), { status: 200 })
+  const err = await refuses(sso.providerConfig('https://login.microsoftonline.com/t1', entraV1), 'provider_mismatch')
+  assert.equal(err.issuer, 'https://sts.windows.net/t1/')
+  const said = sso.providerProblem('https://login.microsoftonline.com/t1', err)
+  assert.match(said, /su emisor es https:\/\/sts\.windows\.net\/t1\/, y en Emisor está https:\/\/login\.microsoftonline\.com\/t1/)
+  assert.match(sso.providerProblem('https://x.example', new SsoError('provider_unreachable', 'https://x.example/.well-known/openid-configuration: 404')), /No se pudo leer la configuración del proveedor en https:\/\/x\.example/)
   assert.equal(sso.sameIssuer('https://a.example', 'https://a.example//'), true)
   assert.equal(sso.sameIssuer('https://a.example', 'https://A.example'), false)
   assert.equal(sso.sameIssuer(undefined, 'https://a.example'), false)
