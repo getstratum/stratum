@@ -67,8 +67,9 @@ paga nada) y una organización de demo con cuatro semanas de uso.
   semánticas de GenAI; el mes de cada organización por equipo y modelo
   para Prometheus, Grafana o Datadog, con tableros y reglas de alerta
   ([docs/console/metrics.md](docs/console/metrics.md)); y webhooks
-  firmados (Standard Webhooks, CloudEvents) de alertas, gateways, modelos,
-  personas y la auditoría, con reintentos
+  firmados (Standard Webhooks, CloudEvents) de alertas, límites, rechazos
+  por política, gateways, modelos, personas y la auditoría, con
+  reintentos, también a PagerDuty, Opsgenie y Microsoft Teams
   ([docs/console/webhooks.md](docs/console/webhooks.md)).
 
 **Operación**

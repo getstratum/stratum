@@ -115,8 +115,8 @@ export async function register() {
 
   // Webhooks (lib/webhooks.js): what is due every 5 s, and at once when
   // this replica queues something; replicas share the work (SKIP LOCKED).
-  // Gateways that stopped syncing, every minute; deliveries older than 30
-  // days, every hour.
+  // Gateways that stopped syncing and refusals by policy, every minute;
+  // deliveries older than 30 days, every hour.
   const webhooks = await import('./lib/webhooks.js')
   let sending = false
   let again = false
@@ -144,6 +144,8 @@ export async function register() {
     } catch (err) {
       console.error(`[webhooks] gateway check failed: ${err.message}`)
     }
+    // Requests refused by policy in the last minute, one event per organization.
+    await webhooks.flushRefusals(getDb()).catch(err => console.error(`[webhooks] refusals round failed: ${err.message}`))
   }, 60 * 1000).unref()
   setInterval(() => webhooks.prune(getDb()).catch(err => console.error(`[webhooks] prune failed: ${err.message}`)), 60 * 60 * 1000).unref()
 }

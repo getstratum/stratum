@@ -22,6 +22,7 @@
 
 import { isIP } from 'node:net'
 import { estimate } from './impacts/index.js'
+import { REFUSAL_REASONS, noteRefusals } from './webhooks.js'
 
 export const MAX_RECORDS = 500
 export const MAX_BODY_BYTES = 2 * 1024 * 1024
@@ -145,7 +146,7 @@ export function impactColumns(records) {
  */
 export async function ingest(db, instance, records) {
   if (!records.length) return 0
-  const { rowCount } = await db.query(
+  const { rows: [stored] } = await db.query(
     `WITH r AS (
        SELECT * FROM unnest(
          $3::uuid[], $4::timestamptz[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[],
@@ -158,7 +159,7 @@ export async function ingest(db, instance, records) {
               status, reason, stream, duration_ms, upstream_ms, tokens_in, tokens_out, flags, user_id, labels,
               e_min, e_max, g_min, g_max, w_min, w_max, pe_min, pe_max, ad_min, ad_max, zone, method, alias,
               images, audio_seconds, task, agent_version, cache_write, cache_read, client_ip, user_agent)
-     )
+     ), ins AS (
      INSERT INTO request_logs (
        id, created_at, org_id, team_id, user_id, agent_id, provider, model_id,
        tokens_input, tokens_output, cost_usd, status_code, latency_ms, provider_ms,
@@ -234,7 +235,13 @@ export async function ingest(db, instance, records) {
               AND ((s.cost_per_1k_input_tokens IS NOT NULL AND s.cost_per_1k_output_tokens IS NOT NULL)
                    OR s.cost_per_image IS NOT NULL OR s.cost_per_audio_minute IS NOT NULL)
          ) x ORDER BY rank LIMIT 1) m ON true
-     ON CONFLICT DO NOTHING`,
+     ON CONFLICT DO NOTHING
+     RETURNING team_id, error_message, created_at)
+     -- How many were new, and which of those the gateway refused by policy
+     -- or for a limit (lib/webhooks.js tells it).
+     SELECT (SELECT count(*)::int FROM ins) AS n,
+            COALESCE((SELECT json_agg(json_build_object('team_id', team_id, 'reason', error_message, 'at', created_at))
+                        FROM ins WHERE error_message = ANY($41::text[])), '[]'::json) AS refused`,
     [instance.org_id, instance.id,
      col(records, 'id'), col(records, 'ts'), col(records, 'request_id'), col(records, 'key_id'),
      col(records, 'team_id'), col(records, 'provider'), col(records, 'model'), col(records, 'status'),
@@ -242,9 +249,16 @@ export async function ingest(db, instance, records) {
      col(records, 'tokens_in'), col(records, 'tokens_out'), col(records, 'flags'), col(records, 'user_id'),
      col(records, 'labels'), ...impactColumns(records), col(records, 'alias'),
      col(records, 'images'), col(records, 'audio_seconds'), col(records, 'task'), col(records, 'agent_version'),
-     col(records, 'tokens_cache_write'), col(records, 'tokens_cache_read'), col(records, 'client_ip'), col(records, 'user_agent')])
+     col(records, 'tokens_cache_write'), col(records, 'tokens_cache_read'), col(records, 'client_ip'), col(records, 'user_agent'),
+     REFUSAL_REASONS])
   await db.query('UPDATE data_plane_instances SET last_usage_at = now() WHERE id = $1', [instance.id])
-  return rowCount
+  // What is stored stays stored: a webhook's trouble never makes the
+  // gateway send the batch again.
+  if (stored.refused.length) {
+    await noteRefusals(db, instance.org_id, stored.refused)
+      .catch(err => console.error(`[webhooks] refusals of ${instance.id}: ${err.message}`))
+  }
+  return stored.n
 }
 
 /**

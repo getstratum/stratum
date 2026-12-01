@@ -24,10 +24,13 @@ import net from 'node:net'
 import { encryptSecret, decryptSecret, secretHint } from './secrets.js'
 import { HttpError } from './http-error.js'
 import { L, M, tr } from './i18n.js'
+import { FORMATS, REGIONS, PAGING, PAIRS, KEY_RE, endpoint, eventAllowed, redactUrl, render, FORMAT_LABEL } from './webhook-destinations.js'
 
 // What an organization may subscribe to, and what each one says.
 export const EVENT_TYPES = tr({
   'stratum.alert.triggered':        M('Una alerta de presupuesto o de cuota llegó a su umbral.'),
+  'stratum.limit.exhausted':        M('Un equipo o la organización agotó su presupuesto o su cuota del mes, y los gateways rechazan sus pedidos.'),
+  'stratum.policy.violation':       M('Pedidos rechazados por la política (modelo no permitido, datos sensibles…), sumados por minuto.'),
   'stratum.default_model.degraded': M('El modelo predeterminado de una política dejó de funcionar como está configurado.'),
   'stratum.default_model.recovered': M('El modelo predeterminado de una política volvió a funcionar.'),
   'stratum.model.retiring':         M('Un modelo que la organización usa o permite se retira pronto.'),
@@ -258,18 +261,30 @@ export async function deliverDue(db, { now = null, postImpl = post, log = consol
   now ??= new Date()
   if (!rows.length) return []
   const { rows: subs } = await db.query(`
-    SELECT id, url, enabled, secret_encrypted, previous_secret_encrypted, previous_expires_at, created_at, last_success_at
-      FROM webhook_subscriptions WHERE id = ANY($1::uuid[])`, [[...new Set(rows.map(r => r.subscription_id))]])
+    SELECT s.id, s.url, s.enabled, s.format, s.region, s.secret_encrypted, s.previous_secret_encrypted, s.previous_expires_at,
+           s.created_at, s.last_success_at, o.name AS org_name, o.locale
+      FROM webhook_subscriptions s JOIN organizations o ON o.id = s.org_id WHERE s.id = ANY($1::uuid[])`, [[...new Set(rows.map(r => r.subscription_id))]])
   const byId = new Map(subs.map(s => [s.id, s]))
   return Promise.all(rows.map(d => attempt(db, d, byId.get(d.subscription_id), { now, postImpl, log })))
 }
 
-async function attempt(db, d, sub, { now, postImpl, log }) {
-  if (!sub || !sub.enabled) {
-    await db.query(`UPDATE webhook_deliveries SET status = 'failed', last_error = 'the subscription is off' WHERE id = $1`, [d.id])
-    return { id: d.id, ok: false, error: 'off' }
-  }
+const consoleUrl = () => (process.env.STRATUM_CONSOLE_URL ?? '').trim().replace(/\/+$/, '') || null
+
+/** The request for a delivery: { url, headers, body } or { error }. */
+async function requestFor(d, sub, now) {
   const body = JSON.stringify(d.payload)
+  if (sub.format && sub.format !== 'standard') {
+    let secret
+    try {
+      secret = decryptSecret(sub.secret_encrypted)
+    } catch {
+      return { error: 'the key cannot be decrypted (STRATUM_ENCRYPTION_KEY)' }
+    }
+    const { withLocale } = await import('./locale-server.js')
+    return withLocale(sub.locale, () => render(sub.format, d.payload, {
+      secret, region: sub.region ?? 'us', org: sub.org_name ?? '', consoleUrl: consoleUrl(), locale: sub.locale,
+    }))
+  }
   const ts = Math.floor(now.getTime() / 1000)
   let signature
   try {
@@ -280,17 +295,28 @@ async function attempt(db, d, sub, { now, postImpl, log }) {
       signature += ` ${sign(decryptSecret(sub.previous_secret_encrypted), d.event_id, ts, body)}`
     }
   } catch {
-    signature = null
+    return { error: 'the secret cannot be decrypted (STRATUM_ENCRYPTION_KEY)' }
   }
-  const r = signature
-    ? await postImpl(sub.url, {
+  return {
+    url: sub.url,
+    headers: {
       'content-type': 'application/json',
       'user-agent': 'Stratum-Webhooks/1.0',
       'webhook-id': d.event_id,
       'webhook-timestamp': String(ts),
       'webhook-signature': signature,
-    }, body)
-    : { error: 'the secret cannot be decrypted (STRATUM_ENCRYPTION_KEY)' }
+    },
+    body,
+  }
+}
+
+async function attempt(db, d, sub, { now, postImpl, log }) {
+  if (!sub || !sub.enabled) {
+    await db.query(`UPDATE webhook_deliveries SET status = 'failed', last_error = 'the subscription is off' WHERE id = $1`, [d.id])
+    return { id: d.id, ok: false, error: 'off' }
+  }
+  const request = await requestFor(d, sub, now)
+  const r = request.error ? request : await postImpl(request.url, request.headers, request.body)
   const attempts = d.attempts + 1
   const ok = r.status >= 200 && r.status < 300
   if (ok) {
@@ -356,15 +382,134 @@ export async function checkGateways(db) {
   return { down: down.length, back: back.filter(g => !g.disabled).length }
 }
 
+// ── What the gateways refused ─────────────────────────────────────────────
+
+// A refusal because a monthly limit ran out: [scope, limit].
+export const LIMIT_REASONS = {
+  budget_exceeded: ['team', 'budget'],
+  quota_exceeded: ['team', 'quota'],
+  org_budget_exceeded: ['organization', 'budget'],
+  org_quota_exceeded: ['organization', 'quota'],
+}
+// Refusals by the policy (lib/consumption.js's POLICY_REASONS, but the
+// limits, which have their own event and would refuse everything until the
+// month ends, and a suspended organization, which is the operator's).
+export const VIOLATION_REASONS = [
+  'no_policy', 'team_disabled', 'provider_not_allowed', 'model_not_allowed',
+  'sensitive_data_detected', 'agent_model_mismatch', 'model_disabled',
+]
+export const REFUSAL_REASONS = [...Object.keys(LIMIT_REASONS), ...VIOLATION_REASONS]
+
+/**
+ * Takes the refusals of a batch of usage the console just stored (new rows
+ * only: [{ team_id, reason, at }]). A limit that ran out is told once a
+ * month for each team (or the organization); refusals by policy are added
+ * up for flushRefusals(). Nothing happens without a subscription to them.
+ */
+export async function noteRefusals(db, orgId, refused) {
+  if (!refused?.length) return
+  const { rows: [want] } = await db.query(`
+    SELECT bool_or('stratum.limit.exhausted' = ANY(event_types)) AS limits,
+           bool_or('stratum.policy.violation' = ANY(event_types)) AS violations
+      FROM webhook_subscriptions WHERE org_id = $1 AND enabled`, [orgId])
+  if (want?.limits) {
+    const first = new Map()
+    for (const r of refused) {
+      const l = LIMIT_REASONS[r.reason]
+      if (!l) continue
+      const at = new Date(r.at)
+      const scopeKey = l[0] === 'team' ? r.team_id ?? '' : ''
+      const k = `${l[0]}:${scopeKey}:${l[1]}:${at.toISOString().slice(0, 7)}`
+      if (!first.has(k) || first.get(k).at > at) first.set(k, { ...r, at, scope: l[0], limit: l[1] })
+    }
+    for (const [k, r] of first) {
+      const month = r.at.toISOString().slice(0, 7)
+      const { rows: claimed } = await db.query(`
+        INSERT INTO webhook_notices (org_id, kind, key, period) VALUES ($1, 'limit.exhausted', $2, $3)
+        ON CONFLICT DO NOTHING RETURNING 1`, [orgId, k.slice(0, k.lastIndexOf(':')), month])
+      if (!claimed.length) continue
+      const team = r.scope === 'team' && r.team_id
+        ? (await db.query('SELECT id, name FROM teams WHERE id = $1 AND org_id = $2', [r.team_id, orgId])).rows[0]
+        : null
+      await emit(db, orgId, 'stratum.limit.exhausted', {
+        scope: r.scope, team_id: team?.id ?? null, team: team?.name ?? null, limit: r.limit,
+        reason: r.reason, month, first_refused_at: r.at.toISOString(),
+      }, { subject: team?.id ?? orgId })
+    }
+  }
+  if (want?.violations) {
+    const tally = new Map()
+    for (const r of refused) {
+      if (!VIOLATION_REASONS.includes(r.reason)) continue
+      const k = `${r.team_id ?? ''}\u0000${r.reason}`
+      const at = new Date(r.at)
+      const t = tally.get(k) ?? { team: r.team_id ?? '', reason: r.reason, count: 0, first: at, last: at }
+      t.count++
+      if (at < t.first) t.first = at
+      if (at > t.last) t.last = at
+      tally.set(k, t)
+    }
+    if (!tally.size) return
+    const v = [...tally.values()]
+    await db.query(`
+      INSERT INTO webhook_refusals (org_id, team_key, reason, count, first_at, last_at)
+      SELECT $1, t.team, t.reason, t.count, t.first, t.last
+        FROM unnest($2::text[], $3::text[], $4::int[], $5::timestamptz[], $6::timestamptz[]) AS t(team, reason, count, first, last)
+      ON CONFLICT (org_id, team_key, reason) DO UPDATE
+        SET count = webhook_refusals.count + EXCLUDED.count,
+            first_at = LEAST(webhook_refusals.first_at, EXCLUDED.first_at),
+            last_at = GREATEST(webhook_refusals.last_at, EXCLUDED.last_at)`,
+    [orgId, v.map(x => x.team), v.map(x => x.reason), v.map(x => x.count), v.map(x => x.first), v.map(x => x.last)])
+  }
+}
+
+/**
+ * Sends what was added up since the last round, one event per organization
+ * (stratum.policy.violation), and starts again. Run every minute.
+ */
+export async function flushRefusals(db) {
+  const client = db.connect ? await db.connect() : db
+  try {
+    await client.query('BEGIN')
+    const { rows } = await client.query(`
+      DELETE FROM webhook_refusals RETURNING org_id, team_key, reason, count, first_at, last_at`)
+    const byOrg = new Map()
+    for (const r of rows) byOrg.set(r.org_id, [...(byOrg.get(r.org_id) ?? []), r])
+    const teamIds = [...new Set(rows.map(r => r.team_key).filter(Boolean))]
+    const names = new Map(teamIds.length
+      ? (await client.query('SELECT id::text, name FROM teams WHERE id::text = ANY($1::text[])', [teamIds])).rows.map(t => [t.id, t.name])
+      : [])
+    for (const [orgId, list] of byOrg) {
+      list.sort((a, b) => b.count - a.count)
+      await emit(client, orgId, 'stratum.policy.violation', {
+        since: new Date(Math.min(...list.map(r => r.first_at))).toISOString(),
+        until: new Date(Math.max(...list.map(r => r.last_at))).toISOString(),
+        total: list.reduce((n, r) => n + r.count, 0),
+        refusals: list.slice(0, 50).map(r => ({
+          team_id: r.team_key || null, team: names.get(r.team_key) ?? null, reason: r.reason, count: r.count,
+        })),
+      })
+    }
+    await client.query('COMMIT')
+    return byOrg.size
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {})
+    throw err
+  } finally {
+    if (client !== db) client.release()
+  }
+}
+
 /** Deliveries older than KEEP_DAYS go. */
 export async function prune(db) {
   const { rowCount } = await db.query(`DELETE FROM webhook_deliveries WHERE created_at < now() - make_interval(days => $1)`, [KEEP_DAYS])
+  await db.query(`DELETE FROM webhook_notices WHERE created_at < now() - interval '400 days'`)
   return rowCount
 }
 
 // ── Subscriptions ─────────────────────────────────────────────────────────
 
-export const COLUMNS = `s.id, s.url, s.description, s.event_types, s.secret_hint, s.enabled, s.disabled_reason,
+export const COLUMNS = `s.id, s.format, s.region, s.url, s.description, s.event_types, s.secret_hint, s.enabled, s.disabled_reason,
   s.last_success_at, s.last_failure_at, s.previous_expires_at AS previous_secret_expires_at,
   s.created_by, s.created_at, s.updated_at`
 
@@ -391,13 +536,49 @@ export function sealed(secret) {
 
 const bad = (message) => new HttpError(400, 'bad_request', message)
 
-/** A subscription's fields from a body (camelCase, as the console's routes take them). */
-export function webhookFields(body, { create = false } = {}) {
+/**
+ * A subscription's fields from a body (camelCase, as the console's routes
+ * take them). `current` is the subscription being changed: its format
+ * stays. Out: { format, region, url, key (to keep encrypted), description,
+ * eventTypes, enabled }, each only when given.
+ */
+export function webhookFields(body, { create = false, current = null } = {}) {
   const out = {}
-  if (create || body.url !== undefined) {
-    const problem = urlProblem(body.url)
-    if (problem) throw bad(L(problem))
-    out.url = String(body.url).trim()
+  const format = create ? (body.format ?? 'standard') : current?.format ?? 'standard'
+  if (create) {
+    if (!FORMATS.includes(format)) throw bad(L('format: uno de {v1}.', { v1: FORMATS.join(', ') }))
+    out.format = format
+  } else if (body.format !== undefined && body.format !== format) {
+    throw bad(L('El destino de un webhook no cambia: crea otro.'))
+  }
+  if (PAGING.has(format)) {
+    if (body.url !== undefined && body.url !== null) throw bad(L('{v1} no lleva URL: la consola usa la de su API.', { v1: FORMAT_LABEL[format] }))
+    if (create || (body.region !== undefined && body.region !== null)) {
+      const region = body.region ?? 'us'
+      if (!REGIONS.includes(region)) throw bad(L('region: us o eu.'))
+      out.region = region
+      out.url = endpoint(format, region)
+    }
+    if (create || (body.key !== undefined && body.key !== null && body.key !== '')) {
+      const key = typeof body.key === 'string' ? body.key.trim() : ''
+      if (!KEY_RE.test(key)) throw bad(format === 'pagerduty' ? L('key: la Integration Key del servicio de PagerDuty (Events API v2).') : L('key: la API key de la integración de Opsgenie o Jira Service Management.'))
+      out.key = key
+    }
+  } else {
+    if (body.region !== undefined && body.region !== null) throw bad(L('region es solo para PagerDuty y Opsgenie.'))
+    if (body.key !== undefined && body.key !== null && body.key !== '') throw bad(L('key es solo para PagerDuty y Opsgenie.'))
+    if (create || body.url !== undefined) {
+      const problem = urlProblem(body.url)
+      if (problem) throw bad(L(problem))
+      const url = String(body.url).trim()
+      if (format === 'teams') {
+        // Its sig= is the credential: kept encrypted, shown without it.
+        out.key = url
+        out.url = redactUrl(url)
+      } else {
+        out.url = url
+      }
+    }
   }
   if (body.description !== undefined && body.description !== null) {
     if (typeof body.description !== 'string') throw bad(L('description tiene que ser texto.'))
@@ -408,7 +589,12 @@ export function webhookFields(body, { create = false } = {}) {
     if (!Array.isArray(t) || !t.length || t.some(x => typeof x !== 'string' || !Object.hasOwn(EVENT_TYPES, x))) {
       throw bad(L('eventTypes: una lista de tipos de evento de {v1}.', { v1: Object.keys(EVENT_TYPES).join(', ') }))
     }
-    out.eventTypes = [...new Set(t)]
+    const off = t.filter(x => !eventAllowed(format, x))
+    if (off.length) throw bad(L('{v1} no recibe {v2}.', { v1: FORMAT_LABEL[format], v2: off.join(', ') }))
+    const types = new Set(t)
+    // A paging tool closes what it opened only if it hears it is over.
+    if (PAGING.has(format)) for (const [open, close] of Object.entries(PAIRS)) if (types.has(open)) types.add(close)
+    out.eventTypes = [...types]
   }
   if (body.enabled !== undefined) {
     if (typeof body.enabled !== 'boolean') throw bad(L('enabled tiene que ser true o false.'))

@@ -202,8 +202,15 @@ async function readBody(req, op) {
 
 function legacyBody(op, json) {
   if (op.body) return op.body(json)
-  if (json === undefined) return op.run[1] === 'GET' || op.run[1] === 'DELETE' ? undefined : {}
-  return op.camel ? renameKeys(json, camel) : json
+  if (json === undefined) return op.run[1] === 'GET' || op.run[1] === 'DELETE' ? undefined : (op.force ? { ...op.force } : {})
+  const b = op.camel ? renameKeys(json, camel) : json
+  // What the operation takes that the console's route takes more widely
+  // (createWebhookDestination: not a signed webhook).
+  const refused = op.check?.(b)
+  if (refused) throw new Problem(400, 'bad_request', refused)
+  // What the operation sets whatever the body says (createWebhook: a
+  // signed webhook, never another destination).
+  return op.force && b && typeof b === 'object' && !Array.isArray(b) ? { ...b, ...op.force } : b
 }
 
 // Where a created object can be read: POST /teams → /teams/{id}.
@@ -260,9 +267,12 @@ async function perform(req, url, op, params, headers) {
       out = { status: r.status, raw: r.raw, type: r.type }
     } else {
       out = { status: r.status, body: op.out ? op.out(r.body) : r.body }
-      const reader = r.status === 201 && ITEM_OF.get(op.path)
+      // Where it is read: its collection's item, or `readAt`'s when it is
+      // made elsewhere (POST /webhook-destinations → /webhooks/{id}).
+      const at = op.readAt ?? op.path
+      const reader = r.status === 201 && ITEM_OF.get(at)
       const id = reader && out.body?.[reader.key ?? 'id']
-      if (id != null) headers.Location = `${PREFIX}${op.path}/${encodeURIComponent(id)}`
+      if (id != null) headers.Location = `${PREFIX}${at}/${encodeURIComponent(id)}`
     }
   } catch (err) {
     if (idem) await settle(getDb(), idem, 500).catch(() => {})

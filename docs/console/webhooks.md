@@ -12,6 +12,9 @@ change and test them; Auditor sees them and their deliveries. Through the
 `webhooks.manage` (or `webhooks.read` to look); the contract describes each
 event under `webhooks`.
 
+A subscription can also go to [PagerDuty, Opsgenie or Microsoft
+Teams](#destinations) in their own format, with no code in between.
+
 Alerts' own Slack or email destination ([teams.md](teams.md#alerts)) is
 separate and stays as it is: a webhook is for a system, an alert's
 destination is for people.
@@ -160,6 +163,41 @@ In the chart: `control-plane.console.webhooks.allowNetworks` and
 address; a receiver on another port goes in
 `networkPolicy.consoleEgressPorts`.
 
+## Destinations
+
+**Destino**, when creating one, says what its requests look like. The
+event is the same; what changes is the body and where it goes. They are not
+signed: the tool's own key is the credential, and the console keeps it
+encrypted and never shows it again. Retries, deliveries, **Probar** and
+**Reenviar** work as for a signed webhook. Each one is told in words, in the
+organization's language, with a link to the console when
+`STRATUM_CONSOLE_URL` is set.
+
+| Destino | What you give | What it sends |
+| --- | --- | --- |
+| **PagerDuty** | The service's *Integration Key* (Integrations → Events API v2) and the region, US or EU | Events API v2: `trigger`, with `dedup_key`; `resolve` when the thing is over |
+| **Opsgenie or Jira Service Management** | The *API key* of an API integration, and the region | Alert API: an alert with `alias`; `close` by alias when the thing is over. Atlassian keeps this API after moving Opsgenie into Jira Service Management, so the same subscription works after the move |
+| **Microsoft Teams** | The URL of a workflow with the trigger *When a Teams webhook request is received* (in the channel: Workflows) | An Adaptive Card (1.2) to that URL. Its `sig=` is a credential: the console shows the URL without it |
+
+What belongs together has one key, so the tool updates one incident
+instead of opening one per event: a gateway (`gateway:<id>`), a policy's
+default model (`default-model:<policy>`), a limit in a month, the refusals
+of an hour. With PagerDuty and Opsgenie, `stratum.gateway.recovered` and
+`stratum.default_model.recovered` close what `.unhealthy` and `.degraded`
+opened: subscribing to one adds the other.
+
+| Severity | Events | Opsgenie priority |
+| --- | --- | --- |
+| critical | a gateway not syncing; a default model that cannot work | P1 |
+| error | a limit ran out; a default model that does not work as configured | P2 |
+| warning | an alert; refusals by policy; a model retiring within a week | P3 |
+| info | a model retiring within a month; people; tests | P5 |
+
+`stratum.audit.entry` goes to none of them (one request per audit entry is
+a SIEM's job), and people created or deactivated not to PagerDuty or
+Opsgenie. Through the API v1: `POST /api/v1/webhook-destinations` with
+`format`, `key` or `url`, and `region`; the rest at `/api/v1/webhooks/{id}`.
+
 ## Events
 
 Every event has the envelope above; `data` is what changes. `subject` is
@@ -168,6 +206,8 @@ what the event is about (a team, a policy, a gateway, a person).
 | Type | When | `data` |
 | --- | --- | --- |
 | `stratum.alert.triggered` | A budget or quota alert reached its threshold (once per period, as the alert's own message) | `alert_id`, `alert_type` (`budget`, `quota`), `threshold_pct`, `team_id`, `team`, `used`, `limit`, `pct`, `unit` (`usd`, `tokens`) |
+| `stratum.limit.exhausted` | A team, or the organization, ran out of its monthly budget or token quota and the gateways started refusing its requests: told once a month for each one, at the first refusal | `scope` (`team`, `organization`), `team_id`, `team`, `limit` (`budget`, `quota`), `reason`, `month`, `first_refused_at` |
+| `stratum.policy.violation` | Requests the gateways refused by policy (a model or provider not allowed, sensitive data, a team disabled, ...), added up each minute, one event per minute with any | `since`, `until`, `total`, `refusals` (by team and reason, most first: `team_id`, `team`, `reason`, `count`) |
 | `stratum.default_model.degraded` | A policy's default model stopped working as configured | `policy_id`, `policy`, `default_model`, `state` (`degraded`, `falling_back`, `unusable`), `detail` |
 | `stratum.default_model.recovered` | It works again | the same, `state` `ok`, `detail` null |
 | `stratum.model.retiring` | A model the organization uses or allows is retired within a month, and again within a week | `provider`, `model_id`, `name`, `deprecated_on`, `days`, `stage` (`month`, `week`), `policies`, `routes`, `teams` |
@@ -180,3 +220,9 @@ what the event is about (a team, a policy, a gateway, a person).
 
 An event is queued in the same transaction as what caused it: what is
 rolled back is never sent.
+
+The two events of refusals come from what the gateways report, when the
+console stores it: a gateway that cannot reach the console tells them when
+it can, and they are sent then. `stratum.policy.violation` leaves out the
+limits, which have their own event: once a limit runs out every request is
+refused until the month ends.
