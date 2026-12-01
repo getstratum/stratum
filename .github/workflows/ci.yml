@@ -345,7 +345,7 @@ jobs:
           # pipefail: a chart that refuses to render must fail the step, not
           # hand kubeconform nothing to check.
           set -o pipefail
-          helm dependency update deploy/helm/stratum
+          scripts/helm-deps.sh deploy/helm/stratum
           cd deploy/helm/stratum
           sets=(--set global.domain=stratum.example.com --set bootstrap.orgName=Acme --set bootstrap.ownerEmail=ana@acme.com)
           # The cloud platforms' files are production's (a managed database,
@@ -539,7 +539,7 @@ jobs:
           done
       - name: demo profile
         run: |
-          helm dependency update deploy/helm/stratum
+          scripts/helm-deps.sh deploy/helm/stratum
           images=(--set gateway.image.repository=stratum-gateway --set gateway.image.tag=ci
                   --set control-plane.image.repository=stratum-control-plane --set control-plane.image.tag=ci
                   --set control-plane.migrations.image.repository=stratum-migrations --set control-plane.migrations.image.tag=ci)

@@ -208,7 +208,7 @@ jobs:
           echo "$GH_TOKEN" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
           # The umbrella last: it carries the two charts above inside, and
           # Valkey's and CloudNativePG's from their projects.
-          helm dependency update deploy/helm/stratum
+          scripts/helm-deps.sh deploy/helm/stratum
           for chart in stratum-gateway stratum-control-plane stratum; do
             helm package "deploy/helm/${chart}" --version "$version" --app-version "$version" -d dist
             helm push "dist/${chart}-${version}.tgz" "oci://ghcr.io/${OWNER}/charts" 2>&1 | tee push.log
