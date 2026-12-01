@@ -142,11 +142,26 @@ async function getJson(url, fetchImpl) {
 export const sameIssuer = (a, b) =>
   typeof a === 'string' && typeof b === 'string' && a.replace(/\/+$/, '') === b.replace(/\/+$/, '')
 
+/**
+ * What a person setting up the provider reads when the console cannot use
+ * it: what to change, not only what failed. An issuer that is not the one
+ * the provider says (another tenant, Entra's v1 issuer, a typo) names the
+ * one to type.
+ */
+export function providerProblem(iss, err) {
+  if (err?.code === 'provider_mismatch' && typeof err.issuer === 'string') {
+    return L('El proveedor dice que su emisor es {theirs}, y en Emisor está {iss}. Escribe en Emisor exactamente el del proveedor.', { theirs: err.issuer, iss })
+  }
+  return L('No se pudo leer la configuración del proveedor en {iss}/.well-known/openid-configuration ({message}).', { iss, message: err?.message ?? '' })
+}
+
 export async function providerConfig(iss, fetchImpl = fetch) {
   const hit = S.discovery.get(iss)
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.doc
   const doc = await getJson(`${iss}/.well-known/openid-configuration`, fetchImpl)
-  if (!sameIssuer(doc.issuer, iss)) throw new SsoError('provider_mismatch', `the discovery document says its issuer is ${doc.issuer}`)
+  if (!sameIssuer(doc.issuer, iss)) {
+    throw Object.assign(new SsoError('provider_mismatch', `the discovery document says its issuer is ${doc.issuer}`), { issuer: doc.issuer })
+  }
   for (const k of ['authorization_endpoint', 'token_endpoint', 'jwks_uri']) {
     if (typeof doc[k] !== 'string') throw new SsoError('provider_mismatch', L('the discovery document has no {k}', { k }))
   }

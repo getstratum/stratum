@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic'
 import { route, readJson, json, badRequest } from '../../../lib/route.js'
 import { audit } from '../../../lib/audit.js'
 import { encryptSecret, secretHint, decryptSecret } from '../../../lib/secrets.js'
-import { GOOGLE_ISSUER, callbackUrl, parseDomains, parseIssuer, providerConfig, refusedPublicDomains } from '../../../lib/sso.js'
+import { GOOGLE_ISSUER, callbackUrl, parseDomains, parseIssuer, providerConfig, providerProblem, refusedPublicDomains } from '../../../lib/sso.js'
 import { L } from '../../../lib/i18n.js'
 
 const shape = (r) => r && ({
@@ -62,7 +62,7 @@ export const PUT = route('sso.manage', async (req, { session, db }) => {
   try {
     await providerConfig(iss)
   } catch (err) {
-    throw badRequest(L('No se pudo leer la configuración del proveedor en {iss}/.well-known/openid-configuration ({message}).', { iss, message: err.message }))
+    throw badRequest(providerProblem(iss, err))
   }
 
   const enc = secret ? encryptSecret(secret) : current.client_secret_encrypted
