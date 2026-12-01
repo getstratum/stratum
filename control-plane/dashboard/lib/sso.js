@@ -133,11 +133,20 @@ async function getJson(url, fetchImpl) {
   return res.json()
 }
 
+/**
+ * The same issuer, with or without a trailing slash: the console keeps it
+ * without one, and some providers write it with one (Auth0:
+ * https://<tenant>.auth0.com/), in their discovery document and in every
+ * ID token. Only the slash: the rest must match exactly.
+ */
+export const sameIssuer = (a, b) =>
+  typeof a === 'string' && typeof b === 'string' && a.replace(/\/+$/, '') === b.replace(/\/+$/, '')
+
 export async function providerConfig(iss, fetchImpl = fetch) {
   const hit = S.discovery.get(iss)
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.doc
   const doc = await getJson(`${iss}/.well-known/openid-configuration`, fetchImpl)
-  if (doc.issuer !== iss) throw new SsoError('provider_mismatch', `the discovery document says its issuer is ${doc.issuer}`)
+  if (!sameIssuer(doc.issuer, iss)) throw new SsoError('provider_mismatch', `the discovery document says its issuer is ${doc.issuer}`)
   for (const k of ['authorization_endpoint', 'token_endpoint', 'jwks_uri']) {
     if (typeof doc[k] !== 'string') throw new SsoError('provider_mismatch', L('the discovery document has no {k}', { k }))
   }
@@ -186,7 +195,7 @@ export async function verifyIdToken(token, { iss, clientId, nonce, jwksUri, now 
     : verify(alg, signed, key, sig)
   if (!ok) throw new SsoError('bad_token', L('bad signature'))
   const t = Math.floor(now / 1000)
-  if (claims.iss !== iss) throw new SsoError('bad_token', L('wrong issuer'))
+  if (!sameIssuer(claims.iss, iss)) throw new SsoError('bad_token', L('wrong issuer'))
   const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud]
   if (!aud.includes(clientId)) throw new SsoError('bad_token', L('wrong audience'))
   if (aud.length > 1 && claims.azp !== clientId) throw new SsoError('bad_token', L('wrong authorized party'))
