@@ -13,11 +13,12 @@
 export const dynamic = 'force-dynamic'
 import { getDb } from '../../../../lib/db.js'
 import { publicRoute, readJson, json, notFound } from '../../../../lib/route.js'
+import { startSignIn } from '../../../../lib/signin.js'
 import { verifyPassword, needsRehash, hashPassword } from '../../../../lib/password.js'
 import { reserveAttempt, recordFailure, recordSuccess, INVALID } from '../../../../lib/login.js'
 import { startChallenge, beginSetup } from '../../../../lib/mfa.js'
 import { qrSvg } from '../../../../lib/qr.js'
-import { audit } from '../../../../lib/audit.js'
+import { audit, clientIp } from '../../../../lib/audit.js'
 import { loadInteraction, finishInteraction, appUser, EXPIRED, NO_APPS } from '../../../../lib/oidc.js'
 import { passwordRefused } from '../../../../lib/sso.js'
 import { L } from '../../../../lib/i18n.js'
@@ -88,5 +89,7 @@ export const POST = publicRoute(async (req) => {
     req, orgId: interaction.org_id, actor: u.email, action: 'app.login',
     targetType: 'oidc_client', targetId: interaction.client_id, details: { amr: ['pwd'] },
   })
-  return json({ redirect })
+  const res = json({ redirect })
+  await startSignIn(db, req, res, { userId: u.id, orgId: interaction.org_id, amr: ['pwd'], ip: clientIp(req) })
+  return res
 })

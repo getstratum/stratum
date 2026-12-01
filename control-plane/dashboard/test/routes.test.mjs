@@ -21,6 +21,7 @@ const PUBLIC = {
   'session/route.js:POST': 'sign-in',
   'session/route.js:DELETE': 'sign-out (works without a valid session)',
   'session/mfa/route.js:POST': 'second step of the sign-in: the challenge from the password and a code',
+  'session/resume/route.js:POST': 'the console takes the sign-in session this browser has (lib/signin.js), or answers 401',
   // The console as an OpenID Connect provider (lib/oidc.js): each checks
   // the interaction, the client credentials or the token itself.
   'oidc/authorize/route.js:GET':   'an application starts a sign-in',
@@ -30,6 +31,8 @@ const PUBLIC = {
   'oidc/token/route.js:POST':      'an application redeems a code with its client secret',
   'oidc/userinfo/route.js:GET':    'an application reads who signed in, with an access token',
   'oidc/jwks/route.js:GET':        'public keys of the ID tokens',
+  'oidc/logout/route.js:GET':      'an application signs someone out (RP-Initiated Logout): it only ends this browser\'s sign-in',
+  'oidc/logout/route.js:POST':     'the same, as a form post',
   'oidc/usage-report/route.js:GET': 'an allowed application asks for a person\'s usage report with its client secret',
   'oidc/history-audit/route.js:GET':  'an allowed application asks who audits, and for people of the organization, with its client secret',
   'oidc/history-audit/route.js:POST': 'an allowed application records what an Auditor did with a history, with its client secret',

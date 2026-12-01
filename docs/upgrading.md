@@ -73,6 +73,15 @@ Back up the database before you upgrade.
   refused token requests; every token too with
   `STRATUM_AUDIT_CLIENT_TOKENS=all` (`console.oauth.auditTokens`).
 
+- **One sign-in for the console and its applications** (migration 060,
+  additive): signing in at the console or at an application's sign-in page
+  is enough for the others in that browser, with the console session's
+  limits; an application that asks for a second factor still gets one, and
+  signing out of one signs out of all ([console/applications.md](console/applications.md#one-sign-in)).
+  Discovery has `end_session_endpoint` (`/api/oidc/logout`): an application
+  that signs people out should send them there; Stratum Enterprise's portal
+  and app do from their matching release.
+
 ## From 0.9 to 1.0
 
 - **One chart for demo, non-production and production**

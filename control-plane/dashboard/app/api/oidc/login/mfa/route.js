@@ -5,9 +5,10 @@
 export const dynamic = 'force-dynamic'
 import { getDb } from '../../../../../lib/db.js'
 import { publicRoute, readJson, json, notFound } from '../../../../../lib/route.js'
+import { startSignIn } from '../../../../../lib/signin.js'
 import { reserveAttempt, recordFailure, recordSuccess } from '../../../../../lib/login.js'
 import { useChallenge, endChallenge, checkSecondFactor, completeSetup } from '../../../../../lib/mfa.js'
-import { audit } from '../../../../../lib/audit.js'
+import { audit, clientIp } from '../../../../../lib/audit.js'
 import { loadInteraction, finishInteraction, appUser, EXPIRED, NO_APPS, CODE_SECONDS, CODE_SECONDS_AFTER_SETUP } from '../../../../../lib/oidc.js'
 import { L, M } from '../../../../../lib/i18n.js'
 
@@ -63,5 +64,7 @@ export const POST = publicRoute(async (req) => {
     req, orgId: interaction.org_id, actor: u.email, action: 'app.login',
     targetType: 'oidc_client', targetId: interaction.client_id, details: { amr: ['pwd', 'otp'], mfa: method },
   })
-  return json({ redirect, ...(recoveryCodes ? { recovery_codes: recoveryCodes } : {}) })
+  const res = json({ redirect, ...(recoveryCodes ? { recovery_codes: recoveryCodes } : {}) })
+  await startSignIn(db, req, res, { userId: u.id, orgId: interaction.org_id, amr: ['pwd', 'otp'], ip: clientIp(req) })
+  return res
 })

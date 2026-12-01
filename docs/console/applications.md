@@ -46,8 +46,28 @@ The console knows only its name and address (migration 051).
 People of an organization with its own identity provider can sign in with
 it here too (**Entrar con SSO**, [sso.md](sso.md)).
 
-Applications keep their own session after the sign-in. The console keeps
-none for them: every sign-in asks for the password again.
+Applications keep their own session after the sign-in.
+
+## One sign-in
+
+Signing in once, at the console or at the sign-in page of one of the
+organization's applications, is enough for the console and every
+application of the organization in that browser (migration 060,
+`lib/signin.js`): opening the portal after the console, or the console
+after the portal, asks nothing.
+
+| | |
+|---|---|
+| What it is | A sign-in session of the browser (cookie `stratum_signin`, HttpOnly, SameSite=Lax), kept as a SHA-256 in `sign_in_sessions`, with how the person signed in (`amr`) and when (`auth_time`, which the application gets as it was, not the time of this sign-in). |
+| How long | As a console session: 12 hours since the sign-in, 30 minutes without use (`STRATUM_SESSION_MAX_HOURS`, `STRATUM_SESSION_IDLE_MINUTES`). Using an application's own session does not count as using it. |
+| When it is asked again | `prompt=login`; `max_age` passed; an application that asks for a second factor (`requireMfa`, the default) and a sign-in with a password alone; an application of another organization; a person deactivated, without access to applications, or of a suspended organization. `prompt=none` never asks: `login_required`, or `interaction_required` for a second factor. |
+| The console | Takes it for its roles; Owners and Admins only after a second factor or the organization's provider. Not with a password where the organization now asks for its provider. |
+| Signing out | Of the console (**Cerrar sesión**) or of an application: both end it, and the console session of that browser. An application signs out by sending the browser to the `end_session_endpoint` (`/api/oidc/logout`, OpenID Connect RP-Initiated Logout) with its `client_id` or `id_token_hint`, and `post_logout_redirect_uri` on the origin of one of its redirect URIs; elsewhere, the browser stays on a page that says it signed out. Other applications keep their own sessions until they end. |
+| Ended at once | When the person's console sessions are: deactivated, their role, team or password changed (this browser's stays), a second factor set up, turned off or reset. |
+| Audit | A sign-in this way is `app.login` (or `session.login`) with `method: sign_in_session`; signing out, `app.logout`. |
+
+A shared computer: sign out of the application, or of the console, before
+leaving it. Closing the tab does not.
 
 ## Who may sign in
 

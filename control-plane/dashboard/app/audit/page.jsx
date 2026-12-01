@@ -57,6 +57,7 @@ const ACTIONS = tr({
   'app.secret.rotate':      M('Generó un secreto nuevo para una aplicación'),
   'app.revoke':             M('Dio de baja una aplicación'),
   'app.login':              M('Ingreso a una aplicación'),
+  'app.logout':             M('Cerró sesión en la consola y las aplicaciones'),
   'app.password_ok':        M('Contraseña correcta en una aplicación; falta el segundo paso'),
   'usage_report.read':      M('Una aplicación pidió un reporte de consumo'),
   'history.request':        M('Pidió leer el historial de una persona'),

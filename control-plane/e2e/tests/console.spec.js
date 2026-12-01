@@ -11,7 +11,7 @@
 // can post to http://127.0.0.1 on this machine (run-local.sh).
 
 import AxeBuilder from '@axe-core/playwright'
-import { createHmac } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 import http from 'node:http'
 import { test, expect } from '@playwright/test'
 
@@ -118,7 +118,7 @@ async function signIn(email, password, { secret = email === OWNER.email ? OWNER.
 
 async function signOut() {
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
-  await page.waitForURL('**/login')
+  await page.waitForURL('**/login?signed_out=1')
 }
 
 const dialog = (name) => page.getByRole('dialog', { name })
@@ -1061,6 +1061,44 @@ test('oauth: an Owner makes a client; it gets a 15-minute token for /api/v1; rev
     await client.dispose()
     const left = (await api('GET', '/api/machine-clients')).body.clients.find((c) => c.client_id === clientId && !c.revoked_at)
     if (left) await api('DELETE', `/api/machine-clients/${left.id}`)
+  }
+})
+
+// --- one sign-in -------------------------------------------------------------------------
+
+test('one sign-in: an application the owner opens signs in at once; signing out there signs out of the console', async () => {
+  test.skip((await page.request.get('/.well-known/openid-configuration')).status() !== 200, 'the console is no OpenID Connect provider here (STRATUM_CONSOLE_URL)')
+  // An application on this machine: it only answers that it got the browser.
+  const app = http.createServer((req, res) => res.writeHead(200, { 'content-type': 'text/plain' }).end('the application'))
+  await new Promise((r) => app.listen(0, '127.0.0.1', r))
+  const cb = `http://127.0.0.1:${app.address().port}/e2e-callback`
+  const made = await api('POST', '/api/apps', { name: `${RUN}-app`, redirectUris: [cb] })
+  expect(made.status).toBe(201)
+  const id = made.body.app.id
+  try {
+    // The owner signed in with a second factor: enough for an application that asks for one (the default).
+    const verifier = randomBytes(32).toString('base64url')
+    const q = new URLSearchParams({
+      response_type: 'code', client_id: id, redirect_uri: cb, scope: 'openid email', state: 's1', nonce: 'n1',
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
+    })
+    await page.goto(`/api/oidc/authorize?${q}`)
+    await page.waitForURL((u) => String(u).startsWith(cb))
+    const back = new URL(page.url())
+    expect(back.searchParams.get('code')).toBeTruthy()
+    expect(back.searchParams.get('state')).toBe('s1')
+
+    // Signing out at the application signs out of the console too.
+    await page.goto(`/api/oidc/logout?${new URLSearchParams({ client_id: id, post_logout_redirect_uri: `${cb}?bye=1` })}`)
+    await page.waitForURL((u) => String(u).startsWith(`${cb}?bye=1`))
+    expect((await api('GET', '/api/session')).status).toBe(401)
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/login/)
+    await expect(page.locator('input[type=email]')).toBeEnabled()
+  } finally {
+    app.close()
+    if ((await api('GET', '/api/session')).status !== 200) await signIn(OWNER.email, OWNER.password)
+    await api('DELETE', `/api/apps/${id}`)
   }
 })
 

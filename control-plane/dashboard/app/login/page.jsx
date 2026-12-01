@@ -22,9 +22,15 @@ export default function LoginPage() {
   // and a first render that differs from it is a hydration error.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    if (params.get('reason') === 'session_expired') setError(L('Tu sesión terminó. Vuelve a ingresar.'))
+    const expired = () => { if (params.get('reason') === 'session_expired') setError(L('Tu sesión terminó. Vuelve a ingresar.')) }
     const sso = params.get('sso')
-    if (sso) setError(SSO_MESSAGES[sso] ?? SSO_MESSAGES.provider)
+    if (sso) return setError(SSO_MESSAGES[sso] ?? SSO_MESSAGES.provider)
+    if (params.has('signed_out')) return
+    // Signed in already, here or at an application (lib/signin.js): in,
+    // without asking. Not right after signing out or a refused SSO sign-in.
+    fetch('/api/session/resume', { method: 'POST' })
+      .then(res => (res.ok ? go('/') : expired()))
+      .catch(expired)
   }, [])
 
   function go(path) {
