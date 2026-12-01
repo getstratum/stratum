@@ -77,6 +77,10 @@ how that is enforced. Migrations `016_console_authz.sql` and
   sign-in (`STRATUM_SESSION_IDLE_MINUTES`, `STRATUM_SESSION_MAX_HOURS`), at
   sign-out, and **at once** when the person is deactivated, their role, team
   or password changes, or their organization is suspended.
+- The same sign-in is shared with the organization's applications, and they
+  with the console: a sign-in session (`stratum_signin`) with the same
+  limits, ended at sign-out of either and at the same events
+  ([applications.md](applications.md#one-sign-in)).
 - The client address in the audit log is the entry
   `STRATUM_TRUSTED_PROXY_HOPS` places from the right of `X-Forwarded-For`
   (default 1, one reverse proxy; 2 behind Google Cloud's load balancer).

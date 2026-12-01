@@ -24,6 +24,8 @@ export default function AppSignIn() {
   const [interaction, setInteraction] = useState(null)
   const [info, setInfo]               = useState(null)   // { client, org }
   const [fatal, setFatal]             = useState('')
+  // Signed out of every application (/api/oidc/logout), and none to go back to.
+  const [bye, setBye]                 = useState(false)
   const [step, setStep]               = useState('password') // password | code | setup | codes
   const [email, setEmail]             = useState('')
   const [password, setPassword]       = useState('')
@@ -37,6 +39,7 @@ export default function AppSignIn() {
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search)
+    if (q.has('signed_out')) { setBye(true); return }
     if (q.get('error')) { setFatal(FATAL[q.get('error')] ?? FATAL.unknown_client); return }
     const i = q.get('i')
     if (!i) { setFatal(L('Falta el ingreso. Vuelve a la aplicación y empieza de nuevo.')); return }
@@ -113,7 +116,12 @@ export default function AppSignIn() {
         </div>
 
         <div className="bg-card border border-border rounded-[10px] p-8">
-          {fatal ? (
+          {bye ? (
+            <>
+              <h1 className="text-base font-semibold text-strong mb-2">{L('Cerraste la sesión')}</h1>
+              <p role="status" className="text-sm text-muted">{L('Saliste de la consola y de las aplicaciones de tu organización en este navegador. Para volver a entrar, abre la aplicación.')}</p>
+            </>
+          ) : fatal ? (
             <>
               <h1 className="text-base font-semibold text-strong mb-2">{L('No se puede ingresar')}</h1>
               <p role="alert" className="text-sm text-muted">{fatal}</p>

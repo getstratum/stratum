@@ -1,7 +1,9 @@
 export const dynamic = 'force-dynamic'
 import { route, readJson, json, forbidden, conflict, badRequest, HttpError } from '../../../../../lib/route.js'
 import { revokeUserSessions } from '../../../../../lib/session.js'
-import { audit } from '../../../../../lib/audit.js'
+import { SIGNIN_COOKIE } from '../../../../../lib/session-cookie.js'
+import { startSignIn } from '../../../../../lib/signin.js'
+import { audit, clientIp } from '../../../../../lib/audit.js'
 import { verifyPassword } from '../../../../../lib/password.js'
 import { guardedCheck, LOCKED_IN_SESSION } from '../../../../../lib/login.js'
 import { beginSetup, completeSetup } from '../../../../../lib/mfa.js'
@@ -53,7 +55,10 @@ export const PUT = route('org.read', async (req, { session, db }) => {
   }
   // This session now has both factors; others were opened with one.
   await db.query('UPDATE console_sessions SET enrollment_only = false WHERE token_hash = $1', [session.tokenHash])
-  await revokeUserSessions(db, session.userId, session.tokenHash)
+  await revokeUserSessions(db, session.userId, session.tokenHash, req.cookies?.get(SIGNIN_COOKIE)?.value)
   await audit(db, { req, session, action: 'mfa.enable', targetType: 'user', targetId: session.userId })
-  return json({ ok: true, recovery_codes: codes })
+  const res = json({ ok: true, recovery_codes: codes })
+  // Both factors now: the applications too (lib/signin.js).
+  await startSignIn(db, req, res, { userId: session.userId, orgId: session.orgId, amr: ['pwd', 'otp'], ip: clientIp(req) })
+  return res
 }, { duringEnrollment: true })

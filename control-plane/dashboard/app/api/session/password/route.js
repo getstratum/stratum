@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { route, readJson, json, badRequest, forbidden } from '../../../../lib/route.js'
 import { hashPassword, passwordProblem, verifyPassword } from '../../../../lib/password.js'
 import { revokeUserSessions } from '../../../../lib/session.js'
+import { SIGNIN_COOKIE } from '../../../../lib/session-cookie.js'
 import { audit } from '../../../../lib/audit.js'
 import { L } from '../../../../lib/i18n.js'
 
@@ -20,7 +21,7 @@ export const POST = route('org.read', async (req, { session, db }) => {
   }
 
   await db.query('UPDATE users SET password_hash = $2 WHERE id = $1', [session.userId, await hashPassword(body.newPassword)])
-  await revokeUserSessions(db, session.userId, session.tokenHash)
+  await revokeUserSessions(db, session.userId, session.tokenHash, req.cookies?.get(SIGNIN_COOKIE)?.value)
   await audit(db, { req, session, action: 'user.password.change', targetType: 'user', targetId: session.userId })
   return json({ ok: true })
 })

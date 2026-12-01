@@ -63,6 +63,9 @@ export function discovery(iss) {
     token_endpoint: `${iss}/api/oidc/token`,
     userinfo_endpoint: `${iss}/api/oidc/userinfo`,
     jwks_uri: `${iss}/api/oidc/jwks`,
+    // One sign-in for the console and its applications (lib/signin.js):
+    // signing out of one ends it.
+    end_session_endpoint: `${iss}/api/oidc/logout`,
     response_types_supported: ['code'],
     grant_types_supported: ['authorization_code', 'client_credentials'],
     subject_types_supported: ['public'],
@@ -198,8 +201,17 @@ export async function checkAuthorize(db, q) {
   const state = q.get('state')
   const nonce = q.get('nonce')
   if ((state && state.length > 500) || (nonce && nonce.length > 500)) return back('invalid_request', 'state or nonce too long')
+  // prompt=login asks again even with a sign-in session; prompt=none never
+  // asks (login_required if it would have to). max_age: seconds since the
+  // person signed in, at most (OpenID Connect Core §3.1.2.1).
+  const prompt = (q.get('prompt') ?? '').split(' ').filter(Boolean)
+  if (prompt.includes('none') && prompt.length > 1) return back('invalid_request', 'prompt=none goes alone')
+  const rawMaxAge = q.get('max_age')
+  if (rawMaxAge != null && !/^\d{1,9}$/.test(rawMaxAge)) return back('invalid_request', 'max_age is a number of seconds')
   return {
     client,
+    prompt,
+    maxAge: rawMaxAge == null ? null : Number(rawMaxAge),
     params: {
       redirect_uri: redirectUri, state, nonce,
       scope: scope.filter(s => SCOPES.includes(s)).join(' '),
@@ -249,15 +261,24 @@ export async function loadInteraction(db, id) {
 export async function finishInteraction(db, interaction, userId, amr, ttlSeconds = CODE_SECONDS) {
   const { rowCount } = await db.query('DELETE FROM oidc_interactions WHERE id_hash = $1', [interaction.id_hash])
   if (!rowCount) return null
+  return issueCode(db, { clientId: interaction.client_id, userId, params: interaction.params, amr, ttlSeconds })
+}
+
+/**
+ * A code for `userId` to `clientId`, and where to send the browser with it.
+ * `authTime`: when the person signed in (now, unless a sign-in session of
+ * lib/signin.js is what signs them in).
+ */
+export async function issueCode(db, { clientId, userId, params, amr, authTime = null, ttlSeconds = CODE_SECONDS }) {
   const code = randomBytes(32).toString('base64url')
   await db.query('DELETE FROM oidc_codes WHERE expires_at < now() - interval \'1 hour\'')
   await db.query(
     `INSERT INTO oidc_codes (code_hash, client_id, user_id, params, amr, auth_time, expires_at)
-     VALUES ($1, $2, $3, $4, $5, now(), now() + make_interval(secs => $6))`,
-    [sha256(code), interaction.client_id, userId, interaction.params, amr, ttlSeconds])
-  const u = new URL(interaction.params.redirect_uri)
+     VALUES ($1, $2, $3, $4, $5, COALESCE($7::timestamptz, now()), now() + make_interval(secs => $6))`,
+    [sha256(code), clientId, userId, params, amr, ttlSeconds, authTime])
+  const u = new URL(params.redirect_uri)
   u.searchParams.set('code', code)
-  if (interaction.params.state) u.searchParams.set('state', interaction.params.state)
+  if (params.state) u.searchParams.set('state', params.state)
   u.searchParams.set('iss', issuer())
   return u.toString()
 }
@@ -372,7 +393,7 @@ export function signJwt(key, claims, typ = 'JWT') {
 }
 
 /** Claims of a token this provider signed, or null (bad signature, expired, wrong type). */
-export async function verifyJwt(db, token, { typ, aud }) {
+export async function verifyJwt(db, token, { typ, aud, allowExpired = false, anyAudience = false }) {
   if (typeof token !== 'string' || token.length > 4096) return null
   const parts = token.split('.')
   if (parts.length !== 3) return null
@@ -390,8 +411,10 @@ export async function verifyJwt(db, token, { typ, aud }) {
     Buffer.from(parts[2], 'base64url'))
   if (!ok) return null
   const now = Math.floor(Date.now() / 1000)
-  if (typeof claims.exp !== 'number' || claims.exp <= now) return null
-  if (claims.iss !== issuer() || claims.aud !== aud) return null
+  // allowExpired: an ID token handed back to sign out (RP-Initiated Logout
+  // §2) names its application even after it expired.
+  if (typeof claims.exp !== 'number' || (!allowExpired && claims.exp <= now)) return null
+  if (claims.iss !== issuer() || (!anyAudience && claims.aud !== aud)) return null
   return claims
 }
 

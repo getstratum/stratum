@@ -3,6 +3,8 @@ import { NextResponse } from 'next/server'
 import { getDb } from '../../../../lib/db.js'
 import { route, publicRoute, readJson, json, forbidden, badRequest, HttpError } from '../../../../lib/route.js'
 import { COOKIE, createSession, cookieOptions, revokeUserSessions } from '../../../../lib/session.js'
+import { SIGNIN_COOKIE } from '../../../../lib/session-cookie.js'
+import { startSignIn } from '../../../../lib/signin.js'
 import { localeOfUser, setLangCookie } from '../../../../lib/locale-server.js'
 import { CONSOLE_ROLES } from '../../../../lib/authz.js'
 import { audit, clientIp } from '../../../../lib/audit.js'
@@ -59,6 +61,7 @@ export const POST = publicRoute(async (req) => {
   const left = method === 'recovery_code' ? (await status(db, u.id)).recoveryCodesLeft : undefined
   const res = NextResponse.json({ ok: true, role: u.role, recovery_codes_left: left })
   res.cookies.set(COOKIE, token, cookieOptions())
+  await startSignIn(db, req, res, { userId: u.id, orgId: u.org_id, amr: ['pwd', 'otp'], ip: clientIp(req) })
   setLangCookie(res, await localeOfUser(db, u.id))
   return res
 })
@@ -82,7 +85,7 @@ export const DELETE = route('org.read', async (req, { session, db }) => {
     throw forbidden(L('La contraseña o el código no son correctos.'))
   }
   await disable(db, session.userId)
-  await revokeUserSessions(db, session.userId, session.tokenHash)
+  await revokeUserSessions(db, session.userId, session.tokenHash, req.cookies?.get(SIGNIN_COOKIE)?.value)
   await audit(db, { req, session, action: 'mfa.disable', targetType: 'user', targetId: session.userId })
   return json({ ok: true })
 })

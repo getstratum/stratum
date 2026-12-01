@@ -1782,4 +1782,8 @@ export default {
   "Rotó el secreto de un cliente OAuth": "Rotated an OAuth client's secret",
   "Revocó un cliente OAuth": "Revoked an OAuth client",
   "Un cliente OAuth pidió un token de acceso": "An OAuth client asked for an access token",
+  // one sign-in (lib/signin.js)
+  "Cerraste la sesión": "You signed out",
+  "Saliste de la consola y de las aplicaciones de tu organización en este navegador. Para volver a entrar, abre la aplicación.": "You signed out of the console and your organization's applications in this browser. To sign in again, open the application.",
+  "Cerró sesión en la consola y las aplicaciones": "Signed out of the console and the applications",
 }

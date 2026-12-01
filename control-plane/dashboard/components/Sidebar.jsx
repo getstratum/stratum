@@ -169,7 +169,7 @@ export default function Sidebar() {
               type="button"
               onClick={async () => {
                 await fetch('/api/session', { method: 'DELETE' })
-                window.location.href = '/login'
+                window.location.href = '/login?signed_out=1'
               }}
               className="text-accent hover:text-accent-hover"
             >

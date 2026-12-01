@@ -19,8 +19,8 @@ function minutesEnv(name, fallback) {
   const v = Number(process.env[name])
   return Number.isFinite(v) && v > 0 ? v : fallback
 }
-const idleMinutes = () => minutesEnv('STRATUM_SESSION_IDLE_MINUTES', 30)
-const maxHours    = () => minutesEnv('STRATUM_SESSION_MAX_HOURS', 12)
+export const idleMinutes = () => minutesEnv('STRATUM_SESSION_IDLE_MINUTES', 30)
+export const maxHours    = () => minutesEnv('STRATUM_SESSION_MAX_HOURS', 12)
 
 export const hashToken = (token) => createHash('sha256').update(token).digest('hex')
 
@@ -86,12 +86,20 @@ export async function revokeSession(db, token) {
     [hashToken(token)])
 }
 
-/** Ends every session of a user, except the one with `exceptHash`. */
-export async function revokeUserSessions(db, userId, exceptHash = null) {
+/**
+ * Ends every session of a user, except the one with `exceptHash`: their
+ * console sessions and their sign-in sessions (lib/signin.js), but this
+ * browser's when `exceptSignIn` (its cookie) is given.
+ */
+export async function revokeUserSessions(db, userId, exceptHash = null, exceptSignIn = null) {
   await db.query(
     `UPDATE console_sessions SET revoked_at = now()
       WHERE user_id = $1 AND revoked_at IS NULL AND token_hash IS DISTINCT FROM $2`,
     [userId, exceptHash])
+  await db.query(
+    `UPDATE sign_in_sessions SET revoked_at = now()
+      WHERE user_id = $1 AND revoked_at IS NULL AND token_hash IS DISTINCT FROM $2`,
+    [userId, exceptSignIn ? hashToken(exceptSignIn) : null])
 }
 
 export function cookieOptions() {

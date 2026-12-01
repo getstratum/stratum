@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { getDb } from '../../../lib/db.js'
 import { route, publicRoute, readJson, json } from '../../../lib/route.js'
 import { COOKIE, createSession, revokeSession, cookieOptions } from '../../../lib/session.js'
+import { startSignIn, clearSignIn } from '../../../lib/signin.js'
 import { localeOfUser, setLangCookie } from '../../../lib/locale-server.js'
 import { verifyPassword, needsRehash, hashPassword } from '../../../lib/password.js'
 import { CONSOLE_ROLES, PERMISSIONS, scopeFor } from '../../../lib/authz.js'
@@ -94,6 +95,9 @@ export const POST = publicRoute(async (req) => {
 
   const res = NextResponse.json({ ok: true, role: u.role, mfa_enrollment_required: enrollmentOnly })
   res.cookies.set(COOKIE, token, cookieOptions())
+  // One sign-in for the applications too (lib/signin.js); not for a session
+  // that can only set up its second factor.
+  if (!enrollmentOnly) await startSignIn(db, req, res, { userId: u.id, orgId: u.org_id, amr: ['pwd'], ip: clientIp(req) })
   setLangCookie(res, await localeOfUser(db, u.id))
   return res
 })
@@ -133,11 +137,14 @@ export const GET = route('org.read', async (req, { session, db }) => {
   return res
 }, { duringEnrollment: true })
 
-// DELETE /api/session → sign out
+// DELETE /api/session → sign out, of the console and of the sign-in the
+// applications share (lib/signin.js)
 export const DELETE = publicRoute(async (req) => {
+  const db = getDb()
   const token = req.cookies.get(COOKIE)?.value
-  if (token) await revokeSession(getDb(), token)
+  if (token) await revokeSession(db, token)
   const res = NextResponse.json({ ok: true })
   res.cookies.set(COOKIE, '', { ...cookieOptions(), maxAge: 0 })
+  await clearSignIn(db, req, res)
   return res
 })
