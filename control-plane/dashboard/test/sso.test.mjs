@@ -72,6 +72,23 @@ test('an ID token: signature, issuer, audience, expiry and nonce; RS256 and ES25
   await refuses(verifyIdToken(none, verifyOpts()), 'bad_token')
 })
 
+test('an issuer with a trailing slash (Auth0) is the same issuer; only the slash', async () => {
+  const AUTH0 = 'https://acme.us.auth0.com/'
+  const fetchAuth0 = async (url) => (String(url) === 'https://acme.us.auth0.com/.well-known/openid-configuration'
+    ? new Response(JSON.stringify({ issuer: AUTH0, authorization_endpoint: `${AUTH0}authorize`, token_endpoint: `${AUTH0}oauth/token`, jwks_uri: `${ISS}/jwks` }), { status: 200 })
+    : fakeFetch(url))
+  const iss = parseIssuer(AUTH0)
+  assert.equal(iss, 'https://acme.us.auth0.com')
+  assert.equal((await sso.providerConfig(iss, fetchAuth0)).issuer, AUTH0)
+  assert.equal((await verifyIdToken(jwt(claims({ iss: AUTH0 })), verifyOpts({ iss }))).email, 'ana@acme.com')
+  assert.equal((await verifyIdToken(jwt(claims()), verifyOpts({ iss: `${ISS}/` }))).email, 'ana@acme.com')
+  await refuses(verifyIdToken(jwt(claims({ iss: 'https://acme.us.auth0.com/x' })), verifyOpts({ iss })), 'bad_token')
+  await refuses(verifyIdToken(jwt(claims({ iss: 'https://acme.us.auth0.com.evil.example' })), verifyOpts({ iss })), 'bad_token')
+  assert.equal(sso.sameIssuer('https://a.example', 'https://a.example//'), true)
+  assert.equal(sso.sameIssuer('https://a.example', 'https://A.example'), false)
+  assert.equal(sso.sameIssuer(undefined, 'https://a.example'), false)
+})
+
 test('a key the provider just added is fetched again once', async () => {
   sso.resetSsoCache()
   await verifyIdToken(jwt(claims()), verifyOpts()) // caches r1, e1

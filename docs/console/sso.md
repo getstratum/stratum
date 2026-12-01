@@ -57,6 +57,7 @@ the email domains. The provider must give a verified `email` claim.
 | Microsoft Entra ID | `https://login.microsoftonline.com/<tenant id>/v2.0` (an app registration with a client secret; `email` as an optional claim, from a verified domain) |
 | Okta | `https://<your domain>.okta.com` (or a custom authorization server's) |
 | Keycloak | `https://<host>/realms/<realm>` |
+| Auth0 | `https://<tenant>.<region>.auth0.com/` (a Regular Web Application, *Token Endpoint Authentication Method* Client Secret (Post), signing algorithm RS256; the trailing slash is fine either way). Auth0 marks a new user's email as verified only once they follow its verification email, or through its Management API |
 
 ## Not here (Stratum Enterprise)
 
