@@ -26,6 +26,7 @@ import { alertConfig, deliver } from './alert-delivery.js'
 import { recipientLocale, withLocale } from './locale-server.js'
 import { loadContext, defaultState } from './default-model.js'
 import { L } from './i18n.js'
+import { emit } from './webhooks.js'
 
 export const WINDOW_MIN = 15
 export const FALLBACK_MIN = 2
@@ -136,6 +137,9 @@ export async function evaluateDefaults(db, { cfg = alertConfig(), deps = {}, log
          WHERE policy_id = $1 AND notified_state IS NOT DISTINCT FROM $3 AND notified_at::text IS NOT DISTINCT FROM $4`,
         [p.id, state, p.notified_state, p.notified_at_text])
       if (!rowCount) continue
+      await emit(db, p.org_id, recovered ? 'stratum.default_model.recovered' : 'stratum.default_model.degraded', {
+        policy_id: p.id, policy: p.name, default_model: p.default_model, state, detail: recovered ? null : detailIn('en'),
+      }, { subject: p.id }).catch(err => log.error?.(`[webhooks] policy ${p.id}: ${err.message}`))
       results.push(await send(db, p, state, detailIn, recovered, cfg, deps, log))
     }
   }

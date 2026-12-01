@@ -62,7 +62,10 @@ Details and the demo accounts: [deploy/demo](deploy/demo/README.md).
   with prices, and Prometheus metrics and OpenTelemetry traces with the GenAI
   semantic conventions; each organization's month per team and model for
   Prometheus, Grafana or Datadog, with dashboards and alerting rules
-  ([docs/console/metrics.md](docs/console/metrics.md)).
+  ([docs/console/metrics.md](docs/console/metrics.md)); and signed
+  webhooks (Standard Webhooks, CloudEvents) of alerts, gateways, models,
+  people and the audit log, with retries
+  ([docs/console/webhooks.md](docs/console/webhooks.md)).
 
 **Operations**
 

@@ -18,6 +18,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { randomUUID, randomBytes, createHash } from 'node:crypto'
 import { check, answerSchema, resolve } from './openapi-check.mjs'
 
+// Webhook secrets are kept encrypted.
+process.env.STRATUM_ENCRYPTION_KEY ??= 'cd'.repeat(32)
 const { NextRequest } = await import('next/server.js')
 const { GUARD } = await import('../lib/route.js')
 const { SCOPES } = await import('../lib/service-token-scopes.js')
@@ -528,6 +530,33 @@ test('the contract and its reference are served', async () => {
   const docs = await (await import('../app/api/v1/docs/route.js')).GET(new NextRequest('http://console.test/api/v1/docs'))
   const html = await docs.text()
   for (const { op } of specOps) assert.ok(html.includes(`id="${op.operationId}"`), op.operationId)
+})
+
+test('webhooks through the API: the secret once, snake_case, If-Match, test and resend', { skip }, async () => {
+  const types = await v1('GET', '/webhook-event-types', { token })
+  assert.ok(types.body.data.some(t => t.type === 'stratum.audit.entry'))
+  const made = await v1('POST', '/webhooks', { token, body: { url: 'https://hooks.example.com/stratum', event_types: ['stratum.alert.triggered'], description: 'PagerDuty' }, headers: { 'idempotency-key': `test-${randomUUID()}` } })
+  assert.equal(made.status, 201, JSON.stringify(made.body))
+  assert.match(made.body.secret, /^whsec_/)
+  assert.equal(made.headers.get('location'), `/api/v1/webhooks/${made.body.id}`)
+  assert.equal((await v1('POST', '/webhooks', { token, body: { url: 'https://10.0.0.1/x', event_types: ['stratum.alert.triggered'] } })).status, 400)
+  const read = await v1('GET', `/webhooks/${made.body.id}`, { token })
+  assert.ok(!('secret' in read.body))
+  const changed = await v1('PATCH', `/webhooks/${made.body.id}`, { token, body: { event_types: ['stratum.gateway.unhealthy'] }, headers: { 'if-match': read.headers.get('etag') } })
+  assert.equal(changed.status, 200, JSON.stringify(changed.body))
+  assert.deepEqual(changed.body.event_types, ['stratum.gateway.unhealthy'])
+  const rotated = await v1('POST', `/webhooks/${made.body.id}/rotate-secret`, { token })
+  assert.match(rotated.body.secret, /^whsec_/)
+  const t = await v1('POST', `/webhooks/${made.body.id}/test`, { token })
+  assert.equal(t.status, 200, JSON.stringify(t.body))
+  const list = await v1('GET', `/webhooks/${made.body.id}/deliveries?limit=1`, { token })
+  assert.equal(list.body.data[0].id, t.body.delivery_id)
+  assert.equal(list.body.data[0].payload.type, 'stratum.webhook.test')
+  const again = await v1('POST', `/webhooks/${made.body.id}/deliveries/${t.body.delivery_id}/resend`, { token })
+  assert.equal(again.status, 201, JSON.stringify(again.body))
+  assert.equal(again.body.delivery.event_id, t.body.event_id)
+  assert.equal((await v1('GET', '/webhooks', { token: tokenB })).body.data.length, 0, 'another organization\'s')
+  assert.equal((await v1('DELETE', `/webhooks/${made.body.id}`, { token })).status, 204)
 })
 
 test('every operation was tried', { skip }, () => {

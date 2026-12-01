@@ -68,6 +68,12 @@ const ACTIONS = tr({
   'service_token.create':   M('Creó un token de servicio'),
   'service_token.revoke':   M('Revocó un token de servicio'),
   'sso.delete':             M('Quitó el ingreso con SSO'),
+  'webhook.create':         M('Creó un webhook'),
+  'webhook.update':         M('Modificó un webhook'),
+  'webhook.delete':         M('Eliminó un webhook'),
+  'webhook.secret.rotate':  M('Rotó el secreto de un webhook'),
+  'webhook.delivery.resend': M('Reenvió un evento de un webhook'),
+  'webhook.disabled':       M('Apagó un webhook que no entrega'),
 })
 
 const RESULT = tr({

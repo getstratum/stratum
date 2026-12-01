@@ -22,6 +22,8 @@ const SCOPE_LABEL = tr({
   'alerts.manage':   M('Crear y modificar alertas'),
   'models.read':     M('Ver modelos'),
   'models.manage':   M('Modificar el catálogo de modelos'),
+  'webhooks.read':   M('Ver webhooks y sus entregas'),
+  'webhooks.manage': M('Crear, modificar y probar webhooks'),
   'providers.read':  M('Ver proveedores (sin sus claves)'),
   'gateways.read':   M('Ver gateways'),
   'apps.read':       M('Ver aplicaciones'),

@@ -55,6 +55,9 @@ export const PERMISSIONS = {
   'sso.manage':        { owner: 'org' },
   'models.read':       ALL,
   'models.manage':     { owner: 'org', admin: 'org' },
+  // Webhooks: events of the organization POSTed to URLs (lib/webhooks.js)
+  'webhooks.read':     { owner: 'org', admin: 'org', auditor: 'org' },
+  'webhooks.manage':   { owner: 'org', admin: 'org' },
 
   // Usage and records
   'usage.read':        ALL,

@@ -119,6 +119,16 @@ spec:
             {{- end }}
             - name: STRATUM_API_RATE_PER_MIN
               value: {{ .Values.console.api.ratePerMinute | toString | quote }}
+            {{- with .Values.console.webhooks }}
+            {{- if .allowNetworks }}
+            - name: STRATUM_WEBHOOK_ALLOW_NETWORKS
+              value: {{ .allowNetworks | quote }}
+            {{- end }}
+            {{- if .allowHttp }}
+            - name: STRATUM_WEBHOOK_ALLOW_HTTP
+              value: "true"
+            {{- end }}
+            {{- end }}
             {{- with .Values.valkey.url }}
             - name: STRATUM_VALKEY_URL
               value: {{ . | quote }}

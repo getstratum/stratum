@@ -47,6 +47,7 @@ npx playwright test
 | `STRATUM_E2E_TEAM` | `Engineering` | Team for the test agent; its policy must allow the model below. |
 | `STRATUM_E2E_MODEL` | `ollama/mock-1` | Model the agent calls through the gateway. |
 | `STRATUM_E2E_SYNC_TIMEOUT_S` | `60` | How long a key change may take to reach the gateway (the sync interval is 30 s, ±20%). |
+| `STRATUM_E2E_WEBHOOK_RECEIVER` | none | `1` when the console can post to `http://127.0.0.1` on the machine running the test (`STRATUM_WEBHOOK_ALLOW_HTTP=true`, `STRATUM_WEBHOOK_ALLOW_NETWORKS=127.0.0.1/32`, as `run-local.sh` starts it): the webhook step then checks that the test event arrives signed. Without it, only that it is queued. |
 | `STRATUM_E2E_INSECURE_TLS` | `false` | `true` accepts a self-signed console certificate. |
 | `STRATUM_E2E_CHROMIUM` | Playwright's | Path to another Chromium build. |
 

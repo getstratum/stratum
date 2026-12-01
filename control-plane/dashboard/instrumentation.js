@@ -7,7 +7,8 @@
  * stops working as set, deletes requests older than an organization's plan
  * keeps them, deletes organizations whose 30 days to undo a deletion
  * are over, lists every day the models of each organization's providers,
- * and tells organizations when a model they use retires.
+ * tells organizations when a model they use retires, and sends their
+ * webhooks.
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs' || !process.env.DATABASE_URL) return
@@ -111,4 +112,38 @@ export async function register() {
     setTimeout(round, Math.min(120, intervalS) * 1000).unref()
     setInterval(round, intervalS * 1000).unref()
   }
+
+  // Webhooks (lib/webhooks.js): what is due every 5 s, and at once when
+  // this replica queues something; replicas share the work (SKIP LOCKED).
+  // Gateways that stopped syncing, every minute; deliveries older than 30
+  // days, every hour.
+  const webhooks = await import('./lib/webhooks.js')
+  let sending = false
+  let again = false
+  const deliver = async () => {
+    if (sending) { again = true; return }
+    sending = true
+    try {
+      do {
+        again = false
+        const done = await webhooks.deliverDue(getDb())
+        if (done.length === webhooks.BATCH) again = true
+      } while (again)
+    } catch (err) {
+      console.error(`[webhooks] delivery round failed: ${err.message}`)
+    } finally {
+      sending = false
+    }
+  }
+  webhooks.onQueued(deliver)
+  setInterval(deliver, 5000).unref()
+  setInterval(async () => {
+    try {
+      const r = await webhooks.checkGateways(getDb())
+      if (r.down || r.back) console.log(`[webhooks] gateways: ${r.down} stopped syncing, ${r.back} back`)
+    } catch (err) {
+      console.error(`[webhooks] gateway check failed: ${err.message}`)
+    }
+  }, 60 * 1000).unref()
+  setInterval(() => webhooks.prune(getDb()).catch(err => console.error(`[webhooks] prune failed: ${err.message}`)), 60 * 60 * 1000).unref()
 }

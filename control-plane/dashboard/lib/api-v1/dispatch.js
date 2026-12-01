@@ -98,8 +98,8 @@ const legacyProblem = ({ status, body }) => {
 }
 
 /** A collection's whole list, as its operation shapes it: { data, extra }. */
-async function readList(req, op, query) {
-  const r = await runLegacy(req, op, { params: {}, query })
+async function readList(req, op, query, params = {}) {
+  const r = await runLegacy(req, op, { params, query })
   if (r.status >= 400) throw legacyProblem(r)
   const shaped = op.out ? op.out(r.body) : r.body
   if (!op.list.key) return { data: shaped, extra: {} }
@@ -148,25 +148,26 @@ function filtersOf(url) {
   return q
 }
 
-async function runList(req, op, url) {
+async function runList(req, op, url, params = {}) {
   const { limit, cursor } = pageParams(url)
   const query = filtersOf(url)
   const page = op.list.page ?? 'memory'
   if (page === 'memory') {
     const offset = cursor ? cursor.o : 0
     if (!Number.isInteger(offset) || offset < 0) throw new Problem(400, 'invalid_cursor', 'The cursor is not one this API gave.')
-    const { data, extra } = await readList(req, op, query)
+    const { data, extra } = await readList(req, op, query, params)
     const slice = data.slice(offset, offset + limit)
     const next = offset + limit < data.length ? encodeCursor({ o: offset + limit }) : null
     return { ...extra, data: slice, next_cursor: next }
   }
   query.set('limit', String(limit))
-  if (page === 'audit') {
+  // The route's own cursor: it takes `before` and says `next`.
+  if (page === 'before') {
     if (cursor) {
       if (typeof cursor.b !== 'string') throw new Problem(400, 'invalid_cursor', 'The cursor is not one this API gave.')
       query.set('before', cursor.b)
     }
-    const { data, extra } = await readList(req, op, query)
+    const { data, extra } = await readList(req, op, query, params)
     const { next, ...rest } = extra
     return { ...rest, data, next_cursor: next ? encodeCursor({ b: next }) : null }
   }
@@ -209,7 +210,7 @@ function legacyBody(op, json) {
 const ITEM_OF = new Map(OPERATIONS.filter((o) => o.item).map((o) => [byId.get(o.item).path, o]))
 
 async function perform(req, url, op, params, headers) {
-  if (op.list) return { status: 200, body: await runList(req, op, url) }
+  if (op.list) return { status: 200, body: await runList(req, op, url, params) }
   if (op.item) return { status: 200, body: await readItem(req, op, params), etagOp: op }
 
   const { text, json } = await readBody(req, op)

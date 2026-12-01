@@ -21,7 +21,7 @@
  *   params    v1 parameter → the legacy route's path parameter (default: same name)
  *   query     v1 parameter → the legacy route's query parameter (routes that take ?id=)
  *   body      (v1 body) → the legacy route's body; camel: the route reads camelCase
- *   list      a collection: { key: where the legacy answer has it, page: 'memory' | 'audit' | 'logs' }
+ *   list      a collection: { key: where the legacy answer has it, page: 'memory' | 'before' | 'logs' }
  *   item      a single object, found by `key` in the list operation named here
  *   out       (legacy answer) → v1 answer
  *   secrets   fields of the answer shown only once: never kept for a replay
@@ -45,6 +45,11 @@ import * as instances from '../../app/api/internal/instances/route.js'
 import * as providers from '../../app/api/internal/providers/route.js'
 import * as invitations from '../../app/api/invitations/route.js'
 import * as logs from '../../app/api/logs/route.js'
+import * as webhooks from '../../app/api/webhooks/route.js'
+import * as webhook from '../../app/api/webhooks/[id]/route.js'
+import * as webhookTest from '../../app/api/webhooks/[id]/test/route.js'
+import * as webhookDeliveries from '../../app/api/webhooks/[id]/deliveries/route.js'
+import * as webhookDelivery from '../../app/api/webhooks/[id]/deliveries/[deliveryId]/route.js'
 import * as metrics from '../../app/api/metrics/route.js'
 import * as mcpServers from '../../app/api/mcp-servers/route.js'
 import * as aliases from '../../app/api/model-aliases/route.js'
@@ -90,7 +95,7 @@ export const OPERATIONS = [
   { id: 'getApp', method: 'GET', path: '/apps/{id}', item: 'listApps' },
 
   // Audit log
-  { id: 'listAuditEvents', method: 'GET', path: '/audit-events', run: [audit, 'GET'], list: { key: 'entries', page: 'audit' } },
+  { id: 'listAuditEvents', method: 'GET', path: '/audit-events', run: [audit, 'GET'], list: { key: 'entries', page: 'before' } },
 
   // Gateways (data plane instances): read only
   { id: 'listGateways', method: 'GET', path: '/gateways', run: [instances, 'GET'], list: { key: 'instances' } },
@@ -146,6 +151,22 @@ export const OPERATIONS = [
   { id: 'getTeam', method: 'GET', path: '/teams/{id}', item: 'listTeams' },
   { id: 'updateTeam', method: 'PATCH', path: '/teams/{id}', run: [team, 'PATCH'], camel: true, ifMatch: 'getTeam' },
   { id: 'deleteTeam', method: 'DELETE', path: '/teams/{id}', run: [team, 'DELETE'], noContent: true, ifMatch: 'getTeam' },
+
+  // Webhooks (lib/webhooks.js)
+  { id: 'listWebhooks', method: 'GET', path: '/webhooks', run: [webhooks, 'GET'], list: { key: 'webhooks', drop: ['event_types'] } },
+  { id: 'listWebhookEventTypes', method: 'GET', path: '/webhook-event-types', run: [webhooks, 'GET'], list: { key: 'event_types', drop: ['webhooks'] } },
+  { id: 'createWebhook', method: 'POST', path: '/webhooks', run: [webhooks, 'POST'], camel: true,
+    out: (b) => ({ ...b.webhook, secret: b.secret }), secrets: ['secret'] },
+  { id: 'getWebhook', method: 'GET', path: '/webhooks/{id}', item: 'listWebhooks', volatile: ['last_success_at', 'last_failure_at', 'deliveries_24h'] },
+  { id: 'updateWebhook', method: 'PATCH', path: '/webhooks/{id}', run: [webhook, 'PATCH'], camel: true, ifMatch: 'getWebhook' },
+  { id: 'deleteWebhook', method: 'DELETE', path: '/webhooks/{id}', run: [webhook, 'DELETE'], noContent: true, ifMatch: 'getWebhook' },
+  { id: 'rotateWebhookSecret', method: 'POST', path: '/webhooks/{id}/rotate-secret', run: [webhook, 'POST'],
+    body: () => ({ action: 'rotate-secret' }), secrets: ['secret'] },
+  { id: 'testWebhook', method: 'POST', path: '/webhooks/{id}/test', run: [webhookTest, 'POST'] },
+  { id: 'listWebhookDeliveries', method: 'GET', path: '/webhooks/{id}/deliveries', run: [webhookDeliveries, 'GET'],
+    list: { key: 'deliveries', page: 'before' } },
+  { id: 'resendWebhookDelivery', method: 'POST', path: '/webhooks/{id}/deliveries/{delivery_id}/resend', run: [webhookDelivery, 'POST'],
+    params: { delivery_id: 'deliveryId' } },
 
   // Usage
   { id: 'getUsage', method: 'GET', path: '/usage', run: [consumption, 'GET'] },

@@ -110,6 +110,23 @@ and `STRATUM_VALKEY_PASSWORD` in `existingSecret`. Without it, or while it
 does not answer, each replica counts on its own. Nothing else in the
 console uses it.
 
+## Webhooks to your own network
+
+The console posts signed webhooks ([docs/console/webhooks.md](../../../docs/console/webhooks.md))
+only to public addresses, over https. To reach a receiver inside your
+network, name its networks, and allow plain http only if it has no TLS:
+
+```yaml
+console:
+  webhooks:
+    allowNetworks: 10.20.0.0/16   # comma-separated CIDRs
+    allowHttp: false
+```
+
+With the `stratum` chart's NetworkPolicy, the console reaches port 443 on
+any address; a receiver on another port goes in
+`networkPolicy.consoleEgressPorts`.
+
 ## Behind a proxy or a cloud load balancer
 
 `console.trustedProxyHops` is how many proxies append to `X-Forwarded-For`

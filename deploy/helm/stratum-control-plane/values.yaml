@@ -92,6 +92,14 @@ console:
   # per credential, in windows of 60 s; 0 turns the limit off.
   api:
     ratePerMinute: 600
+  # Signed webhooks (docs/console/webhooks.md): the console posts only to
+  # public addresses over https. allowNetworks: CIDRs of your own network
+  # it may also post to (comma-separated, e.g. "10.20.0.0/16"); allowHttp:
+  # plain http too (only inside your network). With a NetworkPolicy, port
+  # 443 is open; other ports go in networkPolicy.consoleEgressPorts.
+  webhooks:
+    allowNetworks: ""
+    allowHttp: false
 
 # The organization's figures for Prometheus: GET /api/v1/metrics with a
 # service token (docs/console/metrics.md). With the Prometheus Operator, a
