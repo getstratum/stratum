@@ -119,6 +119,8 @@ spec:
             {{- end }}
             - name: STRATUM_API_RATE_PER_MIN
               value: {{ .Values.console.api.ratePerMinute | toString | quote }}
+            - name: STRATUM_AUDIT_CLIENT_TOKENS
+              value: {{ .Values.console.oauth.auditTokens | default "denied" | quote }}
             {{- with .Values.console.webhooks }}
             {{- if .allowNetworks }}
             - name: STRATUM_WEBHOOK_ALLOW_NETWORKS

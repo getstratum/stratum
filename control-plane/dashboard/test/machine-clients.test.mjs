@@ -155,8 +155,19 @@ test('client_credentials: an access token for /api/v1 with the client\'s scopes'
   assert.equal(made.status, 201, JSON.stringify(made.body))
   const [entry] = await sql(`SELECT actor_label, actor_role FROM audit_log WHERE org_id = $1 AND action = 'team.create' ORDER BY at DESC LIMIT 1`, [A.id])
   assert.deepEqual(entry, { actor_label: 'client:terraform', actor_role: 'service' })
-  const [issued] = await sql(`SELECT result FROM audit_log WHERE org_id = $1 AND action = 'machine_client.token' ORDER BY at DESC LIMIT 1`, [A.id])
+  // Each token is in the audit log only when asked; refusals always are.
+  assert.equal((await sql(`SELECT count(*)::int AS n FROM audit_log WHERE org_id = $1 AND action = 'machine_client.token'`, [A.id]))[0].n, 0)
+  process.env.STRATUM_AUDIT_CLIENT_TOKENS = 'all'
+  try {
+    assert.equal((await tokenFor({}, basic(secretClient.client_id, secret))).status, 200)
+  } finally {
+    delete process.env.STRATUM_AUDIT_CLIENT_TOKENS
+  }
+  const [issued] = await sql(`SELECT result, details FROM audit_log WHERE org_id = $1 AND action = 'machine_client.token' ORDER BY at DESC LIMIT 1`, [A.id])
   assert.equal(issued.result, 'ok')
+  assert.equal(issued.details.scope, 'teams.read teams.manage')
+  assert.equal(MC.auditTokens({ STRATUM_AUDIT_CLIENT_TOKENS: 'ALL' }), 'all')
+  assert.equal(MC.auditTokens({}), 'denied')
 })
 
 test('client_credentials: fewer scopes when asked; never more', { skip }, async () => {

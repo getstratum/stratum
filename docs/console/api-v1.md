@@ -77,8 +77,11 @@ The access token is a JWT (RFC 9068, `typ: at+jwt`) for
 (`/api/oidc/jwks`), and lasts 15 minutes: ask for another one when it
 expires. On every request the console checks that the client is still
 there: revoking it, or taking a scope away, stops its tokens at once. In
-the audit log it is `client:<name>`, as a token is `token:<name>`; each
-token it gets, and each refusal, too (`machine_client.token`). The rate
+the audit log it is `client:<name>`, as a token is `token:<name>`, and so
+is each token request refused (`machine_client.token`, result denied).
+Each token it gets, too, with `STRATUM_AUDIT_CLIENT_TOKENS=all` (the
+chart's `console.oauth.auditTokens`): off by default, since a client asks
+for one every 15 minutes, about a hundred a day each. The rate
 limit and the idempotency keys are the client's, whatever token it brings.
 
 Needs `STRATUM_CONSOLE_URL`, the console's public address (the chart's

@@ -131,6 +131,18 @@ export function clientFields(body, { create = false } = {}) {
 
 // ── The token endpoint ────────────────────────────────────────────────────
 
+/**
+ * Which tokens the audit log records (STRATUM_AUDIT_CLIENT_TOKENS): only
+ * the refusals (denied, the default: a client asks for one every 15
+ * minutes, about a hundred a day each), or every token as well (all).
+ */
+export function auditTokens(env = process.env) {
+  const v = (env.STRATUM_AUDIT_CLIENT_TOKENS ?? '').trim().toLowerCase()
+  if (v === 'all') return 'all'
+  if (v && v !== 'denied') console.warn(`[oauth] STRATUM_AUDIT_CLIENT_TOKENS=${v}: denied or all; using denied`)
+  return 'denied'
+}
+
 /** An OAuth error for the token endpoint (RFC 6749 §5.2). */
 export class OAuthError extends Error {
   constructor(status, error, description, client = null) {

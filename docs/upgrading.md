@@ -69,7 +69,9 @@ Back up the database before you upgrade.
   15-minute access token for `/api/v1` with its scopes; revoking it stops
   its tokens at once ([console/api-v1.md](console/api-v1.md#oauth-20-client-credentials)).
   Needs `STRATUM_CONSOLE_URL`. Discovery also at
-  `/.well-known/oauth-authorization-server`.
+  `/.well-known/oauth-authorization-server`. The audit log records the
+  refused token requests; every token too with
+  `STRATUM_AUDIT_CLIENT_TOKENS=all` (`console.oauth.auditTokens`).
 
 ## From 0.9 to 1.0
 
