@@ -63,8 +63,9 @@ Details and the demo accounts: [deploy/demo](deploy/demo/README.md).
   semantic conventions; each organization's month per team and model for
   Prometheus, Grafana or Datadog, with dashboards and alerting rules
   ([docs/console/metrics.md](docs/console/metrics.md)); and signed
-  webhooks (Standard Webhooks, CloudEvents) of alerts, gateways, models,
-  people and the audit log, with retries
+  webhooks (Standard Webhooks, CloudEvents) of alerts, limits, refusals by
+  policy, gateways, models, people and the audit log, with retries, also to
+  PagerDuty, Opsgenie and Microsoft Teams
   ([docs/console/webhooks.md](docs/console/webhooks.md)).
 
 **Operations**

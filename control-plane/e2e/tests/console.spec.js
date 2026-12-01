@@ -1081,6 +1081,53 @@ test('webhooks: create one in the console, its secret shown once; a test event a
   }
 })
 
+test('webhooks: a Teams destination gets an Adaptive Card; its URL is shown without its sig', async () => {
+  test.skip(process.env.STRATUM_E2E_WEBHOOK_RECEIVER !== '1', 'needs a receiver the console can reach')
+  const got = []
+  const server = http.createServer((req, res) => {
+    let body = ''
+    req.on('data', (c) => { body += c })
+    req.on('end', () => { got.push({ url: req.url, body }); res.writeHead(202).end() })
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  // A workflow's URL as Teams makes it: its sig= is the credential.
+  const url = `http://127.0.0.1:${server.address().port}/workflows/e2e/triggers/manual/paths/invoke?api-version=2016-06-01&sig=${RUN}secret`
+  let id
+  try {
+    await page.goto('/webhooks')
+    await page.getByRole('button', { name: '+ Nuevo webhook' }).click()
+    const d = dialog('Nuevo webhook')
+    await d.getByLabel('Destino').selectOption('teams')
+    await expect(d.getByRole('checkbox', { name: /stratum\.audit\.entry/ })).toHaveCount(0)
+    await d.getByLabel('URL del flujo de trabajo *').fill(url)
+    await d.getByLabel('Descripción').fill(`${RUN}-teams`)
+    await d.getByRole('checkbox', { name: /stratum\.limit\.exhausted/ }).check()
+    await d.getByRole('button', { name: 'Crear webhook' }).click()
+
+    const row = page.getByTestId('webhook').filter({ hasText: `${RUN}-teams` })
+    await expect(row).toContainText('Microsoft Teams')
+    await expect(row).toContainText('sig=***')
+    await expect(row).not.toContainText(`${RUN}secret`)
+    await expect(row.getByRole('button', { name: 'Rotar secreto' })).toHaveCount(0)
+    id = (await api('GET', '/api/webhooks')).body.webhooks.find((h) => h.description === `${RUN}-teams`).id
+
+    await row.getByRole('button', { name: 'Probar' }).click()
+    await expect(row.getByTestId('webhook-delivery').first()).toContainText('entregado', { timeout: 20_000 })
+    expect(got).toHaveLength(1)
+    expect(got[0].url).toContain(`sig=${RUN}secret`)
+    const card = JSON.parse(got[0].body).attachments[0]
+    expect(card.contentType).toBe('application/vnd.microsoft.card.adaptive')
+    expect(card.content.body[1].text).toContain('Prueba de Stratum')
+
+    await row.getByRole('button', { name: 'Eliminar' }).click()
+    await expect(row).toHaveCount(0)
+    id = null
+  } finally {
+    if (id) await api('DELETE', `/api/webhooks/${id}`)
+    server.close()
+  }
+})
+
 // --- audit log -------------------------------------------------------------------------
 
 test('audit log: everything above is recorded, refusals included', async () => {

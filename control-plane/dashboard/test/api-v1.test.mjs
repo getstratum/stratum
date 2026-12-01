@@ -557,6 +557,16 @@ test('webhooks through the API: the secret once, snake_case, If-Match, test and 
   assert.equal(again.body.delivery.event_id, t.body.event_id)
   assert.equal((await v1('GET', '/webhooks', { token: tokenB })).body.data.length, 0, 'another organization\'s')
   assert.equal((await v1('DELETE', `/webhooks/${made.body.id}`, { token })).status, 204)
+  // A signed webhook only: another destination is another operation.
+  assert.equal((await v1('POST', '/webhooks', { token, body: { format: 'pagerduty', key: 'R0ut1ngK3yR0ut1ngK3yR0ut1ngK3y12', event_types: ['stratum.gateway.unhealthy'] } })).status, 400)
+  assert.equal((await v1('POST', '/webhook-destinations', { token, body: { format: 'standard', url: 'https://hooks.example.com/x', event_types: ['stratum.alert.triggered'] } })).status, 400)
+  const pd = await v1('POST', '/webhook-destinations', { token, body: { format: 'pagerduty', key: 'R0ut1ngK3yR0ut1ngK3yR0ut1ngK3y12', event_types: ['stratum.gateway.unhealthy'] } })
+  assert.equal(pd.status, 201, JSON.stringify(pd.body))
+  assert.equal(pd.headers.get('location'), `/api/v1/webhooks/${pd.body.id}`)
+  assert.equal(pd.body.format, 'pagerduty')
+  assert.ok(!JSON.stringify(pd.body).includes('R0ut1ngK3y'), 'the key is not shown back')
+  assert.deepEqual(pd.body.event_types.sort(), ['stratum.gateway.recovered', 'stratum.gateway.unhealthy'])
+  assert.equal((await v1('DELETE', `/webhooks/${pd.body.id}`, { token })).status, 204)
 })
 
 test('every operation was tried', { skip }, () => {

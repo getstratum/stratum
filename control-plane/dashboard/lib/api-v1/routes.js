@@ -153,10 +153,14 @@ export const OPERATIONS = [
   { id: 'deleteTeam', method: 'DELETE', path: '/teams/{id}', run: [team, 'DELETE'], noContent: true, ifMatch: 'getTeam' },
 
   // Webhooks (lib/webhooks.js)
-  { id: 'listWebhooks', method: 'GET', path: '/webhooks', run: [webhooks, 'GET'], list: { key: 'webhooks', drop: ['event_types'] } },
-  { id: 'listWebhookEventTypes', method: 'GET', path: '/webhook-event-types', run: [webhooks, 'GET'], list: { key: 'event_types', drop: ['webhooks'] } },
-  { id: 'createWebhook', method: 'POST', path: '/webhooks', run: [webhooks, 'POST'], camel: true,
+  { id: 'listWebhooks', method: 'GET', path: '/webhooks', run: [webhooks, 'GET'], list: { key: 'webhooks', drop: ['event_types', 'formats'] } },
+  { id: 'listWebhookEventTypes', method: 'GET', path: '/webhook-event-types', run: [webhooks, 'GET'], list: { key: 'event_types', drop: ['webhooks', 'formats'] } },
+  { id: 'createWebhook', method: 'POST', path: '/webhooks', run: [webhooks, 'POST'], camel: true, force: { format: 'standard' },
     out: (b) => ({ ...b.webhook, secret: b.secret }), secrets: ['secret'] },
+  // PagerDuty, Opsgenie or Teams: the key is theirs, so nothing to show back.
+  { id: 'createWebhookDestination', method: 'POST', path: '/webhook-destinations', run: [webhooks, 'POST'], camel: true,
+    readAt: '/webhooks', out: (b) => b.webhook,
+    check: (b) => (['pagerduty', 'opsgenie', 'teams'].includes(b?.format) ? null : 'format: pagerduty, opsgenie or teams (a signed webhook: POST /webhooks).') },
   { id: 'getWebhook', method: 'GET', path: '/webhooks/{id}', item: 'listWebhooks', volatile: ['last_success_at', 'last_failure_at', 'deliveries_24h'] },
   { id: 'updateWebhook', method: 'PATCH', path: '/webhooks/{id}', run: [webhook, 'PATCH'], camel: true, ifMatch: 'getWebhook' },
   { id: 'deleteWebhook', method: 'DELETE', path: '/webhooks/{id}', run: [webhook, 'DELETE'], noContent: true, ifMatch: 'getWebhook' },

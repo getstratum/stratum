@@ -4057,6 +4057,73 @@
           }
         }
       }
+    },
+    "/webhook-destinations": {
+      "post": {
+        "operationId": "createWebhookDestination",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Send events to PagerDuty, Opsgenie or Microsoft Teams",
+        "security": [
+          {
+            "serviceToken": [
+              "webhooks.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "webhooks.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "webhooks.manage",
+        "description": "A webhook in that tool's own format, with its key; read, change, test and delete it at /webhooks/{id}. Nothing secret comes back.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookDestinationCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Webhook"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6981,9 +7048,10 @@
       },
       "Webhook": {
         "type": "object",
-        "description": "A URL the organization's events are POSTed to, signed (docs/console/webhooks.md).",
+        "description": "Where the organization's events go: a URL they are POSTed to, signed (format standard), or PagerDuty, Opsgenie or Microsoft Teams in their own format (docs/console/webhooks.md).",
         "required": [
           "id",
+          "format",
           "url",
           "event_types",
           "enabled",
@@ -6994,9 +7062,32 @@
             "type": "string",
             "format": "uuid"
           },
+          "format": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "pagerduty",
+              "opsgenie",
+              "teams"
+            ],
+            "description": "standard: Standard Webhooks and a CloudEvent; pagerduty: Events API v2; opsgenie: Alert API (also Jira Service Management); teams: a Workflows webhook, an Adaptive Card."
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "us",
+              "eu",
+              null
+            ],
+            "description": "PagerDuty's and Opsgenie's: which of their endpoints."
+          },
           "url": {
             "type": "string",
-            "format": "uri"
+            "format": "uri",
+            "description": "Where the events go. Teams: the workflow's URL without its credential (sig=***); PagerDuty and Opsgenie: their API's."
           },
           "description": {
             "type": "string"
@@ -7007,6 +7098,8 @@
               "type": "string",
               "enum": [
                 "stratum.alert.triggered",
+                "stratum.limit.exhausted",
+                "stratum.policy.violation",
                 "stratum.default_model.degraded",
                 "stratum.default_model.recovered",
                 "stratum.model.retiring",
@@ -7023,7 +7116,7 @@
               "string",
               "null"
             ],
-            "description": "The last characters of the secret."
+            "description": "The last characters of the secret, or of PagerDuty's or Opsgenie's key; null for Teams."
           },
           "enabled": {
             "type": "boolean"
@@ -7142,6 +7235,8 @@
               "type": "string",
               "enum": [
                 "stratum.alert.triggered",
+                "stratum.limit.exhausted",
+                "stratum.policy.violation",
                 "stratum.default_model.degraded",
                 "stratum.default_model.recovered",
                 "stratum.model.retiring",
@@ -7160,7 +7255,7 @@
       },
       "WebhookUpdate": {
         "type": "object",
-        "description": "Only the fields sent change. enabled: true also clears disabled_reason.",
+        "description": "Only the fields sent change. enabled: true also clears disabled_reason. The format stays; url is a signed webhook's or Teams', region and key PagerDuty's and Opsgenie's.",
         "properties": {
           "url": {
             "type": "string",
@@ -7177,6 +7272,8 @@
               "type": "string",
               "enum": [
                 "stratum.alert.triggered",
+                "stratum.limit.exhausted",
+                "stratum.policy.violation",
                 "stratum.default_model.degraded",
                 "stratum.default_model.recovered",
                 "stratum.model.retiring",
@@ -7190,6 +7287,19 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "region": {
+            "type": "string",
+            "enum": [
+              "us",
+              "eu"
+            ]
+          },
+          "key": {
+            "type": "string",
+            "writeOnly": true,
+            "pattern": "^[A-Za-z0-9_-]{20,100}$",
+            "description": "PagerDuty's or Opsgenie's new key."
           }
         }
       },
@@ -7224,6 +7334,8 @@
             "type": "string",
             "enum": [
               "stratum.alert.triggered",
+              "stratum.limit.exhausted",
+              "stratum.policy.violation",
               "stratum.default_model.degraded",
               "stratum.default_model.recovered",
               "stratum.model.retiring",
@@ -7236,6 +7348,19 @@
           },
           "description": {
             "type": "string"
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "standard",
+                "pagerduty",
+                "opsgenie",
+                "teams"
+              ]
+            },
+            "description": "The destinations that take it."
           }
         }
       },
@@ -7806,6 +7931,198 @@
             ]
           }
         }
+      },
+      "WebhookDestinationCreate": {
+        "type": "object",
+        "description": "PagerDuty, Opsgenie or Microsoft Teams. stratum.audit.entry goes to none of them, and stratum.user.* not to PagerDuty or Opsgenie; with PagerDuty or Opsgenie, stratum.gateway.unhealthy and stratum.default_model.degraded bring their .recovered, which close what they opened.",
+        "required": [
+          "format",
+          "event_types"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "pagerduty",
+              "opsgenie",
+              "teams"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "writeOnly": true,
+            "description": "Teams: the URL of a workflow started by \"When a Teams webhook request is received\". Not for PagerDuty or Opsgenie."
+          },
+          "region": {
+            "type": "string",
+            "enum": [
+              "us",
+              "eu"
+            ],
+            "description": "PagerDuty and Opsgenie: us (the default) or eu."
+          },
+          "key": {
+            "type": "string",
+            "writeOnly": true,
+            "pattern": "^[A-Za-z0-9_-]{20,100}$",
+            "description": "PagerDuty: the service's Integration Key (Events API v2). Opsgenie: the API key of an API integration. Kept encrypted; never shown again."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "event_types": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "stratum.alert.triggered",
+                "stratum.limit.exhausted",
+                "stratum.policy.violation",
+                "stratum.default_model.degraded",
+                "stratum.default_model.recovered",
+                "stratum.model.retiring",
+                "stratum.gateway.unhealthy",
+                "stratum.gateway.recovered",
+                "stratum.user.created",
+                "stratum.user.deactivated",
+                "stratum.audit.entry"
+              ]
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WebhookLimitExhaustedData": {
+        "type": "object",
+        "description": "data of stratum.limit.exhausted: told once a month for each team (or the organization) and limit, at the first request a gateway refused for it.",
+        "required": [
+          "scope",
+          "team_id",
+          "team",
+          "limit",
+          "reason",
+          "month",
+          "first_refused_at"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "team",
+              "organization"
+            ]
+          },
+          "team_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "team": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "type": "string",
+            "enum": [
+              "budget",
+              "quota"
+            ],
+            "description": "budget: US$ of the month; quota: tokens of the month."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "budget_exceeded",
+              "quota_exceeded",
+              "org_budget_exceeded",
+              "org_quota_exceeded"
+            ],
+            "description": "What the gateways answer the refused requests (docs/console/usage.md)."
+          },
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}$"
+          },
+          "first_refused_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WebhookPolicyViolationData": {
+        "type": "object",
+        "description": "data of stratum.policy.violation: the requests the gateways refused by policy since the last one, added up each minute (the limits are stratum.limit.exhausted's).",
+        "required": [
+          "since",
+          "until",
+          "total",
+          "refusals"
+        ],
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "refusals": {
+            "type": "array",
+            "description": "By team and reason, most first; up to 50.",
+            "items": {
+              "type": "object",
+              "required": [
+                "team_id",
+                "team",
+                "reason",
+                "count"
+              ],
+              "properties": {
+                "team_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                },
+                "team": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "no_policy",
+                    "team_disabled",
+                    "provider_not_allowed",
+                    "model_not_allowed",
+                    "sensitive_data_detected",
+                    "agent_model_mismatch",
+                    "model_disabled"
+                  ]
+                },
+                "count": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -8014,6 +8331,144 @@
                       },
                       "data": {
                         "$ref": "#/components/schemas/WebhookAlertTriggeredData"
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Taken. Any 2xx is; anything else is tried again, 410 turns the webhook off."
+          }
+        }
+      }
+    },
+    "stratum.limit.exhausted": {
+      "post": {
+        "summary": "A team or the organization ran out of its monthly budget or token quota: the gateways refuse its requests.",
+        "operationId": "event_limit_exhausted",
+        "parameters": [
+          {
+            "name": "webhook-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "v1,<base64 HMAC-SHA256 of id.timestamp.body>; two, space-separated, for a day after a rotation."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WebhookEvent"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "stratum.limit.exhausted"
+                        ]
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/WebhookLimitExhaustedData"
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Taken. Any 2xx is; anything else is tried again, 410 turns the webhook off."
+          }
+        }
+      }
+    },
+    "stratum.policy.violation": {
+      "post": {
+        "summary": "Requests the gateways refused by policy, added up each minute.",
+        "operationId": "event_policy_violation",
+        "parameters": [
+          {
+            "name": "webhook-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "v1,<base64 HMAC-SHA256 of id.timestamp.body>; two, space-separated, for a day after a rotation."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WebhookEvent"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "stratum.policy.violation"
+                        ]
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/WebhookPolicyViolationData"
                       }
                     },
                     "required": [

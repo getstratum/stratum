@@ -59,37 +59,88 @@ function Secret({ title, value, onClose }) {
   )
 }
 
-function Editor({ hook, types, onSave, onClose }) {
-  const [url, setUrl] = useState(hook?.url ?? '')
+const PAGING = ['pagerduty', 'opsgenie']
+
+function Editor({ hook, types, formats, onSave, onClose }) {
+  const [format, setFormat] = useState(hook?.format ?? 'standard')
+  const [url, setUrl] = useState(hook?.format === 'standard' ? hook.url : '')
+  const [region, setRegion] = useState(hook?.region ?? 'us')
+  const [key, setKey] = useState('')
   const [description, setDescription] = useState(hook?.description ?? '')
   const [picked, setPicked] = useState(hook?.event_types ?? [])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const toggle = (t) => setPicked(p => (p.includes(t) ? p.filter(x => x !== t) : [...p, t]))
+  const paging = PAGING.includes(format)
+  // Each destination takes its own events: no audit entries to a pager.
+  const offered = types.filter(t => !t.formats || t.formats.includes(format))
+  const events = picked.filter(t => offered.some(o => o.type === t))
+  const ready = events.length && (
+    format === 'standard' ? url.trim() : format === 'teams' ? (hook || url.trim()) : (hook || key.trim()))
 
   async function submit() {
     setSaving(true); setError('')
+    const body = { description, eventTypes: events }
+    if (!hook) body.format = format
+    if (format === 'standard' || (format === 'teams' && url.trim())) body.url = url
+    if (paging) {
+      body.region = region
+      if (key.trim()) body.key = key.trim()
+    }
     const r = hook
-      ? await send(`/api/webhooks/${hook.id}`, 'PATCH', { url, description, eventTypes: picked })
-      : await send('/api/webhooks', 'POST', { url, description, eventTypes: picked })
+      ? await send(`/api/webhooks/${hook.id}`, 'PATCH', body)
+      : await send('/api/webhooks', 'POST', body)
     setSaving(false)
     if (!r.ok) { setError(r.message); return }
     onSave(r.data)
   }
 
+  const keep = hook ? L('Vacío: queda la que está.') : ''
   return (
     <Modal title={hook ? L('Editar webhook') : L('Nuevo webhook')} onClose={onClose}>
       <div className="space-y-4">
-        <Field label={L('URL *')} hint={L('https:// en una dirección pública. Cada evento llega por POST, firmado.')}>
-          <Input value={url} onChange={e => setUrl(e.target.value)} placeholder="https://hooks.example.com/stratum" autoFocus />
-        </Field>
+        {hook ? null : (
+          <Field label={L('Destino')}>
+            <select value={format} onChange={e => setFormat(e.target.value)}
+              className="w-full h-10 bg-raised border border-border rounded-md px-3 text-sm text-strong">
+              {formats.map(f => <option key={f.format} value={f.format}>{f.label}</option>)}
+            </select>
+          </Field>
+        )}
+        {format === 'standard' && (
+          <Field label={L('URL *')} hint={L('https:// en una dirección pública. Cada evento llega por POST, firmado.')}>
+            <Input value={url} onChange={e => setUrl(e.target.value)} placeholder="https://hooks.example.com/stratum" autoFocus />
+          </Field>
+        )}
+        {format === 'teams' && (
+          <Field label={hook ? L('URL nueva del flujo de trabajo') : L('URL del flujo de trabajo *')}
+            hint={`${L('En el canal de Teams: Flujos de trabajo, con el desencadenador «When a Teams webhook request is received». La URL lleva su firma (sig=): se guarda cifrada y no se vuelve a mostrar.')} ${keep}`}>
+            <Input type="password" autoComplete="off" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://….logic.azure.com/workflows/…" />
+          </Field>
+        )}
+        {paging && <>
+          <Field label={L('Región')}>
+            <select value={region} onChange={e => setRegion(e.target.value)}
+              className="w-full h-10 bg-raised border border-border rounded-md px-3 text-sm text-strong">
+              <option value="us">{L('Estados Unidos')}</option>
+              <option value="eu">{L('Unión Europea')}</option>
+            </select>
+          </Field>
+          <Field label={format === 'pagerduty' ? (hook ? L('Integration Key nueva') : L('Integration Key *')) : (hook ? L('API key nueva') : L('API key *'))}
+            hint={`${format === 'pagerduty'
+              ? L('En PagerDuty: el servicio → Integraciones → Events API v2.')
+              : L('En Opsgenie o Jira Service Management: una integración de tipo API.')} ${L('Se guarda cifrada y no se vuelve a mostrar.')} ${keep}`}>
+            <Input type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value)} />
+          </Field>
+        </>}
         <Field label={L('Descripción')}>
           <Input value={description} onChange={e => setDescription(e.target.value)} placeholder={L('Por ejemplo: ServiceNow, SIEM, guardia')} />
         </Field>
         <fieldset className="space-y-1.5">
           <legend className="text-xs font-medium text-default mb-1">{L('Eventos *')}</legend>
+          {paging && <p className="text-xs text-muted">{L('Lo que se recupera (un gateway que vuelve, un modelo que vuelve a funcionar) cierra lo que se abrió: va con su evento.')}</p>}
           <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
-            {types.map(t => (
+            {offered.map(t => (
               <label key={t.type} className="flex items-start gap-2.5 text-sm text-default">
                 <input type="checkbox" className="mt-0.5 h-4 w-4" checked={picked.includes(t.type)} onChange={() => toggle(t.type)} />
                 <span className="min-w-0">
@@ -103,7 +154,7 @@ function Editor({ hook, types, onSave, onClose }) {
         {error && <p role="alert" className="text-xs text-err">{error}</p>}
         <div className="flex gap-2 pt-1">
           <Btn variant="secondary" onClick={onClose} className="flex-1">{L('Cancelar')}</Btn>
-          <Btn onClick={submit} disabled={saving || !url.trim() || !picked.length} className="flex-1">
+          <Btn onClick={submit} disabled={saving || !ready} className="flex-1">
             {saving ? L('Guardando…') : hook ? L('Guardar') : L('Crear webhook')}
           </Btn>
         </div>
@@ -258,7 +309,7 @@ export default function WebhooksPage() {
         <div className="space-y-1">
           <h1 className="text-[26px] font-semibold text-strong tracking-tight">{L('Webhooks')}</h1>
           <p className="text-sm text-muted max-w-2xl">
-            {L('Avisan a otros sistemas cuando algo pasa en la organización: una alerta, un gateway que deja de sincronizar, cada entrada de la auditoría. Cada evento llega por POST, firmado, y se reintenta durante un día si el receptor no lo toma.')}
+            {L('Avisan a otros sistemas cuando algo pasa en la organización: una alerta, un gateway que deja de sincronizar, cada entrada de la auditoría. Cada evento llega por POST, firmado, o en el formato de PagerDuty, Opsgenie o Microsoft Teams, y se reintenta durante un día si el receptor no lo toma.')}
           </p>
         </div>
         {canManage && data && <Btn onClick={() => setEditing({ hook: null })}>{L('+ Nuevo webhook')}</Btn>}
@@ -274,6 +325,11 @@ export default function WebhooksPage() {
             <div className="px-5 py-4 flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
+                  {h.format && h.format !== 'standard' && (
+                    <span className="text-xs font-medium text-strong border border-border-strong rounded px-1.5 py-0.5">
+                      {data.formats?.find(f => f.format === h.format)?.label ?? h.format}
+                    </span>
+                  )}
                   <code className="text-sm font-mono text-strong break-all">{h.url}</code>
                   {h.enabled
                     ? <span className="text-xs text-ok">{L('● Activo')}</span>
@@ -286,7 +342,7 @@ export default function WebhooksPage() {
                 <div className="text-xs text-muted">
                   {L('Últimas 24 h: {delivered} entregados, {failed} fallidos, {pending} pendientes', h.deliveries_24h)}
                   {' · '}{L('última entrega {when}', { when: when(h.last_success_at) })}
-                  {h.secret_hint && <> · {L('secreto')} <code className="font-mono">{h.secret_hint}</code></>}
+                  {h.secret_hint && <> · {h.format === 'standard' ? L('secreto') : L('clave')} <code className="font-mono">{h.secret_hint}</code></>}
                 </div>
                 {note[h.id] && <p role="status" className="text-xs text-muted">{note[h.id]}</p>}
               </div>
@@ -300,8 +356,10 @@ export default function WebhooksPage() {
                     className="min-h-[36px] px-2.5 rounded-md text-[13px] text-strong hover:bg-raised">{L('Editar')}</button>
                   <button type="button" onClick={() => toggle(h)}
                     className="min-h-[36px] px-2.5 rounded-md text-[13px] text-strong hover:bg-raised">{h.enabled ? L('Apagar') : L('Encender')}</button>
-                  <button type="button" onClick={() => rotate(h)}
-                    className="min-h-[36px] px-2.5 rounded-md text-[13px] text-strong hover:bg-raised">{L('Rotar secreto')}</button>
+                  {h.format === 'standard' && (
+                    <button type="button" onClick={() => rotate(h)}
+                      className="min-h-[36px] px-2.5 rounded-md text-[13px] text-strong hover:bg-raised">{L('Rotar secreto')}</button>
+                  )}
                   <button type="button" onClick={() => remove(h)}
                     className="min-h-[36px] px-2.5 rounded-md text-[13px] text-err hover:bg-err-light">{L('Eliminar')}</button>
                 </>}
@@ -313,7 +371,7 @@ export default function WebhooksPage() {
       </div>
 
       {editing && data && (
-        <Editor hook={editing.hook} types={data.event_types}
+        <Editor hook={editing.hook} types={data.event_types} formats={data.formats ?? []}
           onClose={() => setEditing(null)}
           onSave={(d) => {
             setEditing(null)

@@ -55,6 +55,13 @@ Back up the database before you upgrade.
   `webhooks.read` and `webhooks.manage`. Alerts' Slack and email
   destinations do not change.
 
+- **Webhooks to PagerDuty, Opsgenie and Microsoft Teams** (migration 058,
+  additive): a subscription's *Destino*, with the tool's key; and two more
+  events, `stratum.limit.exhausted` (a team ran out of its budget or quota
+  and the gateways refuse it) and `stratum.policy.violation` (refusals by
+  policy, each minute) ([console/webhooks.md](console/webhooks.md#destinations)).
+  API v1: `POST /webhook-destinations`.
+
 ## From 0.9 to 1.0
 
 - **One chart for demo, non-production and production**
