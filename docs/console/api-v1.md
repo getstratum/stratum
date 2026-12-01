@@ -20,22 +20,70 @@ idempotency keys and rate limit fields.
 
 ## Authentication
 
-A [service token](access-control.md#service-tokens) of the organization:
+A [service token](access-control.md#service-tokens) of the organization,
+or an access token of one of its [OAuth clients](#oauth-20-client-credentials):
 
     Authorization: Bearer stsvc_...
+    Authorization: Bearer eyJ...
 
 Each operation names, in the contract, the permission it needs
-(`security` → `serviceToken`, and `x-stratum-permission`); a token without
-it gets 403. A token acts for the whole organization. A console session
+(`security` → `serviceToken` and `oauth2`, and `x-stratum-permission`); a
+token without it gets 403. A token acts for the whole organization. A console session
 (cookie) works too, with the permissions of its role: a team manager
 reaches only their team.
 
 The API v1 is what a token can do. What only a person does in the console
-stays out: their own session and second factor, service tokens,
+stays out: their own session and second factor, service tokens and OAuth
+clients,
 invitations, and anything that holds a secret of the organization
 (providers' credentials, gateways' sync tokens, applications' client
 secrets, the SSO setup). Those can be read (`GET /providers`,
 `/gateways`, `/apps`, `/sso`), not written.
+
+### OAuth 2.0 client credentials
+
+For an integration that should not keep a long-lived token: Okta Workflows,
+ServiceNow, Terraform Cloud, a CI job. **Clientes OAuth** (Owner) makes a
+client with a name and the same permissions a service token can have, and
+one of two ways to authenticate:
+
+- **Secreto**: a `client_id` (`mc_...`) and a secret (`stcs_...`), shown
+  once. **Rotar secreto** makes a new one; the previous one keeps working
+  for 24 hours.
+- **Clave pública** (`private_key_jwt`, RFC 7523): you paste the public key
+  (PEM, JWK or a JWK set; RSA of 2048 bits or more, or EC P-256; up to 3,
+  to rotate them without a gap) and the client signs each request for a
+  token with its private key, which never leaves where it runs. No secret
+  is stored anywhere.
+
+The client asks the console's token endpoint (in discovery,
+`/.well-known/oauth-authorization-server`) for an access token:
+
+    curl -s https://console.example.com/api/oidc/token \
+      -u "$CLIENT_ID:$CLIENT_SECRET" \
+      -d grant_type=client_credentials \
+      -d scope="teams.read teams.manage"     # optional: fewer than it has
+
+    {"access_token": "eyJ...", "token_type": "Bearer", "expires_in": 900, "scope": "teams.read teams.manage"}
+
+With a key, instead of `-u`: `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer`
+and `client_assertion`, a JWT signed with RS256, PS256 or ES256 whose `iss`
+and `sub` are the `client_id`, `aud` the console's address or the token
+endpoint, `exp` at most 10 minutes ahead and a `jti` used once. Any OAuth
+library does this.
+
+The access token is a JWT (RFC 9068, `typ: at+jwt`) for
+`https://console.example.com/api/v1`, signed with the console's key
+(`/api/oidc/jwks`), and lasts 15 minutes: ask for another one when it
+expires. On every request the console checks that the client is still
+there: revoking it, or taking a scope away, stops its tokens at once. In
+the audit log it is `client:<name>`, as a token is `token:<name>`; each
+token it gets, and each refusal, too (`machine_client.token`). The rate
+limit and the idempotency keys are the client's, whatever token it brings.
+
+Needs `STRATUM_CONSOLE_URL`, the console's public address (the chart's
+`console.publicUrl`): it is the tokens' issuer, as for applications that
+sign people in.
 
 ## Versions and compatibility
 

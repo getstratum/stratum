@@ -26,6 +26,7 @@ import { encryptSecret, decryptSecret } from './secrets.js'
 import { badRequest } from './route.js'
 import { effectiveLocale } from './locale.js'
 import { L, M } from './i18n.js'
+import { SCOPES as API_SCOPES } from './service-token-scopes.js'
 
 export const INTERACTION_MINUTES = 10
 export const CODE_SECONDS = 60
@@ -63,12 +64,15 @@ export function discovery(iss) {
     userinfo_endpoint: `${iss}/api/oidc/userinfo`,
     jwks_uri: `${iss}/api/oidc/jwks`,
     response_types_supported: ['code'],
-    grant_types_supported: ['authorization_code'],
+    grant_types_supported: ['authorization_code', 'client_credentials'],
     subject_types_supported: ['public'],
     id_token_signing_alg_values_supported: ['RS256'],
-    token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post'],
+    // private_key_jwt: machine clients only (lib/machine-clients.js).
+    token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post', 'private_key_jwt'],
+    token_endpoint_auth_signing_alg_values_supported: ['RS256', 'PS256', 'ES256'],
     code_challenge_methods_supported: ['S256'],
-    scopes_supported: SCOPES,
+    // The API v1's scopes, for machine clients, after OpenID Connect's.
+    scopes_supported: [...SCOPES, ...API_SCOPES],
     claims_supported: ['sub', 'iss', 'aud', 'exp', 'iat', 'auth_time', 'nonce', 'amr',
       'email', 'name', 'locale', 'org_id', 'team_id'],
   }

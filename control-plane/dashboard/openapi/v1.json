@@ -87,6 +87,9 @@
       "serviceToken": []
     },
     {
+      "oauth2": []
+    },
+    {
       "consoleSession": []
     }
   ],
@@ -101,6 +104,11 @@
         "security": [
           {
             "serviceToken": [
+              "users.read"
+            ]
+          },
+          {
+            "oauth2": [
               "users.read"
             ]
           },
@@ -162,6 +170,11 @@
         "security": [
           {
             "serviceToken": [
+              "keys.manage"
+            ]
+          },
+          {
+            "oauth2": [
               "keys.manage"
             ]
           },
@@ -233,6 +246,11 @@
             ]
           },
           {
+            "oauth2": [
+              "users.read"
+            ]
+          },
+          {
             "consoleSession": [
               "users.read"
             ]
@@ -287,6 +305,11 @@
         "security": [
           {
             "serviceToken": [
+              "keys.manage"
+            ]
+          },
+          {
+            "oauth2": [
               "keys.manage"
             ]
           },
@@ -360,6 +383,11 @@
             ]
           },
           {
+            "oauth2": [
+              "keys.manage"
+            ]
+          },
+          {
             "consoleSession": [
               "keys.manage"
             ]
@@ -391,6 +419,11 @@
         "security": [
           {
             "serviceToken": [
+              "keys.manage"
+            ]
+          },
+          {
+            "oauth2": [
               "keys.manage"
             ]
           },
@@ -448,6 +481,11 @@
         "security": [
           {
             "serviceToken": [
+              "users.read"
+            ]
+          },
+          {
+            "oauth2": [
               "users.read"
             ]
           },
@@ -526,6 +564,11 @@
             ]
           },
           {
+            "oauth2": [
+              "alerts.read"
+            ]
+          },
+          {
             "consoleSession": [
               "alerts.read"
             ]
@@ -582,6 +625,11 @@
         "security": [
           {
             "serviceToken": [
+              "alerts.manage"
+            ]
+          },
+          {
+            "oauth2": [
               "alerts.manage"
             ]
           },
@@ -652,6 +700,11 @@
             ]
           },
           {
+            "oauth2": [
+              "alerts.read"
+            ]
+          },
+          {
             "consoleSession": [
               "alerts.read"
             ]
@@ -704,6 +757,11 @@
         "security": [
           {
             "serviceToken": [
+              "alerts.read"
+            ]
+          },
+          {
+            "oauth2": [
               "alerts.read"
             ]
           },
@@ -761,6 +819,11 @@
         "security": [
           {
             "serviceToken": [
+              "alerts.manage"
+            ]
+          },
+          {
+            "oauth2": [
               "alerts.manage"
             ]
           },
@@ -832,6 +895,11 @@
             ]
           },
           {
+            "oauth2": [
+              "alerts.manage"
+            ]
+          },
+          {
             "consoleSession": [
               "alerts.manage"
             ]
@@ -870,6 +938,11 @@
             ]
           },
           {
+            "oauth2": [
+              "alerts.manage"
+            ]
+          },
+          {
             "consoleSession": [
               "alerts.manage"
             ]
@@ -902,6 +975,11 @@
         "security": [
           {
             "serviceToken": [
+              "apps.read"
+            ]
+          },
+          {
+            "oauth2": [
               "apps.read"
             ]
           },
@@ -968,6 +1046,11 @@
             ]
           },
           {
+            "oauth2": [
+              "apps.read"
+            ]
+          },
+          {
             "consoleSession": [
               "apps.read"
             ]
@@ -1028,6 +1111,11 @@
         "security": [
           {
             "serviceToken": [
+              "audit.read"
+            ]
+          },
+          {
+            "oauth2": [
               "audit.read"
             ]
           },
@@ -1108,6 +1196,11 @@
             ]
           },
           {
+            "oauth2": [
+              "gateways.read"
+            ]
+          },
+          {
             "consoleSession": [
               "gateways.read"
             ]
@@ -1166,6 +1259,11 @@
         "security": [
           {
             "serviceToken": [
+              "gateways.read"
+            ]
+          },
+          {
+            "oauth2": [
               "gateways.read"
             ]
           },
@@ -1234,6 +1332,11 @@
             ]
           },
           {
+            "oauth2": [
+              "users.read"
+            ]
+          },
+          {
             "consoleSession": [
               "users.read"
             ]
@@ -1296,6 +1399,11 @@
             ]
           },
           {
+            "oauth2": [
+              "providers.read"
+            ]
+          },
+          {
             "consoleSession": [
               "providers.read"
             ]
@@ -1354,6 +1462,11 @@
         "security": [
           {
             "serviceToken": [
+              "providers.read"
+            ]
+          },
+          {
+            "oauth2": [
               "providers.read"
             ]
           },
@@ -1423,6 +1536,11 @@
             ]
           },
           {
+            "oauth2": [
+              "usage.read"
+            ]
+          },
+          {
             "consoleSession": [
               "usage.read"
             ]
@@ -1465,6 +1583,11 @@
         "security": [
           {
             "serviceToken": [
+              "models.read"
+            ]
+          },
+          {
+            "oauth2": [
               "models.read"
             ]
           },
@@ -1525,6 +1648,11 @@
         "security": [
           {
             "serviceToken": [
+              "models.manage"
+            ]
+          },
+          {
+            "oauth2": [
               "models.manage"
             ]
           },
@@ -1595,6 +1723,11 @@
             ]
           },
           {
+            "oauth2": [
+              "models.read"
+            ]
+          },
+          {
             "consoleSession": [
               "models.read"
             ]
@@ -1654,6 +1787,11 @@
         "security": [
           {
             "serviceToken": [
+              "models.manage"
+            ]
+          },
+          {
+            "oauth2": [
               "models.manage"
             ]
           },
@@ -1725,6 +1863,11 @@
             ]
           },
           {
+            "oauth2": [
+              "models.manage"
+            ]
+          },
+          {
             "consoleSession": [
               "models.manage"
             ]
@@ -1766,6 +1909,11 @@
         "security": [
           {
             "serviceToken": [
+              "models.read"
+            ]
+          },
+          {
+            "oauth2": [
               "models.read"
             ]
           },
@@ -1826,6 +1974,11 @@
         "security": [
           {
             "serviceToken": [
+              "models.manage"
+            ]
+          },
+          {
+            "oauth2": [
               "models.manage"
             ]
           },
@@ -1894,6 +2047,11 @@
             ]
           },
           {
+            "oauth2": [
+              "models.read"
+            ]
+          },
+          {
             "consoleSession": [
               "models.read"
             ]
@@ -1950,6 +2108,11 @@
             ]
           },
           {
+            "oauth2": [
+              "models.manage"
+            ]
+          },
+          {
             "consoleSession": [
               "models.manage"
             ]
@@ -1999,6 +2162,11 @@
         "security": [
           {
             "serviceToken": [
+              "models.read"
+            ]
+          },
+          {
+            "oauth2": [
               "models.read"
             ]
           },
@@ -2065,6 +2233,11 @@
             ]
           },
           {
+            "oauth2": [
+              "policies.read"
+            ]
+          },
+          {
             "consoleSession": [
               "policies.read"
             ]
@@ -2121,6 +2294,11 @@
         "security": [
           {
             "serviceToken": [
+              "policies.manage"
+            ]
+          },
+          {
+            "oauth2": [
               "policies.manage"
             ]
           },
@@ -2191,6 +2369,11 @@
             ]
           },
           {
+            "oauth2": [
+              "policies.read"
+            ]
+          },
+          {
             "consoleSession": [
               "policies.read"
             ]
@@ -2244,6 +2427,11 @@
         "security": [
           {
             "serviceToken": [
+              "policies.manage"
+            ]
+          },
+          {
+            "oauth2": [
               "policies.manage"
             ]
           },
@@ -2315,6 +2503,11 @@
             ]
           },
           {
+            "oauth2": [
+              "policies.manage"
+            ]
+          },
+          {
             "consoleSession": [
               "policies.manage"
             ]
@@ -2350,6 +2543,11 @@
         "security": [
           {
             "serviceToken": [
+              "providers.read"
+            ]
+          },
+          {
+            "oauth2": [
               "providers.read"
             ]
           },
@@ -2416,6 +2614,11 @@
             ]
           },
           {
+            "oauth2": [
+              "providers.read"
+            ]
+          },
+          {
             "consoleSession": [
               "providers.read"
             ]
@@ -2474,6 +2677,11 @@
         "security": [
           {
             "serviceToken": [
+              "providers.read"
+            ]
+          },
+          {
+            "oauth2": [
               "providers.read"
             ]
           },
@@ -2538,6 +2746,11 @@
         "security": [
           {
             "serviceToken": [
+              "logs.read"
+            ]
+          },
+          {
+            "oauth2": [
               "logs.read"
             ]
           },
@@ -2669,6 +2882,11 @@
             ]
           },
           {
+            "oauth2": [
+              "sso.read"
+            ]
+          },
+          {
             "consoleSession": [
               "sso.read"
             ]
@@ -2721,6 +2939,11 @@
         "security": [
           {
             "serviceToken": [
+              "teams.read"
+            ]
+          },
+          {
+            "oauth2": [
               "teams.read"
             ]
           },
@@ -2781,6 +3004,11 @@
         "security": [
           {
             "serviceToken": [
+              "teams.manage"
+            ]
+          },
+          {
+            "oauth2": [
               "teams.manage"
             ]
           },
@@ -2851,6 +3079,11 @@
             ]
           },
           {
+            "oauth2": [
+              "teams.read"
+            ]
+          },
+          {
             "consoleSession": [
               "teams.read"
             ]
@@ -2904,6 +3137,11 @@
         "security": [
           {
             "serviceToken": [
+              "teams.budget"
+            ]
+          },
+          {
+            "oauth2": [
               "teams.budget"
             ]
           },
@@ -2975,6 +3213,11 @@
             ]
           },
           {
+            "oauth2": [
+              "teams.manage"
+            ]
+          },
+          {
             "consoleSession": [
               "teams.manage"
             ]
@@ -3009,6 +3252,11 @@
         "security": [
           {
             "serviceToken": [
+              "usage.read"
+            ]
+          },
+          {
+            "oauth2": [
               "usage.read"
             ]
           },
@@ -3174,6 +3422,11 @@
             ]
           },
           {
+            "oauth2": [
+              "users.read"
+            ]
+          },
+          {
             "consoleSession": [
               "users.read"
             ]
@@ -3230,6 +3483,11 @@
         "security": [
           {
             "serviceToken": [
+              "users.manage"
+            ]
+          },
+          {
+            "oauth2": [
               "users.manage"
             ]
           },
@@ -3300,6 +3558,11 @@
             ]
           },
           {
+            "oauth2": [
+              "users.read"
+            ]
+          },
+          {
             "consoleSession": [
               "users.read"
             ]
@@ -3353,6 +3616,11 @@
         "security": [
           {
             "serviceToken": [
+              "users.manage"
+            ]
+          },
+          {
+            "oauth2": [
               "users.manage"
             ]
           },
@@ -3426,6 +3694,11 @@
             ]
           },
           {
+            "oauth2": [
+              "keys.manage"
+            ]
+          },
+          {
             "consoleSession": [
               "keys.manage"
             ]
@@ -3457,6 +3730,11 @@
         "security": [
           {
             "serviceToken": [
+              "webhooks.read"
+            ]
+          },
+          {
+            "oauth2": [
               "webhooks.read"
             ]
           },
@@ -3523,6 +3801,11 @@
             ]
           },
           {
+            "oauth2": [
+              "webhooks.read"
+            ]
+          },
+          {
             "consoleSession": [
               "webhooks.read"
             ]
@@ -3579,6 +3862,11 @@
         "security": [
           {
             "serviceToken": [
+              "webhooks.manage"
+            ]
+          },
+          {
+            "oauth2": [
               "webhooks.manage"
             ]
           },
@@ -3650,6 +3938,11 @@
             ]
           },
           {
+            "oauth2": [
+              "webhooks.read"
+            ]
+          },
+          {
             "consoleSession": [
               "webhooks.read"
             ]
@@ -3704,6 +3997,11 @@
         "security": [
           {
             "serviceToken": [
+              "webhooks.manage"
+            ]
+          },
+          {
+            "oauth2": [
               "webhooks.manage"
             ]
           },
@@ -3775,6 +4073,11 @@
             ]
           },
           {
+            "oauth2": [
+              "webhooks.manage"
+            ]
+          },
+          {
             "consoleSession": [
               "webhooks.manage"
             ]
@@ -3809,6 +4112,11 @@
         "security": [
           {
             "serviceToken": [
+              "webhooks.read"
+            ]
+          },
+          {
+            "oauth2": [
               "webhooks.read"
             ]
           },
@@ -3892,6 +4200,11 @@
             ]
           },
           {
+            "oauth2": [
+              "webhooks.manage"
+            ]
+          },
+          {
             "consoleSession": [
               "webhooks.manage"
             ]
@@ -3958,6 +4271,11 @@
             ]
           },
           {
+            "oauth2": [
+              "webhooks.manage"
+            ]
+          },
+          {
             "consoleSession": [
               "webhooks.manage"
             ]
@@ -4015,6 +4333,11 @@
             ]
           },
           {
+            "oauth2": [
+              "webhooks.manage"
+            ]
+          },
+          {
             "consoleSession": [
               "webhooks.manage"
             ]
@@ -4068,6 +4391,11 @@
         "security": [
           {
             "serviceToken": [
+              "webhooks.manage"
+            ]
+          },
+          {
+            "oauth2": [
               "webhooks.manage"
             ]
           },
@@ -8131,6 +8459,38 @@
         "scheme": "bearer",
         "bearerFormat": "stsvc_...",
         "description": "A service token of the organization (Settings → Service tokens). The scopes listed on each operation are the token scopes it needs; a token acts for the whole organization."
+      },
+      "oauth2": {
+        "type": "oauth2",
+        "description": "An access token of a machine client of the organization (Settings → OAuth clients), from the console's token endpoint with grant_type=client_credentials: a secret (client_secret_basic, client_secret_post) or a JWT signed with the client's key (private_key_jwt, RFC 7523). It lasts 15 minutes; the scopes listed on each operation are the ones it needs. Discovery: /.well-known/oauth-authorization-server.",
+        "flows": {
+          "clientCredentials": {
+            "tokenUrl": "/api/oidc/token",
+            "scopes": {
+              "alerts.manage": "Create and change alerts",
+              "alerts.read": "View alerts",
+              "apps.read": "View applications",
+              "audit.read": "View the audit log",
+              "gateways.read": "View gateways",
+              "keys.manage": "Create agents and rotate their keys",
+              "logs.read": "View requests",
+              "models.manage": "Change the model catalog",
+              "models.read": "View models",
+              "policies.manage": "Create and change policies",
+              "policies.read": "View policies",
+              "providers.read": "View providers (without their keys)",
+              "sso.read": "View SSO sign-in",
+              "teams.budget": "Change teams' budgets",
+              "teams.manage": "Create and change teams",
+              "teams.read": "View teams",
+              "usage.read": "View usage",
+              "users.manage": "Add, change and deactivate users (never Owners, passwords or people's keys)",
+              "users.read": "View users",
+              "webhooks.manage": "Create, change and test webhooks",
+              "webhooks.read": "See webhooks and their deliveries"
+            }
+          }
+        }
       },
       "consoleSession": {
         "type": "apiKey",

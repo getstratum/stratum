@@ -95,8 +95,9 @@ paga nada) y una organización de demo con cuatro semanas de uso.
 - Una API versionada para integraciones, `/api/v1`, con su contrato
   OpenAPI 3.1: todo lo que un token de servicio puede gestionar o leer, con
   errores como problem details, cursores, etiquetas de entidad, claves de
-  idempotencia y campos de límite de tasa
-  ([docs/console/api-v1.md](docs/console/api-v1.md)).
+  idempotencia y campos de límite de tasa; con un token de servicio o con
+  OAuth 2.0 client credentials (un secreto o private_key_jwt, tokens de 15
+  minutos) ([docs/console/api-v1.md](docs/console/api-v1.md)).
 
 La consola está en español y en inglés (cada persona elige); la API, la
 documentación y el código, en inglés.

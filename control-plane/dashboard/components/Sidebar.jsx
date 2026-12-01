@@ -37,6 +37,7 @@ const NAV = tr([
   { group: M('Seguridad'), items: [
     { href: '/sso',       label: M('Ingreso con SSO'), permission: 'sso.read' },
     { href: '/service-tokens', label: M('Tokens de servicio'), permission: 'tokens.read' },
+    { href: '/machine-clients', label: M('Clientes OAuth'), permission: 'tokens.read' },
     { href: '/audit',     label: M('Auditoría'),   permission: 'audit.read' },
   ] },
 ])

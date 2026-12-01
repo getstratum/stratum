@@ -15,6 +15,7 @@ import { COOKIE } from '../session-cookie.js'
 import { clientIp } from '../audit.js'
 import { VIA_API_V1 } from '../route.js'
 import { bearerToken } from '../service-tokens.js'
+import { isAccessToken, verifyAccessToken } from '../machine-clients.js'
 import { match, byId, OPERATIONS } from './routes.js'
 import { problem, etagOf, tagMatches, encodeCursor, decodeCursor, sha256, camel, renameKeys } from './http.js'
 import { take } from './rate-limit.js'
@@ -49,9 +50,18 @@ function send(status, body, headers = {}, type = JSON_TYPE) {
 const sendProblem = (status, code, detail, headers = {}, extra = {}) =>
   send(status, problem(status, code, detail, extra), headers, PROBLEM_TYPE)
 
-/** Who is asking, for the rate limit and idempotency keys: never the credential itself. */
-function principalOf(req) {
+/**
+ * Who is asking, for the rate limit and idempotency keys: never the
+ * credential itself. A machine client is one, whatever access token it
+ * brings (it gets a new one every 15 minutes); only a valid one counts as
+ * it, so nobody spends another client's limit.
+ */
+async function principalOf(req) {
   const bearer = bearerToken(req)
+  if (bearer && isAccessToken(bearer)) {
+    const claims = await verifyAccessToken(getDb(), bearer)
+    return claims ? `client:${claims.client_id}` : `token:${sha256(bearer)}`
+  }
   if (bearer) return `token:${sha256(bearer)}`
   const cookie = req.cookies?.get(COOKIE)?.value
   if (cookie) return `session:${sha256(cookie)}`
@@ -243,7 +253,7 @@ async function perform(req, url, op, params, headers) {
   let idem = null
   if (key != null && ['POST', 'PATCH'].includes(req.method)) {
     if (!validKey(key)) throw new Problem(400, 'invalid_idempotency_key', 'Idempotency-Key is 1 to 255 visible ASCII characters.')
-    idem = { principal: principalOf(req), key }
+    idem = { principal: await principalOf(req), key }
     const got = await claim(getDb(), { ...idem, requestHash: requestHashOf(req.method, url.pathname, query.toString(), text) })
     if (got.mismatch) throw new Problem(422, 'idempotency_key_reused', 'This Idempotency-Key was used for another request.')
     if (got.busy) throw new Problem(409, 'idempotency_key_in_use', 'A request with this Idempotency-Key is still running.')
@@ -286,7 +296,8 @@ async function perform(req, url, op, params, headers) {
 export async function dispatch(req) {
   const url = new URL(req.url)
   const path = url.pathname.slice(PREFIX.length) || '/'
-  const limited = await take(principalOf(req))
+  const principal = await principalOf(req)
+  const limited = await take(principal)
   const headers = { ...limited.headers }
   try {
     if (!limited.ok) {
@@ -300,7 +311,7 @@ export async function dispatch(req) {
     // Without a credential the console route would answer in the browser's
     // language: an integration gets English and what to send.
     if (!bearerToken(req) && !req.cookies?.get(COOKIE)?.value) {
-      return sendProblem(401, 'unauthorized', 'Send a service token: Authorization: Bearer stsvc_...', headers)
+      return sendProblem(401, 'unauthorized', 'Send a service token (Authorization: Bearer stsvc_...) or an OAuth access token (docs/console/api-v1.md).', headers)
     }
     const out = await perform(req, url, m.op, m.params, headers)
     // An error of the console route (or its replay) is already a problem.

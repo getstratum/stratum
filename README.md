@@ -87,7 +87,9 @@ Details and the demo accounts: [deploy/demo](deploy/demo/README.md).
   ([docs/console/sso.md](docs/console/sso.md)).
 - A versioned API for integrations, `/api/v1` with its OpenAPI 3.1
   contract: everything a service token may manage or read, with problem
-  details, cursors, entity tags, idempotency keys and rate limit fields
+  details, cursors, entity tags, idempotency keys and rate limit fields;
+  with a service token or OAuth 2.0 client credentials (a secret or
+  private_key_jwt, 15-minute tokens)
   ([docs/console/api-v1.md](docs/console/api-v1.md)).
 
 The console speaks English and Spanish (each person chooses); the API, the

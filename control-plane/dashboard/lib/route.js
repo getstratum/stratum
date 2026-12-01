@@ -141,7 +141,10 @@ export function route(permission, handler, { duringEnrollment = false, serviceTo
         if (!allowed) {
           await audit(db, {
             req, session, action: 'permission.denied', result: 'denied',
-            details: { permission, method: req.method, path: new URL(req.url).pathname, token: session.service.id },
+            details: {
+              permission, method: req.method, path: new URL(req.url).pathname,
+              ...(session.service.kind === 'client' ? { client: session.service.clientId } : { token: session.service.id }),
+            },
           })
           return json({ error: 'forbidden', message: L('El token no tiene permiso para esto.') }, 403)
         }
