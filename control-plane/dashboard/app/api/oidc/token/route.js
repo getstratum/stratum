@@ -9,7 +9,7 @@ import { getDb } from '../../../../lib/db.js'
 import { publicRoute } from '../../../../lib/route.js'
 import { issuer, authenticateClient, clientCredentials, redeemCode, appUser, issueTokens } from '../../../../lib/oidc.js'
 import { audit } from '../../../../lib/audit.js'
-import { clientCredentialsGrant, OAuthError } from '../../../../lib/machine-clients.js'
+import { auditTokens, clientCredentialsGrant, OAuthError } from '../../../../lib/machine-clients.js'
 import { L } from '../../../../lib/i18n.js'
 
 const NO_STORE = { 'Cache-Control': 'no-store', Pragma: 'no-cache' }
@@ -28,10 +28,14 @@ export const POST = publicRoute(async (req) => {
   if (form.get('grant_type') === 'client_credentials') {
     try {
       const { client, token } = await clientCredentialsGrant(db, form, clientCredentials(req, form))
-      await audit(db, {
-        req, orgId: client.org_id, actor: `client:${client.name}`, action: 'machine_client.token',
-        targetType: 'machine_client', targetId: client.id, details: { scope: token.scope },
-      })
+      // Each token too only when asked (STRATUM_AUDIT_CLIENT_TOKENS=all);
+      // the refusals, always.
+      if (auditTokens() === 'all') {
+        await audit(db, {
+          req, orgId: client.org_id, actor: `client:${client.name}`, action: 'machine_client.token',
+          targetType: 'machine_client', targetId: client.id, details: { scope: token.scope },
+        })
+      }
       return NextResponse.json(token, { headers: NO_STORE })
     } catch (err) {
       if (!(err instanceof OAuthError)) throw err

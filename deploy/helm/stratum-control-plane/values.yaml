@@ -100,6 +100,11 @@ console:
   webhooks:
     allowNetworks: ""
     allowHttp: false
+  # OAuth clients (docs/console/api-v1.md): what the audit log records of
+  # the tokens they ask for. denied: only the refusals; all: every token
+  # too (one every 15 minutes per client, about a hundred a day each).
+  oauth:
+    auditTokens: denied
 
 # The organization's figures for Prometheus: GET /api/v1/metrics with a
 # service token (docs/console/metrics.md). With the Prometheus Operator, a
