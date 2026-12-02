@@ -82,6 +82,13 @@ Back up the database before you upgrade.
   that signs people out should send them there; Stratum Enterprise's portal
   and app do from their matching release.
 
+- **The console as an MCP server**: `POST /api/v1/mcp`, the API v1's
+  operations as tools for agents that administer Stratum, with a service
+  token or an OAuth client and its permissions; the operations that hand
+  out a secret are left out ([console/mcp.md](console/mcp.md)). Nothing to
+  migrate. Behind a proxy or an ingress, let `/api/v1/mcp` through as the
+  rest of `/api/v1`.
+
 - **External guardrails** (migration 061, additive;
   [ADR-0024](adr/0024-external-guardrails.md)): Conexiones → Guardrails, and
   a *Guardrails* section in each policy. Nothing changes until a policy uses

@@ -10,6 +10,8 @@ served by the console, at the console's address:
 - **Contract**: [`/api/v1/openapi.json`](../../control-plane/dashboard/openapi/v1.json)
   (OpenAPI 3.1), for code generators, Postman, Terraform providers.
 - **Reference**: `/api/v1/docs`, a page made from the contract.
+- **MCP**: the same operations as tools, at `/api/v1/mcp`, for agents
+  ([mcp.md](mcp.md)).
 
 Each operation runs the console's own route for it, with its access check,
 its validation and its audit log: the API v1 is a stable contract over
