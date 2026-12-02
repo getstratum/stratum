@@ -62,7 +62,7 @@ function Guardrails({ guardrails, uses, onChange }) {
     <fieldset className="space-y-3" data-testid="policy-guardrails">
       <legend className="block text-xs font-semibold text-muted uppercase tracking-wide">{L('Guardrails')}</legend>
       <p className="text-xs text-subtle">
-        {L('Servicios externos que revisan lo que se envía al modelo y lo que responde, después de los datos sensibles. Bloquear rechaza el pedido (403')} <span className="font-mono">guardrail_blocked</span>{L('); registrar lo deja pasar y Requests lo marca. Las respuestas que llegan en streaming no se revisan. El texto va al servicio de cada guardrail.')}
+        {L('Servicios externos que revisan lo que se envía al modelo y lo que responde, después de los datos sensibles. Bloquear rechaza el pedido (403')} <span className="font-mono">guardrail_blocked</span>{L('); registrar lo deja pasar y Requests lo marca. Una respuesta en streaming se revisa por partes: con bloquear, cada parte espera su revisión y llega a saltos. El texto va al servicio de cada guardrail.')}
       </p>
       <div className="space-y-2">
         {guardrails.map(g => (

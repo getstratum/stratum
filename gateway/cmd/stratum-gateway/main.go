@@ -197,6 +197,7 @@ func serve() int {
 		MaxRequestBytes:   cfg.MaxRequestBytes,
 		MaxAudioBytes:     cfg.MaxAudioBytes,
 		StreamIdleTimeout: cfg.StreamIdleTimeout,
+		GuardStreamChars:  cfg.GuardStreamChars,
 		PIIEnabled:        cfg.PIIEnabled,
 		RecordClient:      cfg.RecordClient,
 		Incidents:         incidentService(cfg),

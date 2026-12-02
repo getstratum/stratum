@@ -71,6 +71,7 @@ type Config struct {
 	UpstreamHeaderTimeout  time.Duration // time to first byte from the provider
 	UpstreamConnectTimeout time.Duration // time to connect to the provider (DNS and TCP)
 	StreamIdleTimeout      time.Duration // max silence between upstream chunks
+	GuardStreamChars       int           // characters of a streamed answer checked at a time (ADR-0024)
 	PIIEnabled             bool
 	CORSAllowedOrigins     []string
 
@@ -181,6 +182,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		UpstreamHeaderTimeout:  e.dur("STRATUM_UPSTREAM_HEADER_TIMEOUT", 120*time.Second),
 		UpstreamConnectTimeout: e.dur("STRATUM_UPSTREAM_CONNECT_TIMEOUT", 5*time.Second),
 		StreamIdleTimeout:      e.dur("STRATUM_STREAM_IDLE_TIMEOUT", 60*time.Second),
+		GuardStreamChars:       e.int("STRATUM_GUARDRAIL_STREAM_CHARS", 500),
 		PIIEnabled:             e.bool("STRATUM_PII_ENABLED", true),
 		CORSAllowedOrigins:     e.list("STRATUM_CORS_ALLOWED_ORIGINS"),
 		UpstreamRetries:        e.int("STRATUM_UPSTREAM_RETRIES", 2),
@@ -230,6 +232,9 @@ func Load(getenv func(string) string) (*Config, error) {
 	}
 	if c.BreakerCooldown < time.Second {
 		e.fail("STRATUM_BREAKER_COOLDOWN must be at least 1s")
+	}
+	if c.GuardStreamChars < 50 || c.GuardStreamChars > 20000 {
+		e.fail("STRATUM_GUARDRAIL_STREAM_CHARS must be between 50 and 20000")
 	}
 	c.validateDecision(e)
 	c.loadTraces(e)

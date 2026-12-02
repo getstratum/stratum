@@ -61,10 +61,21 @@ by policies:
 4. **The answer.** When it is not streamed, the gateway holds it (up to
    8 MB), asks the output guardrails with what the person asked, and
    passes it on or withholds it; its tokens count either way. A streamed
-   answer reaches the client as it comes and is not checked: the record
-   says so (`guardrail_output_unchecked`). Holding a stream until it ends
-   would take away what streaming is for; checking it in pieces as it goes
-   is a later step.
+   answer, with a guardrail that blocks, is held in parts: the events wait
+   until the text they carry reaches a window
+   (`STRATUM_GUARDRAIL_STREAM_CHARS`, 500 characters; the first one 120,
+   so the answer starts sooner), the guardrails are asked about it with the
+   end of the part before (200 characters, so what is split between two
+   parts is read together), and the events are released. A flagged part is
+   never released: the stream ends with an error event in the client's API
+   format (OpenAI's `error` chunk, Anthropic's and the Responses API's
+   `error` event, Gemini's error), which SDKs raise; the record says 403
+   `guardrail_blocked_output`. With guardrails that only log, nothing is
+   held: the whole answer is checked once it went. Waiting for the whole
+   answer would take away what streaming is for; this is how Azure
+   OpenAI's own content filter streams too. A stream that is not
+   server-sent events (Gemini without `alt=sse`) goes as it comes,
+   unchecked (`guardrail_output_unchecked`).
 5. **At once, in order.** A stage's guardrails are asked in parallel; in
    the policy's order, the first that blocks decides. The wait adds to the
    request's: each guardrail's timeout bounds it.
@@ -97,8 +108,13 @@ each guardrail says which supplier gets the text).
 - Each guardrail adds its latency to every request of the policies that
   use it, and its cost per call. Fail closed turns its outages into
   Stratum's.
-- Streamed answers are not checked. Agents and the Enterprise portal
-  stream; a policy that must check every answer has to ask its
-  applications not to stream, until checking streams in pieces arrives.
+- A streamed answer checked by a guardrail that blocks arrives in parts:
+  each one when its check comes back, one round trip to the guardrail
+  later, and the first one after 120 characters. An answer of 4,000
+  characters is about nine questions to each guardrail: their price and
+  their rate limits count per part. A larger window costs less and arrives
+  in larger jumps.
+- What a part released said stays said: a guardrail judges each part with
+  the end of the one before, not with the whole answer.
 - Gateways before 1.1 ignore a policy's guardrails: upgrade them before
   relying on one.

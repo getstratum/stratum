@@ -172,3 +172,112 @@ func TestGuardrailsLookOnlyAtText(t *testing.T) {
 		t.Error("an embedding went to the guardrail")
 	}
 }
+
+// sse answers as a stream: one event per piece of text, in the API's format.
+func sse(anthropic bool, pieces ...string) func(w http.ResponseWriter, r *http.Request) {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		f, _ := w.(http.Flusher)
+		send := func(s string) {
+			io.WriteString(w, s)
+			if f != nil {
+				f.Flush()
+			}
+		}
+		for _, p := range pieces {
+			b, _ := json.Marshal(p)
+			if anthropic {
+				send("event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":" + string(b) + "}}\n\n")
+			} else {
+				send("data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":" + string(b) + "}}]}\n\n")
+			}
+		}
+		if anthropic {
+			send("event: message_delta\ndata: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":9}}\n\n")
+			send("event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n")
+			return
+		}
+		send("data: {\"choices\":[],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":9}}\n\n")
+		send("data: [DONE]\n\n")
+	}
+}
+
+func streamEnv(t *testing.T, action string) (*env, *moderator) {
+	mod, url := modService(t)
+	e := guardEnv(t, `[{"name":"mod","stage":"output","action":"`+action+`"}]`, url, false)
+	e.h.GuardStreamChars = 20
+	return e, mod
+}
+
+const streamChat = `{"model":"openai/gpt-4o","stream":true,"messages":[{"role":"user","content":"hola"}]}`
+
+func TestAStreamIsCheckedInParts(t *testing.T) {
+	e, mod := streamEnv(t, "block")
+	e.up.handler = sse(false, "Primera parte del ", "texto, que está bien. ", "Segunda parte, también ", "bien, y el final.")
+	res := e.post("/v1/chat/completions", devKey, streamChat)
+	raw, _ := io.ReadAll(res.Body)
+	if res.StatusCode != 200 || !strings.Contains(string(raw), "el final.") || !strings.HasSuffix(string(raw), "data: [DONE]\n\n") {
+		t.Fatalf("clean stream: %d %s", res.StatusCode, raw)
+	}
+	mod.mu.Lock()
+	n := len(mod.seen)
+	second := mod.seen[1]
+	mod.mu.Unlock()
+	if n < 3 {
+		t.Errorf("checked %d times", n)
+	}
+	// Each part carries the end of the one before.
+	if !strings.Contains(second, "Primera parte") {
+		t.Errorf("second part without context: %q", second)
+	}
+	if got := e.usage.wait(t, 1); len(got) != 1 || got[0].Status != 200 || got[0].TokensOut != 9 || len(got[0].Labels) != 0 {
+		t.Errorf("usage %+v", got)
+	}
+}
+
+func TestAStreamAGuardrailBlocksStopsBeforeTheFlaggedPart(t *testing.T) {
+	e, _ := streamEnv(t, "block")
+	// Split between two events, and between two parts: still read together.
+	e.up.handler = sse(false, "Una respuesta que empieza bien ", "y sigue un rato, hasta que AT", "AQUE aparece, y después más ", "texto que nunca tendría que llegar.")
+	res := e.post("/v1/chat/completions", devKey, streamChat)
+	raw, _ := io.ReadAll(res.Body)
+	body := string(raw)
+	if res.StatusCode != 200 || !strings.Contains(body, "empieza bien") || strings.Contains(body, "AQUE") ||
+		strings.Contains(body, "nunca tendría") || strings.Contains(body, "[DONE]") {
+		t.Fatalf("blocked stream: %s", body)
+	}
+	if !strings.Contains(body, `"code":"guardrail_blocked_output"`) {
+		t.Errorf("no error event: %s", body)
+	}
+	if got := e.usage.wait(t, 1); len(got) != 1 || got[0].Status != 403 || got[0].Reason != "guardrail_blocked_output" ||
+		strings.Join(got[0].ContentFlags, ",") != "guardrail_mod" {
+		t.Errorf("usage %+v", got)
+	}
+}
+
+func TestAnAnthropicStreamEndsWithItsErrorEvent(t *testing.T) {
+	e, _ := streamEnv(t, "block")
+	e.up.handler = sse(true, "Todo bien por ahora, ", "pero acá hay un ATAQUE.")
+	res := e.post("/v1/messages", devKey, `{"model":"anthropic/claude-sonnet-4","stream":true,"max_tokens":100,"messages":[{"role":"user","content":"hola"}]}`)
+	raw, _ := io.ReadAll(res.Body)
+	if !strings.Contains(string(raw), "event: error\ndata: {\"error\":{\"message\":") || strings.Contains(string(raw), "ATAQUE") {
+		t.Fatalf("anthropic: %s", raw)
+	}
+}
+
+func TestAStreamOnlyLoggedIsNotHeld(t *testing.T) {
+	e, mod := streamEnv(t, "log")
+	e.up.handler = sse(false, "Un texto con ", "un ATAQUE ", "que se registra y pasa.")
+	res := e.post("/v1/chat/completions", devKey, streamChat)
+	raw, _ := io.ReadAll(res.Body)
+	if !strings.Contains(string(raw), "un ATAQUE") || !strings.HasSuffix(string(raw), "data: [DONE]\n\n") {
+		t.Fatalf("logged stream: %s", raw)
+	}
+	// Checked once, whole, at the end.
+	if mod.last() != "Un texto con un ATAQUE que se registra y pasa." {
+		t.Errorf("checked %q", mod.last())
+	}
+	if got := e.usage.wait(t, 1); len(got) != 1 || got[0].Status != 200 || strings.Join(got[0].Labels, ",") != "guardrail_flagged" {
+		t.Errorf("usage %+v", got)
+	}
+}

@@ -226,3 +226,20 @@ func TestFromResponse(t *testing.T) {
 		}
 	}
 }
+
+func TestFromStreamEvent(t *testing.T) {
+	for data, want := range map[string]string{
+		`{"choices":[{"index":0,"delta":{"content":"ho"}}]}`:                                              "ho",
+		`{"choices":[{"index":0,"delta":{"role":"assistant"}}]}`:                                          "",
+		`{"choices":[{"text":"la"}]}`:                                                                     "la",
+		`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"ho"}}`:              "ho",
+		`{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{"}}`: "",
+		`{"type":"response.output_text.delta","delta":"ho"}`:                                              "ho",
+		`{"candidates":[{"content":{"parts":[{"text":"ho"}]}}]}`:                                          "ho",
+		`[DONE]`: "",
+	} {
+		if got := FromStreamEvent([]byte(data)); got != want {
+			t.Errorf("%s: %q", data, got)
+		}
+	}
+}
