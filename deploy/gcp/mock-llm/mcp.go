@@ -14,6 +14,10 @@ import (
 //
 //	POST /mcp   initialize, tools/list, tools/call; notifications get 202
 //
+// It speaks 2025-06-18, with a session, and 2026-07-28 without one
+// (server/discover, and resultType in its results), as a server that moves
+// to the new version keeps the old one for a while.
+//
 // MOCK_MCP_TOKEN, when set, is the bearer token it requires, as a real
 // server would: the gateway adds it, agents never see it.
 
@@ -61,6 +65,10 @@ func mcp(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Mcp-Session-Id", fmt.Sprintf("mock-%d", time.Now().UnixNano()))
 		result = map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{"tools": map[string]any{}},
 			"serverInfo": map[string]any{"name": "mock-mcp", "version": "1.0.0"}}
+	case "server/discover":
+		result = map[string]any{"supportedVersions": []string{"2026-07-28", "2025-06-18"},
+			"capabilities": map[string]any{"tools": map[string]any{}},
+			"_meta":        map[string]any{"io.modelcontextprotocol/serverInfo": map[string]any{"name": "mock-mcp", "version": "1.0.0"}}}
 	case "ping":
 		result = map[string]any{}
 	case "tools/list":
@@ -86,6 +94,9 @@ func mcp(w http.ResponseWriter, r *http.Request) {
 		}
 	default:
 		rpcErr = map[string]any{"code": -32601, "message": "method not found: " + m.Method}
+	}
+	if res, ok := result.(map[string]any); ok && r.Header.Get("Mcp-Protocol-Version") >= "2026-07-28" {
+		res["resultType"] = "complete"
 	}
 	out := map[string]any{"jsonrpc": "2.0", "id": m.ID}
 	if rpcErr != nil {

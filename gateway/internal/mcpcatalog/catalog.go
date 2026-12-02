@@ -10,6 +10,11 @@
 // snapshot when that list changes and every Every, and sends the result to
 // POST {URL}/api/internal/mcp-catalog with its sync token. Each replica
 // does it: the console keeps the last report of each server.
+//
+// MCP 2026-07-28 first, without a session (ADR-0023); a server that does
+// not speak it (an HTTP 400 that is not one of its errors) is listed the
+// way it was before, with initialize at 2025-06-18, and the gateway
+// remembers to start that way with it.
 package mcpcatalog
 
 import (
@@ -38,8 +43,11 @@ const (
 	maxDescription = 300
 	maxPages       = 5
 	maxBody        = 4 << 20
-	protocol       = "2025-06-18"
-	check          = 30 * time.Second
+	// protocol is what the gateway speaks with a server that has sessions;
+	// stateless, with one that does not.
+	protocol  = "2025-06-18"
+	stateless = "2026-07-28"
+	check     = 30 * time.Second
 )
 
 // Tool is one tool as the console stores it.
@@ -75,9 +83,10 @@ type Reporter struct {
 	Timeout  time.Duration // per server
 	Log      *slog.Logger
 
-	now  func() time.Time
-	last string    // the servers last listed (their fingerprint)
-	at   time.Time // when
+	now    func() time.Time
+	last   string          // the servers last listed (their fingerprint)
+	at     time.Time       // when
+	legacy map[string]bool // addresses that answered only with sessions
 }
 
 // Run lists and reports until ctx ends.
@@ -160,14 +169,70 @@ func (r *Reporter) list(ctx context.Context, s snapshot.MCPServer) Server {
 	return Server{Name: s.Name, Tools: tools}
 }
 
-// errStatus: the server answered with an HTTP error.
-type errStatus int
+// errStatus: the server answered with an HTTP error, and the JSON-RPC
+// error in its body, if there was one.
+type errStatus struct {
+	status int
+	rpc    *rpcError
+}
 
-func (e errStatus) Error() string { return fmt.Sprintf("the server answered %d", int(e)) }
+func (e *errStatus) Error() string {
+	if e.rpc != nil && e.rpc.Message != "" {
+		return fmt.Sprintf("the server answered %d: %s", e.status, clip(e.rpc.Message))
+	}
+	return fmt.Sprintf("the server answered %d", e.status)
+}
 
 type rpcError struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
+	Code    int             `json:"code"`
+	Message string          `json:"message"`
+	Data    json.RawMessage `json:"data"`
+}
+
+// The errors only MCP 2026-07-28 defines: a server that answers one of them
+// speaks it.
+const (
+	errHeaderMismatch     = -32020
+	errMissingCapability  = -32021
+	errUnsupportedVersion = -32022
+)
+
+// notStateless: what a server answered to a request of 2026-07-28 says it
+// does not speak that version, and initialize may work. A 400 that is not
+// one of that version's errors (a server with sessions refuses a request
+// without one), or its own "unsupported version" without 2026-07-28 among
+// the versions it supports.
+func notStateless(err error) bool {
+	var e *errStatus
+	if !errors.As(err, &e) || e.status != http.StatusBadRequest {
+		return false
+	}
+	if e.rpc == nil {
+		return true
+	}
+	switch e.rpc.Code {
+	case errHeaderMismatch, errMissingCapability:
+		return false
+	case errUnsupportedVersion:
+		var d struct {
+			Supported []string `json:"supported"`
+		}
+		json.Unmarshal(e.rpc.Data, &d)
+		for _, v := range d.Supported {
+			if v == stateless {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// onlyStateless: what a server answered to initialize says it may speak
+// only 2026-07-28 (which has no initialize): worth trying that way.
+func onlyStateless(err error) bool {
+	var e *errStatus
+	return errors.As(err, &e) && e.status >= 400 && e.status < 500 &&
+		e.status != http.StatusUnauthorized && e.status != http.StatusForbidden
 }
 
 type message struct {
@@ -176,25 +241,70 @@ type message struct {
 	Error  *rpcError       `json:"error"`
 }
 
-// session is one conversation with a server: its session id, once given.
+// session is one conversation with a server: its session id, once given;
+// none with 2026-07-28 (stateless).
 type session struct {
-	r   *Reporter
-	srv snapshot.MCPServer
-	id  string
+	r         *Reporter
+	srv       snapshot.MCPServer
+	id        string
+	stateless bool
 }
 
+var clientInfo = map[string]any{"name": "stratum-gateway", "version": "catalog"}
+
+// tools lists a server's tools: 2026-07-28 first, or with a session first
+// if that is how the server answered last time; the other way when what it
+// answers says it speaks that one.
 func (r *Reporter) tools(ctx context.Context, srv snapshot.MCPServer) ([]Tool, error) {
+	if r.legacy == nil {
+		r.legacy = map[string]bool{}
+	}
+	if r.legacy[srv.URL] {
+		tools, err := r.toolsWithSession(ctx, srv)
+		if err == nil || !onlyStateless(err) {
+			return tools, err
+		}
+		if tools, err2 := r.toolsStateless(ctx, srv); err2 == nil {
+			delete(r.legacy, srv.URL)
+			return tools, nil
+		}
+		return nil, err
+	}
+	tools, err := r.toolsStateless(ctx, srv)
+	if err == nil || !notStateless(err) {
+		return tools, err
+	}
+	if tools, err = r.toolsWithSession(ctx, srv); err == nil {
+		r.legacy[srv.URL] = true
+	}
+	return tools, err
+}
+
+// toolsStateless: MCP 2026-07-28, no session; each request says its
+// version and the gateway's capabilities (none: it only lists).
+func (r *Reporter) toolsStateless(ctx context.Context, srv snapshot.MCPServer) ([]Tool, error) {
+	ss := &session{r: r, srv: srv, stateless: true}
+	return ss.list(ctx, 1)
+}
+
+// toolsWithSession: initialize at 2025-06-18, then the list, in a session
+// the server may give, closed at the end.
+func (r *Reporter) toolsWithSession(ctx context.Context, srv snapshot.MCPServer) ([]Tool, error) {
 	ss := &session{r: r, srv: srv}
 	defer ss.end()
 	if _, err := ss.call(ctx, 1, "initialize", map[string]any{
-		"protocolVersion": protocol, "capabilities": map[string]any{},
-		"clientInfo": map[string]any{"name": "stratum-gateway", "version": "catalog"},
+		"protocolVersion": protocol, "capabilities": map[string]any{}, "clientInfo": clientInfo,
 	}); err != nil {
 		return nil, fmt.Errorf("initialize: %w", err)
 	}
 	if err := ss.notify(ctx, "notifications/initialized"); err != nil {
 		return nil, fmt.Errorf("initialized: %w", err)
 	}
+	return ss.list(ctx, 2)
+}
+
+// list asks for the tools, page by page; ids from first.
+func (ss *session) list(ctx context.Context, first int) ([]Tool, error) {
 	out := []Tool{}
 	cursor := ""
 	for page := 0; page < maxPages && len(out) < MaxTools; page++ {
@@ -202,7 +312,7 @@ func (r *Reporter) tools(ctx context.Context, srv snapshot.MCPServer) ([]Tool, e
 		if cursor != "" {
 			params["cursor"] = cursor
 		}
-		raw, err := ss.call(ctx, 2+page, "tools/list", params)
+		raw, err := ss.call(ctx, first+page, "tools/list", params)
 		if err != nil {
 			return nil, fmt.Errorf("tools/list: %w", err)
 		}
@@ -242,14 +352,22 @@ func clip(s string) string {
 	return s
 }
 
-func (ss *session) request(ctx context.Context, method string, body []byte) (*http.Response, error) {
+// request sends body (a JSON-RPC message of rpcMethod; none for DELETE).
+func (ss *session) request(ctx context.Context, method, rpcMethod string, body []byte) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, ss.srv.URL, bytes.NewReader(body))
 	if err != nil {
 		return nil, errors.New("the server's address is not valid")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
-	req.Header.Set("Mcp-Protocol-Version", protocol)
+	if ss.stateless {
+		// What the request is, in headers too: the server checks they say
+		// what the body says.
+		req.Header.Set("Mcp-Protocol-Version", stateless)
+		req.Header.Set("Mcp-Method", rpcMethod)
+	} else {
+		req.Header.Set("Mcp-Protocol-Version", protocol)
+	}
 	if ss.id != "" {
 		req.Header.Set("Mcp-Session-Id", ss.id)
 	}
@@ -269,15 +387,30 @@ func (ss *session) request(ctx context.Context, method string, body []byte) (*ht
 	return res, nil
 }
 
-func (ss *session) call(ctx context.Context, id int, method string, params any) (json.RawMessage, error) {
+func (ss *session) call(ctx context.Context, id int, method string, params map[string]any) (json.RawMessage, error) {
+	if ss.stateless {
+		// 2026-07-28: the version and the client's capabilities in every
+		// request, since there is no initialize.
+		params["_meta"] = map[string]any{
+			"io.modelcontextprotocol/protocolVersion":    stateless,
+			"io.modelcontextprotocol/clientCapabilities": map[string]any{},
+			"io.modelcontextprotocol/clientInfo":         clientInfo,
+		}
+	}
 	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
-	res, err := ss.request(ctx, http.MethodPost, body)
+	res, err := ss.request(ctx, http.MethodPost, method, body)
 	if err != nil {
 		return nil, err
 	}
 	defer res.Body.Close()
 	if res.StatusCode >= 400 {
-		return nil, errStatus(res.StatusCode)
+		e := &errStatus{status: res.StatusCode}
+		raw, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+		var m message
+		if json.Unmarshal(raw, &m) == nil && m.Error != nil {
+			e.rpc = m.Error
+		}
+		return nil, e
 	}
 	if v := res.Header.Get("Mcp-Session-Id"); v != "" {
 		ss.id = v
@@ -326,14 +459,14 @@ func (ss *session) call(ctx context.Context, id int, method string, params any) 
 
 func (ss *session) notify(ctx context.Context, method string) error {
 	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": method})
-	res, err := ss.request(ctx, http.MethodPost, body)
+	res, err := ss.request(ctx, http.MethodPost, method, body)
 	if err != nil {
 		return err
 	}
 	io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
 	res.Body.Close()
 	if res.StatusCode >= 400 {
-		return errStatus(res.StatusCode)
+		return &errStatus{status: res.StatusCode}
 	}
 	return nil
 }
@@ -345,7 +478,7 @@ func (ss *session) end() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	if res, err := ss.request(ctx, http.MethodDelete, nil); err == nil {
+	if res, err := ss.request(ctx, http.MethodDelete, "", nil); err == nil {
 		res.Body.Close()
 	}
 }

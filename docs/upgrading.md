@@ -82,6 +82,15 @@ Back up the database before you upgrade.
   that signs people out should send them there; Stratum Enterprise's portal
   and app do from their matching release.
 
+- **MCP 2026-07-28** ([ADR-0023](adr/0023-mcp-2026-07-28.md)): gateways
+  serve agents and servers of that version (no sessions) as well as the
+  ones before. A request whose `Mcp-Method` or `Mcp-Name` header says
+  something other than its body is now refused with 400 (JSON-RPC
+  `-32020`), in any version: an agent that sends those headers wrong
+  stops working. The MCP catalog tries each server without a session
+  first; a server with sessions sees one more `tools/list`, refused, before
+  `initialize`, only the first time each gateway lists it.
+
 ## From 0.9 to 1.0
 
 - **One chart for demo, non-production and production**
