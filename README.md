@@ -90,7 +90,10 @@ Details and the demo accounts: [deploy/demo](deploy/demo/README.md).
   details, cursors, entity tags, idempotency keys and rate limit fields;
   with a service token or OAuth 2.0 client credentials (a secret or
   private_key_jwt, 15-minute tokens)
-  ([docs/console/api-v1.md](docs/console/api-v1.md)).
+  ([docs/console/api-v1.md](docs/console/api-v1.md)); and the same
+  operations as an MCP server at `/api/v1/mcp`, for agents that administer
+  Stratum, with the token's permissions and none of its secrets
+  ([docs/console/mcp.md](docs/console/mcp.md)).
 
 The console speaks English and Spanish (each person chooses); the API, the
 docs and the code are in English.
