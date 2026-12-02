@@ -1,6 +1,6 @@
 // Every handler exported by a route file under app/api must have gone
 // through lib/route.js: route() (console session + permission), publicRoute()
-// or tokenRoute(). A new route that skips the access check fails here.
+// or tokenRoute(), or is the API v1's dispatcher. A new route that skips the access check fails here.
 //
 // Runs without a database.
 
@@ -21,6 +21,7 @@ const PUBLIC = {
   'session/route.js:POST': 'sign-in',
   'session/route.js:DELETE': 'sign-out (works without a valid session)',
   'session/mfa/route.js:POST': 'second step of the sign-in: the challenge from the password and a code',
+  'session/resume/route.js:POST': 'the console takes the sign-in session this browser has (lib/signin.js), or answers 401',
   // The console as an OpenID Connect provider (lib/oidc.js): each checks
   // the interaction, the client credentials or the token itself.
   'oidc/authorize/route.js:GET':   'an application starts a sign-in',
@@ -30,6 +31,8 @@ const PUBLIC = {
   'oidc/token/route.js:POST':      'an application redeems a code with its client secret',
   'oidc/userinfo/route.js:GET':    'an application reads who signed in, with an access token',
   'oidc/jwks/route.js:GET':        'public keys of the ID tokens',
+  'oidc/logout/route.js:GET':      'an application signs someone out (RP-Initiated Logout): it only ends this browser\'s sign-in',
+  'oidc/logout/route.js:POST':     'the same, as a form post',
   'oidc/usage-report/route.js:GET': 'an allowed application asks for a person\'s usage report with its client secret',
   'oidc/history-audit/route.js:GET':  'an allowed application asks who audits, and for people of the organization, with its client secret',
   'oidc/history-audit/route.js:POST': 'an allowed application records what an Auditor did with a history, with its client secret',
@@ -40,7 +43,14 @@ const PUBLIC = {
   // Invitations (lib/invitations.js): the token in the body is the access.
   'invitations/lookup/route.js:POST': 'the invitation page shows what the link is for, from its token',
   'invitations/accept/route.js:POST': 'whoever holds an invitation chooses their password, with its token',
+  // The API v1's contract and its reference: they describe, they open nothing.
+  'v1/openapi.json/route.js:GET': 'the API v1 contract (openapi/v1.json)',
+  'v1/docs/route.js:GET':         'the API v1 reference page, made from the contract',
 }
+
+// The API v1 (lib/api-v1/dispatch.js) runs each operation through the
+// console route that does it: test/api-v1.test.mjs checks those.
+const API_V1 = ['v1/[...path]/route.js']
 // Routes a session that must set up the second factor first may use.
 const DURING_ENROLLMENT = new Set([
   'session/route.js:GET',
@@ -79,6 +89,7 @@ test('every API handler checks access', async () => {
       if (guard.kind === 'public') assert.ok(PUBLIC[key], `${key} is public but not listed in PUBLIC`)
       else if (guard.kind === 'sync-token') assert.ok(SYNC_TOKEN[key], `${key} uses a sync token but is not listed in SYNC_TOKEN`)
       // The platform API, and only it, takes platform tokens (lib/platform.js).
+      else if (guard.kind === 'api-v1') assert.ok(API_V1.includes(rel), `${key} is an API v1 dispatcher outside app/api/v1/[...path]`)
       else if (guard.kind === 'platform') assert.ok(rel.startsWith('platform/'), `${key} takes a platform token outside app/api/platform`)
       else {
         assert.equal(guard.kind, 'session')

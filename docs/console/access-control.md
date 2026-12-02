@@ -77,6 +77,10 @@ how that is enforced. Migrations `016_console_authz.sql` and
   sign-in (`STRATUM_SESSION_IDLE_MINUTES`, `STRATUM_SESSION_MAX_HOURS`), at
   sign-out, and **at once** when the person is deactivated, their role, team
   or password changes, or their organization is suspended.
+- The same sign-in is shared with the organization's applications, and they
+  with the console: a sign-in session (`stratum_signin`) with the same
+  limits, ended at sign-out of either and at the same events
+  ([applications.md](applications.md#one-sign-in)).
 - The client address in the audit log is the entry
   `STRATUM_TRUSTED_PROXY_HOPS` places from the right of `X-Forwarded-For`
   (default 1, one reverse proxy; 2 behind Google Cloud's load balancer).
@@ -154,6 +158,17 @@ they sign in with SSO.
 What a token does is in the audit log as `token:<name>`, role `service`,
 refusals included. Revoking takes effect at the next request; an expired
 token answers 401 like an unknown one.
+
+A token works only through the [console API v1](api-v1.md) (`/api/v1`),
+whose contract names the permission each operation needs; the console's
+own routes under `/api` refuse it.
+
+**Clientes OAuth** (next to the tokens) are the same with OAuth 2.0
+client credentials: the integration gets a 15-minute access token with a
+secret or with its own key, instead of keeping a token that lasts months
+([api-v1.md](api-v1.md#oauth-20-client-credentials)). The same permissions,
+the same limits, and the same rules: Owners make them, Owners, Admins and
+Auditors see them, and neither a token nor a client makes another.
 
 ## Enforcement
 
@@ -290,8 +305,8 @@ console, and every request refused by a permission check, with who, when, from
 which address and on what. It never holds passwords, keys or credentials.
 Rows cannot be updated or deleted (a trigger refuses it), except those of an
 organization whose deletion is due, which go with it; retention is done by
-an operator with `TRUNCATE` or partition drops. `GET /api/audit` reads an
-organization's log (Owner, Admin, Auditor); the console's **Audit log** page
+an operator with `TRUNCATE` or partition drops. `GET /api/v1/audit-events`
+reads an organization's log (Owner, Admin, Auditor); the console's **Audit log** page
 shows it, newest first, with a filter for refusals and failures.
 
 Pages hide the buttons for changes the signed-in person may not make (they

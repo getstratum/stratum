@@ -1,5 +1,5 @@
 # Everything turned on: digests, ingress, autoscaling, a Cloud SQL Auth Proxy
-# sidecar, Workload Identity, the feed off.
+# sidecar, Workload Identity, the feed off, Valkey with a private CA.
 existingSecret: stratum-control-plane
 image:
   digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
@@ -9,6 +9,16 @@ migrations:
 console:
   trustedProxyHops: 2
   modelCatalogUrl: "off"
+  api:
+    ratePerMinute: 1200
+  webhooks:
+    allowNetworks: 10.20.0.0/16,fd00:20::/64
+    allowHttp: true
+  oauth:
+    auditTokens: all
+valkey:
+  url: rediss://10.0.0.5:6379/0
+  caConfigMap: stratum-valkey-ca
 autoscaling:
   enabled: true
   minReplicas: 2
@@ -53,3 +63,8 @@ podAnnotations:
   example.com/team: platform
 nodeSelector:
   kubernetes.io/os: linux
+metrics:
+  serviceMonitor:
+    enabled: true
+    tokenSecret:
+      name: stratum-metrics-token

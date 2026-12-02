@@ -12,6 +12,7 @@ import { audit } from '@/lib/audit'
 import { decryptSecret } from '@/lib/secrets'
 import { providerName, testConnection, testable } from '@/lib/providers'
 import { storeListed } from '@/lib/provider-models'
+import { L } from '../../../../../lib/i18n.js'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,19 +24,19 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
       `SELECT id, provider, base_url, api_key_encrypted FROM provider_configs
         WHERE id = $1 AND org_id = $2 AND revoked = false`,
       [body.id, session.orgId])
-    if (!pc) throw notFound('Proveedor no encontrado.')
-    if (!testable(pc.provider, pc.base_url)) return json({ ok: false, ms: 0, message: 'Con una URL propia, se prueba desde un gateway.' })
+    if (!pc) throw notFound(L('Proveedor no encontrado.'))
+    if (!testable(pc.provider, pc.base_url)) return json({ ok: false, ms: 0, message: L('Con una URL propia, se prueba desde un gateway.') })
     provider = pc.provider
     try {
       apiKey = decryptSecret(pc.api_key_encrypted)
     } catch {
-      return json({ ok: false, ms: 0, message: 'No se pudo descifrar la credencial guardada (¿cambió STRATUM_ENCRYPTION_KEY?). Reemplazala.' })
+      return json({ ok: false, ms: 0, message: L('No se pudo descifrar la credencial guardada (¿cambió STRATUM_ENCRYPTION_KEY?). Reemplázala.') })
     }
     id = pc.id
   } else {
     provider = providerName(body.provider)
-    if (body.base_url) return json({ ok: false, ms: 0, message: 'Con una URL propia, se prueba desde un gateway.' })
-    if (typeof body.api_key !== 'string' || !body.api_key.trim()) throw badRequest('La API key es obligatoria.')
+    if (body.base_url) return json({ ok: false, ms: 0, message: L('Con una URL propia, se prueba desde un gateway.') })
+    if (typeof body.api_key !== 'string' || !body.api_key.trim()) throw badRequest(L('La API key es obligatoria.'))
     apiKey = body.api_key.trim()
   }
 

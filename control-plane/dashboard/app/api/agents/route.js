@@ -5,6 +5,7 @@ import { assertAliasExists, PREFIX as ALIAS_PREFIX } from '../../../lib/model-al
 import { audit } from '../../../lib/audit.js'
 import { withRoom } from '../../../lib/org-limits.js'
 import { summaries } from '../../../lib/agent-tasks.js'
+import { L } from '../../../lib/i18n.js'
 
 // last_request_at: the agent's last request in 90 days (null: none), for
 // whoever keeps track of agents nobody uses (the Enterprise portal reads it).
@@ -42,10 +43,10 @@ export const GET = route('users.read', async (req, { session, db }) => {
 export const POST = route('keys.manage', async (req, { session, db }) => {
   const body = await readJson(req)
   const name = typeof body.name === 'string' ? body.name.trim() : ''
-  if (!name) throw badRequest('El nombre es obligatorio.')
+  if (!name) throw badRequest(L('El nombre es obligatorio.'))
   // A key works only under a team's policy, so an agent always has a team.
   const teamId = body.teamId || (session.scope === 'team' ? session.teamId : null)
-  if (!teamId) throw badRequest('El agente necesita un equipo.')
+  if (!teamId) throw badRequest(L('El agente necesita un equipo.'))
   await assertTeamInScope(db, session, teamId)
 
   const delegates = delegatesFlag(body.delegates, session) ?? false

@@ -3,6 +3,8 @@ import { NextResponse } from 'next/server'
 import { getDb } from '../../../lib/db.js'
 import { route, publicRoute, readJson, json } from '../../../lib/route.js'
 import { COOKIE, createSession, revokeSession, cookieOptions } from '../../../lib/session.js'
+import { startSignIn, clearSignIn } from '../../../lib/signin.js'
+import { localeOfUser, setLangCookie } from '../../../lib/locale-server.js'
 import { verifyPassword, needsRehash, hashPassword } from '../../../lib/password.js'
 import { CONSOLE_ROLES, PERMISSIONS, scopeFor } from '../../../lib/authz.js'
 import { audit, clientIp } from '../../../lib/audit.js'
@@ -12,6 +14,8 @@ import { reserveAttempt, recordFailure, recordSuccess, INVALID } from '../../../
 import { passwordRefused } from '../../../lib/sso.js'
 import { planState } from '../../../lib/org-limits.js'
 import { appHome } from '../../../lib/oidc.js'
+import { effectiveLocale } from '../../../lib/locale.js'
+import { L, LANG_COOKIE } from '../../../lib/i18n.js'
 
 // POST /api/session  { email, password }  → sign in
 //
@@ -44,7 +48,7 @@ export const POST = publicRoute(async (req) => {
       req, orgId: u?.org_id ?? null, actor: u?.email ?? (email.slice(0, 200) || null),
       action: 'session.login', result: 'failed', details: { reason },
     })
-    return json({ error: 'invalid_credentials', message: INVALID }, 401)
+    return json({ error: 'invalid_credentials', message: L(INVALID) }, 401)
   }
 
   if (!u) return refuse('unknown_email')
@@ -60,7 +64,7 @@ export const POST = publicRoute(async (req) => {
   // after a right password, so this says nothing about who has an account.
   if (await passwordRefused(db, { email: u.email, orgId: u.org_id, role: u.role })) {
     await audit(db, { req, orgId: u.org_id, actor: u.email, action: 'session.login', result: 'failed', details: { reason: 'sso_required' } })
-    return json({ error: 'sso_required', message: 'Tu organización ingresa con su proveedor de identidad: usá «Entrar con SSO».' }, 401)
+    return json({ error: 'sso_required', message: L('Tu organización ingresa con su proveedor de identidad: usa «Entrar con SSO».') }, 401)
   }
 
   // Second factor set up: the password only earns a challenge. The attempt
@@ -91,6 +95,10 @@ export const POST = publicRoute(async (req) => {
 
   const res = NextResponse.json({ ok: true, role: u.role, mfa_enrollment_required: enrollmentOnly })
   res.cookies.set(COOKIE, token, cookieOptions())
+  // One sign-in for the applications too (lib/signin.js); not for a session
+  // that can only set up its second factor.
+  if (!enrollmentOnly) await startSignIn(db, req, res, { userId: u.id, orgId: u.org_id, amr: ['pwd'], ip: clientIp(req) })
+  setLangCookie(res, await localeOfUser(db, u.id))
   return res
 })
 
@@ -107,23 +115,36 @@ export const GET = route('org.read', async (req, { session, db }) => {
   // The plan, so pages can show what it fixes before anyone tries (ADR-0020).
   const plan = await planState(db, session.orgId)
   // Applications an Owner or Admin put in the menu (Aplicaciones): a name and an address.
+  // The language the applications get (migration 055): the person's, or the organization's.
+  const { rows: [lang] } = await db.query(
+    `SELECT u.locale AS own, o.locale AS org FROM users u JOIN organizations o ON o.id = u.org_id WHERE u.id = $1`,
+    [session.userId])
   const { rows: apps } = session.enrollmentOnly ? { rows: [] } : await db.query(
     `SELECT name, redirect_uris[1] AS uri FROM oidc_clients
       WHERE org_id = $1 AND console_link AND revoked_at IS NULL ORDER BY name LIMIT 10`, [session.orgId])
-  return json({
-    user: { id: session.userId, email: session.email, name: session.name, role: session.role, teamId: session.teamId },
-    org:  { id: session.orgId, name: session.orgName, plan: plan.plan, managed: plan.managed, reached: plan.reached },
+  const res = json({
+    user: { id: session.userId, email: session.email, name: session.name, role: session.role, teamId: session.teamId,
+            locale: lang?.own ?? null, effectiveLocale: effectiveLocale(lang?.own, lang?.org) },
+    org:  { id: session.orgId, name: session.orgName, plan: plan.plan, managed: plan.managed, reached: plan.reached,
+            locale: lang?.org ?? 'es' },
     permissions,
     links: apps.map(a => ({ name: a.name, url: appHome(a.uri) })).filter(l => l.url),
     mfa: { enabled: mfa.enabled, required: mfaRequired(session.role), enrollmentRequired: !!session.enrollmentOnly },
   })
+  // Chosen elsewhere (another browser, Mi organización): the pages follow (components/Sidebar.jsx).
+  const eff = effectiveLocale(lang?.own, lang?.org)
+  if (req.cookies?.get(LANG_COOKIE)?.value !== eff) setLangCookie(res, eff)
+  return res
 }, { duringEnrollment: true })
 
-// DELETE /api/session → sign out
+// DELETE /api/session → sign out, of the console and of the sign-in the
+// applications share (lib/signin.js)
 export const DELETE = publicRoute(async (req) => {
+  const db = getDb()
   const token = req.cookies.get(COOKIE)?.value
-  if (token) await revokeSession(getDb(), token)
+  if (token) await revokeSession(db, token)
   const res = NextResponse.json({ ok: true })
   res.cookies.set(COOKIE, '', { ...cookieOptions(), maxAge: 0 })
+  await clearSignIn(db, req, res)
   return res
 })

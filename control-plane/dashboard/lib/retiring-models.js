@@ -21,12 +21,15 @@
  */
 
 import { alertConfig, deliver } from './alert-delivery.js'
+import { recipientLocale, withLocale } from './locale-server.js'
+import { L, intlLocale } from './i18n.js'
+import { emit } from './webhooks.js'
 
 export const MONTH_DAYS = 31
 export const WEEK_DAYS = 7
 const USED_DAYS = 30
 
-const fmt = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('es-UY', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+const fmt = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 /**
  * The models retiring within MONTH_DAYS (or retired in the last 30 days)
@@ -87,20 +90,21 @@ export const stageOf = (days) => (days <= WEEK_DAYS ? 'week' : days <= MONTH_DAY
 
 export function retiringMessage(orgName, models, { consoleUrl = null } = {}) {
   const subject = models.length === 1
-    ? `[Stratum] ${models[0].model_id} ${models[0].days < 0 ? 'ya se retiró' : `se retira el ${fmt(models[0].deprecated_on)}`}`
-    : `[Stratum] ${models.length} modelos que usa ${orgName} se retiran pronto`
-  const lines = [`Modelos que ${orgName} usa y que su proveedor retira:`, '']
+    ? (models[0].days < 0 ? L('[Stratum] {model} ya se retiró', { model: models[0].model_id }) : L('[Stratum] {model} se retira el {date}', { model: models[0].model_id, date: fmt(models[0].deprecated_on) }))
+    : L('[Stratum] {length} modelos que usa {orgName} se retiran pronto', { length: models.length, orgName })
+  const lines = [L('Modelos que {orgName} usa y que su proveedor retira:', { orgName }), '']
   for (const m of models) {
-    const when = m.days < 0 ? `se retiró el ${fmt(m.deprecated_on)}`
-      : m.days === 0 ? 'se retira hoy'
-        : `se retira el ${fmt(m.deprecated_on)}, en ${m.days} ${m.days === 1 ? 'día' : 'días'}`
+    const when = m.days < 0 ? L('se retiró el {deprecated_on}', { deprecated_on: fmt(m.deprecated_on) })
+      : m.days === 0 ? L('se retira hoy')
+        : m.days === 1 ? L('se retira el {date}, en 1 día', { date: fmt(m.deprecated_on) })
+          : L('se retira el {date}, en {days} días', { date: fmt(m.deprecated_on), days: m.days })
     lines.push(`- ${m.model_id} (${m.provider}): ${when}.`)
-    if (m.policies.length) lines.push(`  Políticas que lo nombran: ${m.policies.join(', ')}.`)
-    if (m.routes.length) lines.push(`  Rutas que lo usan: ${m.routes.map(r => `stratum/${r}`).join(', ')}.`)
-    if (m.used) lines.push(`  Pedidos en los últimos ${USED_DAYS} días: ${m.used}.`)
+    if (m.policies.length) lines.push('  ' + L('Políticas que lo nombran: {list}.', { list: m.policies.join(', ') }))
+    if (m.routes.length) lines.push('  ' + L('Rutas que lo usan: {list}.', { list: m.routes.map(r => `stratum/${r}`).join(', ') }))
+    if (m.used) lines.push('  ' + L('Pedidos en los últimos {days} días: {n}.', { days: USED_DAYS, n: m.used }))
   }
-  lines.push('', 'Después de esa fecha el proveedor rechaza los pedidos a ese modelo. Pasá las políticas y las rutas a otro modelo antes.')
-  if (consoleUrl) lines.push(`Modelos: ${consoleUrl}/models`)
+  lines.push('', L('Después de esa fecha el proveedor rechaza los pedidos a ese modelo. Pasa las políticas y las rutas a otro modelo antes.'))
+  if (consoleUrl) lines.push(L('Modelos: {url}', { url: `${consoleUrl}/models` }))
   return { subject, text: lines.join('\n') }
 }
 
@@ -125,6 +129,12 @@ export async function evaluateRetiring(db, { cfg = alertConfig(), deps = {}, log
       if (rowCount) claimed.push(m)
     }
     if (!claimed.length) continue
+    for (const m of claimed) {
+      await emit(db, org.id, 'stratum.model.retiring', {
+        provider: m.provider, model_id: m.model_id, name: m.name ?? null, deprecated_on: m.deprecated_on, days: m.days,
+        stage: stageOf(m.days), policies: (m.policies ?? []).map(p => p.name ?? p), routes: m.routes ?? [], teams: (m.teams ?? []).map(t => t.name ?? t),
+      }, { subject: `${m.provider}/${m.model_id}` }).catch(err => log.error?.(`[webhooks] ${m.provider}/${m.model_id}: ${err.message}`))
+    }
     results.push(await send(db, org, claimed, cfg, deps, log))
   }
   return results
@@ -132,25 +142,29 @@ export async function evaluateRetiring(db, { cfg = alertConfig(), deps = {}, log
 
 async function send(db, org, models, cfg, deps, log) {
   const teamIds = [...new Set(models.flatMap(m => m.teams.map(t => t.id)))]
-  const message = retiringMessage(org.name, models, { consoleUrl: cfg.consoleUrl })
+  // Each in their language (migration 055).
+  const messageIn = (locale) => withLocale(locale, () =>
+    retiringMessage(org.name, models, { consoleUrl: cfg.consoleUrl }))
   const { rows: people } = await db.query(`
-    SELECT DISTINCT email FROM users
-     WHERE org_id = $1 AND COALESCE(is_active, true) AND email IS NOT NULL
-       AND (role IN ('owner', 'admin') OR (role = 'team_manager' AND team_id = ANY($2::uuid[])))
-     ORDER BY email`, [org.id, teamIds])
+    SELECT DISTINCT u.email, COALESCE(u.locale, o.locale) AS locale
+      FROM users u JOIN organizations o ON o.id = u.org_id
+     WHERE u.org_id = $1 AND COALESCE(u.is_active, true) AND u.email IS NOT NULL
+       AND (u.role IN ('owner', 'admin') OR (u.role = 'team_manager' AND u.team_id = ANY($2::uuid[])))
+     ORDER BY u.email`, [org.id, teamIds])
   const { rows: alerts } = await db.query(`
     SELECT id, channel, destination FROM alerts
      WHERE org_id = $1 AND is_active AND alert_type = 'model_retiring' AND team_id = ANY($2::uuid[])`,
   [org.id, teamIds])
   const seen = new Set()
   const targets = [
-    ...(cfg.smtpUrl ? people.map(u => ({ channel: 'email', destination: u.email })) : []),
+    ...(cfg.smtpUrl ? people.map(u => ({ channel: 'email', destination: u.email, locale: u.locale })) : []),
     ...alerts,
   ].filter(t => { const k = `${t.channel}:${t.destination}`; if (seen.has(k)) return false; seen.add(k); return true })
   const errors = []
   for (const t of targets) {
     try {
-      await deliver(t, message, cfg, deps)
+      const locale = t.locale ?? await recipientLocale(db, org.id, t.destination)
+      await deliver(t, messageIn(locale), cfg, deps)
       if (t.id) await db.query('UPDATE alerts SET last_fired_at = now(), last_error = NULL, last_error_at = NULL WHERE id = $1', [t.id])
     } catch (err) {
       const reason = String(err?.message ?? err).slice(0, 300)

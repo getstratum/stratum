@@ -8,6 +8,7 @@ export const dynamic = 'force-dynamic'
 import { route, json, readJson, conflict } from '../../../lib/route.js'
 import { audit } from '../../../lib/audit.js'
 import { ALIAS_COLUMNS, assertProviders, parseAlias, parseName } from '../../../lib/model-aliases.js'
+import { L } from '../../../lib/i18n.js'
 
 export const GET = route('models.read', async (req, { db, session }) => {
   const { rows } = await db.query(
@@ -25,7 +26,7 @@ export const POST = route('models.manage', async (req, { db, session }) => {
      VALUES ($1, $2, $3, $4, $5) ON CONFLICT (org_id, name) DO NOTHING
      RETURNING ${ALIAS_COLUMNS}`,
     [session.orgId, name, description, JSON.stringify(targets), session.email])
-  if (!row) throw conflict(`Ya hay una ruta stratum/${name}.`)
+  if (!row) throw conflict(L('Ya hay una ruta stratum/{name}.', { name }))
   await audit(db, { req, session, action: 'model_alias.create', targetType: 'model_alias', targetId: name, details: { targets } })
   return json({ alias: row }, 201)
 })

@@ -47,9 +47,9 @@ spec:
       {{- end }}
       securityContext:
         runAsNonRoot: true
-        runAsUser: 65532
-        runAsGroup: 65532
-        fsGroup: 65532
+        {{- with include "stratum-gateway.podIdentity" . }}
+        {{- . | nindent 8 }}
+        {{- end }}
         seccompProfile:
           type: RuntimeDefault
       {{- if .Values.topologySpread.enabled }}
@@ -103,6 +103,20 @@ spec:
               value: {{ .Values.gateway.streamIdleTimeout | quote }}
             - name: STRATUM_PII_ENABLED
               value: {{ .Values.gateway.piiEnabled | quote }}
+            - name: STRATUM_RECORD_CLIENT
+              value: {{ .Values.gateway.recordClient | quote }}
+            {{- if .Values.incidents.url }}
+            - name: STRATUM_INCIDENTS_URL
+              value: {{ .Values.incidents.url | quote }}
+            {{- if .Values.incidents.tokenSecret }}
+            - name: STRATUM_INCIDENTS_TOKEN
+              valueFrom: { secretKeyRef: { name: {{ .Values.incidents.tokenSecret | quote }}, key: {{ .Values.incidents.tokenSecretKey | quote }} } }
+            {{- end }}
+            {{- end }}
+            {{- with .Values.gateway.trustedProxies }}
+            - name: STRATUM_TRUSTED_PROXIES
+              value: {{ join "," . | quote }}
+            {{- end }}
             - name: STRATUM_LOG_LEVEL
               value: {{ .Values.gateway.logLevel | quote }}
             - name: STRATUM_DRAIN_DELAY
@@ -165,6 +179,16 @@ spec:
             {{- if .Values.traces.headersSecret }}
             - name: OTEL_EXPORTER_OTLP_HEADERS
               valueFrom: { secretKeyRef: { name: {{ .Values.traces.headersSecret | quote }}, key: {{ .Values.traces.headersSecretKey | quote }} } }
+            {{- end }}
+            {{- end }}
+            {{- if .Values.metrics.otlp.endpoint }}
+            - name: OTEL_EXPORTER_OTLP_METRICS_ENDPOINT
+              value: {{ .Values.metrics.otlp.endpoint | quote }}
+            - name: OTEL_METRIC_EXPORT_INTERVAL
+              value: {{ mul (int .Values.metrics.otlp.intervalSeconds) 1000 | toString | quote }}
+            {{- if .Values.metrics.otlp.headersSecret }}
+            - name: OTEL_EXPORTER_OTLP_METRICS_HEADERS
+              valueFrom: { secretKeyRef: { name: {{ .Values.metrics.otlp.headersSecret | quote }}, key: {{ .Values.metrics.otlp.headersSecretKey | quote }} } }
             {{- end }}
             {{- end }}
             {{- with .Values.gateway.corsAllowedOrigins }}

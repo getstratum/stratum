@@ -64,7 +64,13 @@ paga nada) y una organización de demo con cuatro semanas de uso.
   CSV, auditoría de cada cambio en la consola, alertas por email o webhook
   de Slack, un catálogo de modelos con precios que se actualiza solo, y
   métricas de Prometheus y trazas OpenTelemetry con las convenciones
-  semánticas de GenAI.
+  semánticas de GenAI; el mes de cada organización por equipo y modelo
+  para Prometheus, Grafana o Datadog, con tableros y reglas de alerta
+  ([docs/console/metrics.md](docs/console/metrics.md)); y webhooks
+  firmados (Standard Webhooks, CloudEvents) de alertas, límites, rechazos
+  por política, gateways, modelos, personas y la auditoría, con
+  reintentos, también a PagerDuty, Opsgenie y Microsoft Teams
+  ([docs/console/webhooks.md](docs/console/webhooks.md)).
 
 **Operación**
 
@@ -86,9 +92,15 @@ paga nada) y una organización de demo con cuatro semanas de uso.
   proveedor de identidad de la organización (Google Workspace, Entra ID o
   cualquiera con OpenID Connect), a la consola y a sus aplicaciones
   ([docs/console/sso.md](docs/console/sso.md)).
+- Una API versionada para integraciones, `/api/v1`, con su contrato
+  OpenAPI 3.1: todo lo que un token de servicio puede gestionar o leer, con
+  errores como problem details, cursores, etiquetas de entidad, claves de
+  idempotencia y campos de límite de tasa; con un token de servicio o con
+  OAuth 2.0 client credentials (un secreto o private_key_jwt, tokens de 15
+  minutos) ([docs/console/api-v1.md](docs/console/api-v1.md)).
 
-La consola está en español; la API, la documentación y el código, en
-inglés.
+La consola está en español y en inglés (cada persona elige); la API, la
+documentación y el código, en inglés.
 
 <table>
 <tr>

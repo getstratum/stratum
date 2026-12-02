@@ -1,3 +1,6 @@
+import { L, intlLocale } from './i18n.js'
+import { recipientLocale, withLocale } from './locale-server.js'
+import { emit } from './webhooks.js'
 /**
  * Alerts that are sent: every few minutes the control plane compares each
  * active alert's team usage this month with its quota or budget, and when it
@@ -21,11 +24,14 @@
  *   STRATUM_ALERTS_INTERVAL_S    seconds between rounds; default 300, 0 turns them off
  */
 
-const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
-  'septiembre', 'octubre', 'noviembre', 'diciembre']
-
-const nf = new Intl.NumberFormat('es-UY', { maximumFractionDigits: 0 })
-const usd = new Intl.NumberFormat('es-UY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+// In the language of whoever reads the message (withLocale).
+// Spanish writes months in lowercase, whatever ICU says.
+const monthName = (d) => {
+  const m = d.toLocaleDateString(intlLocale(), { month: 'long', timeZone: 'UTC' })
+  return intlLocale() === 'en-US' ? m : m.toLowerCase()
+}
+const nf = { format: v => v.toLocaleString(intlLocale(), { maximumFractionDigits: 0 }) }
+const usd = { format: v => v.toLocaleString(intlLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }
 
 export function alertConfig(env = process.env) {
   const hosts = (env.STRATUM_ALERT_WEBHOOK_HOSTS ?? 'hooks.slack.com')
@@ -48,12 +54,12 @@ export function alertConfig(env = process.env) {
 /** Why the control plane would refuse to post to this webhook URL, or null. */
 export function webhookProblem(destination, cfg = alertConfig()) {
   let u
-  try { u = new URL(destination) } catch { return 'no es una URL' }
-  if (u.protocol !== 'https:') return 'tiene que ser https'
-  if (u.username || u.password) return 'no puede llevar usuario ni contraseña'
+  try { u = new URL(destination) } catch { return L('no es una URL') }
+  if (u.protocol !== 'https:') return L('tiene que ser https')
+  if (u.username || u.password) return L('no puede llevar usuario ni contraseña')
   const host = u.hostname.toLowerCase()
   if (!cfg.webhookHosts.includes(host)) {
-    return `el control plane solo envía a ${cfg.webhookHosts.join(', ')} (STRATUM_ALERT_WEBHOOK_HOSTS)`
+    return L('el control plane solo envía a {v1} (STRATUM_ALERT_WEBHOOK_HOSTS)', { v1: cfg.webhookHosts.join(', ') })
   }
   return null
 }
@@ -78,25 +84,25 @@ export function reached(alert, usage) {
   return pct >= alert.threshold_pct ? { used, limit, pct } : null
 }
 
-/** The message, as text (email and webhooks), in the console's language. */
+/** The message, as text (email and webhooks), in its recipient's language (withLocale). */
 export function buildMessage(alert, { used, limit, pct }, { now = new Date(), consoleUrl = null, test = false } = {}) {
-  const month = MONTHS[now.getUTCMonth()]
-  const what = alert.alert_type === 'quota' ? 'su cuota de tokens' : 'su presupuesto'
+  const month = monthName(now)
+  const what = alert.alert_type === 'quota' ? L('su cuota de tokens') : L('su presupuesto')
   const amount = alert.alert_type === 'quota'
-    ? `${nf.format(used)} de ${nf.format(limit)} tokens`
-    : `US$ ${usd.format(used)} de US$ ${usd.format(limit)}`
+    ? L('{used} de {limit} tokens', { used: nf.format(used), limit: nf.format(limit) })
+    : L('US$ {used} de US$ {limit}', { used: usd.format(used), limit: usd.format(limit) })
   const subject = test
-    ? `[Stratum] Prueba de la alerta de ${alert.team_name}`
-    : `[Stratum] ${alert.team_name} llegó al ${nf.format(Math.floor(pct))} % de ${what} de ${month}`
+    ? L('[Stratum] Prueba de la alerta de {team_name}', { team_name: alert.team_name })
+    : L('[Stratum] {team_name} llegó al {v2} % de {what} de {month}', { team_name: alert.team_name, v2: nf.format(Math.floor(pct)), what, month })
   const lines = test
-    ? [`Esta es una prueba de la alerta de ${alert.team_name} (${alert.threshold_pct} % de ${what}).`,
-       `Hoy el equipo lleva ${amount} este mes.`]
-    : [`El equipo ${alert.team_name} lleva ${amount} en ${month} (${nf.format(Math.floor(pct))} %).`,
-       `La alerta avisa desde el ${alert.threshold_pct} %; no vuelve a avisar este mes.`]
+    ? [L('Esta es una prueba de la alerta de {team_name} ({threshold_pct} % de {what}).', { team_name: alert.team_name, threshold_pct: alert.threshold_pct, what }),
+       L('Hoy el equipo lleva {amount} este mes.', { amount })]
+    : [L('El equipo {team_name} lleva {amount} en {month} ({v4} %).', { team_name: alert.team_name, amount, month, v4: nf.format(Math.floor(pct)) }),
+       L('La alerta avisa desde el {threshold_pct} %; no vuelve a avisar este mes.', { threshold_pct: alert.threshold_pct })]
   if (alert.alert_type === 'quota' || alert.budget_enforced) {
-    lines.push('Al llegar al 100 % los gateways rechazan los pedidos del equipo hasta el mes siguiente.')
+    lines.push(L('Al llegar al 100 % los gateways rechazan los pedidos del equipo hasta el mes siguiente.'))
   }
-  if (consoleUrl) lines.push(`Consola: ${consoleUrl}/teams`)
+  if (consoleUrl) lines.push(L('Consola: {url}', { url: `${consoleUrl}/teams` }))
   return { subject, text: lines.join('\n') }
 }
 
@@ -119,19 +125,19 @@ export async function deliver(alert, message, cfg = alertConfig(), deps = {}) {
         signal: AbortSignal.timeout(10_000),
       })
     } catch (err) {
-      throw new Error(`webhook: no se pudo conectar (${err?.cause?.code ?? err?.name ?? 'error'})`)
+      throw new Error(L('webhook: no se pudo conectar ({v1})', { v1: err?.cause?.code ?? err?.name ?? 'error' }))
     }
-    if (!res.ok) throw new Error(`webhook: respondió ${res.status}`)
+    if (!res.ok) throw new Error(L('webhook: respondió {status}', { status: res.status }))
     return
   }
   if (alert.channel === 'email') {
-    if (!cfg.smtpUrl) throw new Error('email: falta configurar STRATUM_SMTP_URL en el control plane')
+    if (!cfg.smtpUrl) throw new Error(L('email: falta configurar STRATUM_SMTP_URL en el control plane'))
     const transport = deps.transport ?? await smtpTransport(cfg.smtpUrl)
     // A server that stops answering mid-conversation must not hold up the
     // other alerts of the round.
     let timer
     const limit = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error('email: el servidor SMTP no respondió en 30 s')), deps.timeoutMs ?? 30_000)
+      timer = setTimeout(() => reject(new Error(L('email: el servidor SMTP no respondió en 30 s'))), deps.timeoutMs ?? 30_000)
     })
     try {
       await Promise.race([
@@ -143,7 +149,7 @@ export async function deliver(alert, message, cfg = alertConfig(), deps = {}) {
     }
     return
   }
-  throw new Error(`canal desconocido: ${alert.channel}`)
+  throw new Error(L('canal desconocido: {channel}', { channel: alert.channel }))
 }
 
 let cachedTransport = null
@@ -209,7 +215,15 @@ export async function evaluateAlerts(db, { cfg = alertConfig(), deps = {}, now =
       UPDATE alerts SET last_fired_at = now()
        WHERE id = $1 AND last_fired_at IS NOT DISTINCT FROM $2`, [alert.id, alert.last_fired_at])
     if (!rowCount) continue
-    const message = buildMessage(alert, hit, { now, consoleUrl: cfg.consoleUrl })
+    // The organization's webhooks too (lib/webhooks.js).
+    await emit(db, alert.org_id, 'stratum.alert.triggered', {
+      alert_id: alert.id, alert_type: alert.alert_type, threshold_pct: alert.threshold_pct,
+      team_id: alert.team_id, team: alert.team_name,
+      used: Number(hit.used), limit: Number(hit.limit), pct: Math.round(Number(hit.pct) * 10) / 10,
+      unit: alert.alert_type === 'budget' ? 'usd' : 'tokens',
+    }, { subject: alert.team_id }).catch(err => log.error?.(`[webhooks] alert ${alert.id}: ${err.message}`))
+    const locale = await recipientLocale(db, alert.org_id, alert.destination)
+    const message = withLocale(locale, () => buildMessage(alert, hit, { now, consoleUrl: cfg.consoleUrl }))
     try {
       await deliver(alert, message, cfg, deps)
       await db.query('UPDATE alerts SET last_error = NULL, last_error_at = NULL WHERE id = $1', [alert.id])

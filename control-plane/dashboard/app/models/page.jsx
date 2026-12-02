@@ -12,25 +12,26 @@ import Aliases from './Aliases'
 import { co2, middle, METHOD_URL } from '../../lib/impacts/format'
 import { KINDS, KIND_LABELS } from '../../lib/model-kind'
 import { CAPABILITIES, CAPABILITY_LABELS } from '../../lib/model-capabilities'
+import { L, intlLocale } from '../../lib/i18n.js'
 
 // Estimated emissions per 1,000 output tokens: the middle, the range on hover.
 function Intensity({ impact }) {
-  if (!impact) return <span className="text-muted" title="Este modelo no tiene estimación (propio, local o fuera de los datos de EcoLogits)">—</span>
+  if (!impact) return <span className="text-muted" title={L('Este modelo no tiene estimación (propio, local o fuera de los datos de EcoLogits)')}>—</span>
   const r = impact.gwp_g
-  return <span title={r.min === r.max ? undefined : `Entre ${co2(r.min)} y ${co2(r.max)}`}>{co2(middle(r))}</span>
+  return <span title={r.min === r.max ? undefined : L('Entre {min} y {max}', { min: co2(r.min), max: co2(r.max) })}>{co2(middle(r))}</span>
 }
 
 const perMillion = v => {
   const n = parseFloat(v) * 1000
-  return v != null && Number.isFinite(n) ? n.toLocaleString('es-UY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'
+  return v != null && Number.isFinite(n) ? n.toLocaleString(intlLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'
 }
-const fmtDate = v => (v ? new Date(v).toLocaleDateString('es-UY', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
+const fmtDate = v => (v ? new Date(v).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 
 // The price an organization pays: its own when it set one, the list price otherwise.
 function Price({ list, own }) {
   if (own == null) return <span>{perMillion(list)}</span>
   return (
-    <span title={list != null ? `Lista: ${perMillion(list)}` : 'Sin precio de lista'}>
+    <span title={list != null ? L('Lista: {price}', { price: perMillion(list) }) : L('Sin precio de lista')}>
       <span className="font-semibold text-strong">{perMillion(own)}</span>
       {list != null && <span className="block text-xs text-muted line-through">{perMillion(list)}</span>}
     </span>
@@ -42,8 +43,8 @@ function PriceModal({ model, onClose, onSaved }) {
   const [input, setInput] = useState(toM(model.org_cost_per_1k_input_tokens))
   const [output, setOutput] = useState(toM(model.org_cost_per_1k_output_tokens))
   // Images and transcriptions also have a price per unit (ADR-0018).
-  const unit = model.kind === 'image' ? { field: 'per_image', own: 'org_cost_per_image', list: 'cost_per_image', label: 'Por imagen (US$)' }
-    : model.kind === 'transcription' ? { field: 'per_audio_minute', own: 'org_cost_per_audio_minute', list: 'cost_per_audio_minute', label: 'Por minuto de audio (US$)' }
+  const unit = model.kind === 'image' ? { field: 'per_image', own: 'org_cost_per_image', list: 'cost_per_image', label: L('Por imagen (US$)') }
+    : model.kind === 'transcription' ? { field: 'per_audio_minute', own: 'org_cost_per_audio_minute', list: 'cost_per_audio_minute', label: L('Por minuto de audio (US$)') }
     : null
   const [perUnit, setPerUnit] = useState(unit && model[unit.own] != null ? String(parseFloat(model[unit.own])) : '')
   // The prompt cache (migration 052): only for models that chat.
@@ -51,8 +52,8 @@ function PriceModal({ model, onClose, onSaved }) {
   const [cacheWrite, setCacheWrite] = useState(toM(model.org_cost_per_1k_cache_write_tokens))
   const [cacheRead, setCacheRead] = useState(toM(model.org_cost_per_1k_cache_read_tokens))
   const anthropic = model.provider === 'anthropic'
-  const cacheHint = (list, factor) => list != null ? `Lista: ${perMillion(list)}`
-    : anthropic ? `Vacío: ${factor} × la entrada, como cobra Anthropic` : 'Vacío: el precio de entrada'
+  const cacheHint = (list, factor) => list != null ? L('Lista: {price}', { price: perMillion(list) })
+    : anthropic ? L('Vacío: {factor} × la entrada, como cobra Anthropic', { factor }) : L('Vacío: el precio de entrada')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -64,37 +65,37 @@ function PriceModal({ model, onClose, onSaved }) {
     })
     const data = await res.json().catch(() => ({}))
     setSaving(false)
-    if (!res.ok) return setError(data.message ?? 'No se pudo guardar.')
+    if (!res.ok) return setError(data.message ?? L('No se pudo guardar.'))
     onSaved()
   }
   const num = v => (v.trim() === '' ? null : Number(v.replace(',', '.')))
 
   return (
-    <Modal title={`Precio de ${model.display_name}`} onClose={onClose}>
+    <Modal title={L('Precio de {display_name}', { display_name: model.display_name })} onClose={onClose}>
       <div className="space-y-4">
         <p className="text-sm text-muted">
-          Lo que paga tu organización, si negoció otro precio. Los requests nuevos se cuestan con él; los ya registrados no cambian.
-          {model.source === 'provider' && ' Este modelo no está en el catálogo: sin un precio, sus requests quedan como «Sin precio» y no suman al costo.'}
+          {L('Lo que paga tu organización, si negoció otro precio. Los requests nuevos se cuestan con él; los ya registrados no cambian.')}
+          {model.source === 'provider' && L(' Este modelo no está en el catálogo: sin un precio, sus requests quedan como «Sin precio» y no suman al costo.')}
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="Entrada (US$ por millón)" hint={model.cost_per_1k_input_tokens != null ? `Lista: ${perMillion(model.cost_per_1k_input_tokens)}` : 'Sin precio de lista'}>
+          <Field label={L('Entrada (US$ por millón)')} hint={model.cost_per_1k_input_tokens != null ? L('Lista: {price}', { price: perMillion(model.cost_per_1k_input_tokens) }) : L('Sin precio de lista')}>
             <Input inputMode="decimal" value={input} onChange={e => setInput(e.target.value)} />
           </Field>
-          <Field label="Salida (US$ por millón)" hint={model.cost_per_1k_output_tokens != null ? `Lista: ${perMillion(model.cost_per_1k_output_tokens)}` : 'Sin precio de lista'}>
+          <Field label={L('Salida (US$ por millón)')} hint={model.cost_per_1k_output_tokens != null ? L('Lista: {price}', { price: perMillion(model.cost_per_1k_output_tokens) }) : L('Sin precio de lista')}>
             <Input inputMode="decimal" value={output} onChange={e => setOutput(e.target.value)} />
           </Field>
           {cache && (
             <>
-              <Field label="Caché escrito (US$ por millón)" hint={cacheHint(model.cost_per_1k_cache_write_tokens, '1,25')}>
+              <Field label={L('Caché escrito (US$ por millón)')} hint={cacheHint(model.cost_per_1k_cache_write_tokens, '1,25')}>
                 <Input inputMode="decimal" value={cacheWrite} onChange={e => setCacheWrite(e.target.value)} />
               </Field>
-              <Field label="Caché leído (US$ por millón)" hint={cacheHint(model.cost_per_1k_cache_read_tokens, '0,1')}>
+              <Field label={L('Caché leído (US$ por millón)')} hint={cacheHint(model.cost_per_1k_cache_read_tokens, '0,1')}>
                 <Input inputMode="decimal" value={cacheRead} onChange={e => setCacheRead(e.target.value)} />
               </Field>
             </>
           )}
           {unit && (
-            <Field label={unit.label} hint={model[unit.list] != null ? `Lista: US$ ${parseFloat(model[unit.list])}` : 'Sin precio de lista. Se suma al de los tokens, si el proveedor los informa.'}>
+            <Field label={unit.label} hint={model[unit.list] != null ? L('Lista: US$ {price}', { price: parseFloat(model[unit.list]) }) : L('Sin precio de lista. Se suma al de los tokens, si el proveedor los informa.')}>
               <Input inputMode="decimal" value={perUnit} onChange={e => setPerUnit(e.target.value)} />
             </Field>
           )}
@@ -104,11 +105,11 @@ function PriceModal({ model, onClose, onSaved }) {
           {(model.org_cost_per_1k_input_tokens != null || model.org_cost_per_1k_output_tokens != null || (unit && model[unit.own] != null)
             || model.org_cost_per_1k_cache_write_tokens != null || model.org_cost_per_1k_cache_read_tokens != null) && (
             <Btn variant="secondary" disabled={saving} onClick={() => save({ input_per_mtok: null, output_per_mtok: null,
-              ...(unit ? { [unit.field]: null } : { cache_write_per_mtok: null, cache_read_per_mtok: null }) })}>Volver al de lista</Btn>
+              ...(unit ? { [unit.field]: null } : { cache_write_per_mtok: null, cache_read_per_mtok: null }) })}>{L('Volver al de lista')}</Btn>
           )}
-          <Btn variant="secondary" onClick={onClose}>Cancelar</Btn>
+          <Btn variant="secondary" onClick={onClose}>{L('Cancelar')}</Btn>
           <Btn disabled={saving} onClick={() => save({ input_per_mtok: num(input), output_per_mtok: num(output),
-            ...(unit ? { [unit.field]: num(perUnit) } : { cache_write_per_mtok: num(cacheWrite), cache_read_per_mtok: num(cacheRead) }) })}>{saving ? 'Guardando…' : 'Guardar'}</Btn>
+            ...(unit ? { [unit.field]: num(perUnit) } : { cache_write_per_mtok: num(cacheWrite), cache_read_per_mtok: num(cacheRead) }) })}>{saving ? L('Guardando…') : L('Guardar')}</Btn>
         </div>
       </div>
     </Modal>
@@ -239,14 +240,14 @@ function Models() {
     })
 
   function status(m) {
-    if (configured && !connected(m.provider)) return <Badge tone="none">Proveedor sin conectar</Badge>
-    if (m.source === 'provider') return <Badge tone="ok">En tu cuenta</Badge>
+    if (configured && !connected(m.provider)) return <Badge tone="none">{L('Proveedor sin conectar')}</Badge>
+    if (m.source === 'provider') return <Badge tone="ok">{L('En tu cuenta')}</Badge>
     const check = checks[m.provider]
-    if (!check?.ids) return <Badge tone="none">Sin verificar</Badge>
+    if (!check?.ids) return <Badge tone="none">{L('Sin verificar')}</Badge>
     const ids = new Set(check.ids)
     return [m.model_id, ...(m.aliases ?? [])].some(id => ids.has(id))
-      ? <Badge tone="ok">En tu cuenta</Badge>
-      : <Badge tone="warn">No está en tu cuenta</Badge>
+      ? <Badge tone="ok">{L('En tu cuenta')}</Badge>
+      : <Badge tone="warn">{L('No está en tu cuenta')}</Badge>
   }
 
   const chip = (id, label) => (
@@ -270,11 +271,11 @@ function Models() {
       <div className="font-medium text-strong">{m.display_name}</div>
       <div className="font-mono text-xs text-default">{m.model_id}</div>
       {(m.aliases ?? []).length > 0 && (
-        <div className="text-xs text-muted">también <span className="font-mono">{m.aliases.join(', ')}</span></div>
+        <div className="text-xs text-muted">{L('también')} <span className="font-mono">{m.aliases.join(', ')}</span></div>
       )}
       <div className="flex flex-wrap gap-1 mt-1">
-        {m.source === 'provider' && <Badge tone="info">Fuera del catálogo</Badge>}
-        {m.deprecated_on && <Badge tone="warn">Se retira el {fmtDate(m.deprecated_on)}</Badge>}
+        {m.source === 'provider' && <Badge tone="info">{L('Fuera del catálogo')}</Badge>}
+        {m.deprecated_on && <Badge tone="warn">{L('Se retira el {deprecated_on}', { deprecated_on: fmtDate(m.deprecated_on) })}</Badge>}
       </div>
     </>
   )
@@ -282,13 +283,13 @@ function Models() {
     <>
       {can('models.manage') ? (
         <>
-          <label htmlFor={`kind-${m.provider}-${m.model_id}`} className="sr-only">Tipo de {m.display_name}</label>
+          <label htmlFor={`kind-${m.provider}-${m.model_id}`} className="sr-only">{L('Tipo de {display_name}', { display_name: m.display_name })}</label>
           <select id={`kind-${m.provider}-${m.model_id}`} value={m.org_kind ?? ''}
                   disabled={busy === `${m.provider}/${m.model_id}`}
                   onChange={e => setKind(m, e.target.value || null)}
-                  title={m.org_kind ? 'Elegido por tu organización' : 'Según el catálogo, lo que dijo el proveedor o su ID'}
+                  title={m.org_kind ? L('Elegido por tu organización') : L('Según el catálogo, lo que dijo el proveedor o su ID')}
                   className="h-8 px-2 rounded border border-border bg-card text-xs text-strong">
-            <option value="">{`Automático: ${KIND_LABELS[m.auto_kind ?? m.kind]}`}</option>
+            <option value="">{L('Automático: {v1}', { v1: KIND_LABELS[m.auto_kind ?? m.kind] })}</option>
             {KINDS.map(k => <option key={k} value={k}>{KIND_LABELS[k]}</option>)}
           </select>
         </>
@@ -307,11 +308,11 @@ function Models() {
                         aria-label={`${CAPABILITY_LABELS[c]}: ${m.display_name}`}
                         disabled={busy === `${m.provider}/${m.model_id}`}
                         onChange={e => setCapability(m, c, e.target.value === '' ? null : e.target.value === 'yes')}
-                        title={own === null || own === undefined ? 'Según el catálogo, lo que dijo el proveedor o su ID' : 'Elegido por tu organización'}
+                        title={own === null || own === undefined ? L('Según el catálogo, lo que dijo el proveedor o su ID') : L('Elegido por tu organización')}
                         className="h-7 px-1 rounded border border-border bg-card text-xs text-strong">
-                  <option value="">{`Automático: ${auto ? 'sí' : 'no'}`}</option>
-                  <option value="yes">Sí</option>
-                  <option value="no">No</option>
+                  <option value="">{auto ? L('Automático: sí') : L('Automático: no')}</option>
+                  <option value="yes">{L('Sí')}</option>
+                  <option value="no">{L('No')}</option>
                 </select>
               </label>
             ) : m.capabilities?.[c] ? <Badge key={c} tone="info">{CAPABILITY_LABELS[c]}</Badge> : null
@@ -323,10 +324,10 @@ function Models() {
   const allowedCell = (m, allowing) => (
     <>
       {m.enabled === false
-        ? <span className="text-muted">Nadie: está apagado</span>
+        ? <span className="text-muted">{L('Nadie: está apagado')}</span>
         : allowing.length === 0
-          ? <span className="text-muted">Ninguna política</span>
-          : allowing.length === 1 ? allowing[0].name : `${allowing.length} políticas`}
+          ? <span className="text-muted">{L('Ninguna política')}</span>
+          : allowing.length === 1 ? allowing[0].name : L('{length} políticas', { length: allowing.length })}
     </>
   )
   const orgCell = (m) => (
@@ -335,19 +336,19 @@ function Models() {
         <div className="flex flex-wrap items-center gap-1">
           <button
             type="button" role="switch" aria-checked={m.enabled !== false}
-            aria-label={`${m.display_name} en tu organización`}
+            aria-label={L('{display_name} en tu organización', { display_name: m.display_name })}
             onClick={() => toggle(m)} disabled={busy === `${m.provider}/${m.model_id}`}
             className={`text-xs font-semibold px-2 py-1 rounded ${m.enabled !== false ? 'text-ok hover:bg-raised' : 'text-subtle hover:bg-raised'}`}
           >
-            {m.enabled !== false ? '● Encendido' : '○ Apagado'}
+            {m.enabled !== false ? L('● Encendido') : L('○ Apagado')}
           </button>
           <button type="button" onClick={() => setPricing(m)} className="text-xs text-accent hover:text-accent-hover px-2 py-1 rounded hover:bg-raised">
-            Precio
+            {L('Precio')}
           </button>
         </div>
       ) : (
         <span className={`text-xs font-semibold ${m.enabled !== false ? 'text-ok' : 'text-subtle'}`}>
-          {m.enabled !== false ? '● Encendido' : '○ Apagado'}
+          {m.enabled !== false ? L('● Encendido') : L('○ Apagado')}
         </span>
       )}
     </>
@@ -355,25 +356,23 @@ function Models() {
   return (
     <div className="px-4 py-6 md:px-10 md:py-8 max-w-screen-xl space-y-5">
       <header className="space-y-1 max-w-3xl">
-        <h1 className="text-[26px] font-semibold text-strong tracking-tight">Modelos</h1>
+        <h1 className="text-[26px] font-semibold text-strong tracking-tight">{L('Modelos')}</h1>
         <p className="text-sm text-muted">
-          El catálogo, con precios de lista para estimar costos. Un pedido puede usar el ID de un modelo o cualquiera de
-          sus alias, o una ruta de tu organización (<code className="font-mono">stratum/nombre</code>). Qué modelos puede usar cada equipo lo decide su <Link href="/policy" className="text-accent hover:text-accent-hover underline underline-offset-2">política</Link>;
-          un modelo apagado acá no lo puede usar nadie de la organización.
+          {L('El catálogo, con precios de lista para estimar costos. Un pedido puede usar el ID de un modelo o cualquiera de sus alias, o una ruta de tu organización (')}<code className="font-mono">{L('stratum/nombre')}</code>{L('). Qué modelos puede usar cada equipo lo decide su')} <Link href="/policy" className="text-accent hover:text-accent-hover underline underline-offset-2">{L('política')}</Link>{L('; un modelo apagado aquí no lo puede usar nadie de la organización.')}
         </p>
         {feed && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted pt-1">
             {!feed.feed_url ? (
-              <span>Catálogo sin actualización automática (STRATUM_MODEL_CATALOG_URL=off).</span>
+              <span>{L('Catálogo sin actualización automática (STRATUM_MODEL_CATALOG_URL=off).')}</span>
             ) : feed.applied_at ? (
-              <span>Catálogo del {fmtDate(`${feed.feed_updated}T12:00:00`)}, revisado el {fmtDate(feed.checked_at)}.</span>
+              <span>{L('Catálogo del')} {fmtDate(`${feed.feed_updated}T12:00:00`)}{L(', revisado el')} {fmtDate(feed.checked_at)}.</span>
             ) : (
-              <span>El catálogo todavía no se revisó.</span>
+              <span>{L('El catálogo todavía no se revisó.')}</span>
             )}
-            {feed.error && <span className="text-err">No se pudo revisar ({feed.error}); sigue el catálogo anterior.</span>}
+            {feed.error && <span className="text-err">{L('No se pudo revisar ({error}); sigue el catálogo anterior.', { error: feed.error })}</span>}
             {feed.feed_url && can('models.manage') && (
               <button type="button" onClick={refreshFeed} disabled={refreshing} className="text-accent hover:text-accent-hover disabled:opacity-50">
-                {refreshing ? 'Revisando…' : 'Revisar ahora'}
+                {refreshing ? L('Revisando…') : L('Revisar ahora')}
               </button>
             )}
           </div>
@@ -381,17 +380,16 @@ function Models() {
         {retiring.length > 0 && (
           <div role="status" className="text-sm text-warn bg-warn-light rounded-lg px-3 py-2 mt-2 space-y-1" data-testid="models-retiring">
             <p className="font-semibold">
-              {retiring.length === 1 ? 'Un modelo que usa tu organización se retira' : `${retiring.length} modelos que usa tu organización se retiran`}:
-              después de esa fecha el proveedor rechaza sus pedidos.
+              {retiring.length === 1 ? L('Un modelo que usa tu organización se retira') : L('{length} modelos que usa tu organización se retiran', { length: retiring.length })}{L(': después de esa fecha el proveedor rechaza sus pedidos.')}
             </p>
             <ul className="list-disc pl-5">
               {retiring.map(m => (
                 <li key={`${m.provider}/${m.model_id}`}>
                   <span className="font-mono">{m.model_id}</span>{' '}
-                  {m.days < 0 ? `se retiró el ${fmtDate(`${m.deprecated_on}T12:00:00`)}` : `se retira el ${fmtDate(`${m.deprecated_on}T12:00:00`)} (en ${m.days} ${m.days === 1 ? 'día' : 'días'})`}
-                  {m.policies.length > 0 && <> · políticas: {m.policies.join(', ')}</>}
-                  {m.routes.length > 0 && <> · rutas: {m.routes.map(r => `stratum/${r}`).join(', ')}</>}
-                  {m.used > 0 && <> · {m.used} pedidos en 30 días</>}
+                  {m.days < 0 ? L('se retiró el {v1}', { v1: fmtDate(`${m.deprecated_on}T12:00:00`) }) : (m.days === 1 ? L('se retira el {date} (en 1 día)', { date: fmtDate(`${m.deprecated_on}T12:00:00`) }) : L('se retira el {date} (en {days} días)', { date: fmtDate(`${m.deprecated_on}T12:00:00`), days: m.days }))}
+                  {m.policies.length > 0 && <> · {L('políticas: {list}', { list: m.policies.join(', ') })}</>}
+                  {m.routes.length > 0 && <> · {L('rutas: {list}', { list: m.routes.map(r => `stratum/${r}`).join(', ') })}</>}
+                  {m.used > 0 && <> · {L('{n} pedidos en 30 días', { n: m.used })}</>}
                 </li>
               ))}
             </ul>
@@ -399,9 +397,10 @@ function Models() {
         )}
         {outdated.length > 0 && (
           <p role="status" className="text-sm text-warn bg-warn-light rounded-lg px-3 py-2 mt-2">
-            {outdated.map(g => g.name).join(', ')} {outdated.length === 1 ? 'corre' : 'corren'} una versión anterior
-            a {MODEL_SWITCH_SINCE} y no {outdated.length === 1 ? 'rechaza' : 'rechazan'} los modelos apagados acá.{' '}
-            <Link href="/gateways" className="underline">Ver gateways</Link>
+            {outdated.length === 1
+              ? L('{name} usa una versión anterior a {version} y no rechaza los modelos apagados aquí.', { name: outdated[0].name, version: MODEL_SWITCH_SINCE })
+              : L('{names} usan una versión anterior a {version} y no rechazan los modelos apagados aquí.', { names: outdated.map(g => g.name).join(', '), version: MODEL_SWITCH_SINCE })}{' '}
+            <Link href="/gateways" className="underline">{L('Ver gateways')}</Link>
           </p>
         )}
       </header>
@@ -412,9 +411,10 @@ function Models() {
                    canManage={can('models.manage')} onChanged={load} />
           {aliases.length > 0 && noAliases.length > 0 && (
             <p role="status" className="text-sm text-warn bg-warn-light rounded-lg px-3 py-2">
-              {noAliases.map(g => g.name).join(', ')} {noAliases.length === 1 ? 'corre' : 'corren'} una versión anterior
-              a {ALIASES_SINCE}: {noAliases.length === 1 ? 'rechaza' : 'rechazan'} los pedidos a una ruta.{' '}
-              <Link href="/gateways" className="underline">Ver gateways</Link>
+              {noAliases.length === 1
+                ? L('{name} usa una versión anterior a {version}: rechaza los pedidos a una ruta.', { name: noAliases[0].name, version: ALIASES_SINCE })
+                : L('{names} usan una versión anterior a {version}: rechazan los pedidos a una ruta.', { names: noAliases.map(g => g.name).join(', '), version: ALIASES_SINCE })}{' '}
+              <Link href="/gateways" className="underline">{L('Ver gateways')}</Link>
             </p>
           )}
         </>
@@ -423,10 +423,9 @@ function Models() {
       {configured && configured.length > 0 && can('providers.manage') && (
         <section aria-labelledby="verify" className="bg-card border border-border rounded-[10px] px-5 py-4 space-y-3">
           <div className="space-y-1">
-            <h2 id="verify" className="text-sm font-semibold text-strong">Verificar con el proveedor</h2>
+            <h2 id="verify" className="text-sm font-semibold text-strong">{L('Verificar con el proveedor')}</h2>
             <p className="text-sm text-muted">
-              Consulta la lista de modelos de tu cuenta con la credencial guardada. Solo para proveedores en su dirección
-              por defecto: los demás se prueban desde un gateway.
+              {L('Consulta la lista de modelos de tu cuenta con la credencial guardada. Solo para proveedores en su dirección por defecto: los demás se prueban desde un gateway.')}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -436,10 +435,10 @@ function Models() {
                 type="button"
                 onClick={() => verify(c)}
                 disabled={!c.testable || checks[c.provider]?.pending}
-                title={c.testable ? undefined : 'Con una dirección propia se prueba desde un gateway'}
+                title={c.testable ? undefined : L('Con una dirección propia se prueba desde un gateway')}
                 className="min-h-[40px] px-3 rounded-md border border-border-strong bg-card text-sm text-strong hover:bg-raised disabled:opacity-50"
               >
-                {checks[c.provider]?.pending ? `Consultando ${c.display_name}…` : c.display_name}
+                {checks[c.provider]?.pending ? L('Consultando {display_name}…', { display_name: c.display_name }) : c.display_name}
               </button>
             ))}
           </div>
@@ -450,36 +449,36 @@ function Models() {
       )}
 
       <div className="flex flex-wrap items-center gap-2.5">
-        <label htmlFor="model-search" className="sr-only">Buscar modelo</label>
+        <label htmlFor="model-search" className="sr-only">{L('Buscar modelo')}</label>
         <input
           id="model-search"
           type="search"
           value={query}
           onChange={e => setQuery(e.target.value)}
-          placeholder="Buscar modelo"
+          placeholder={L('Buscar modelo')}
           className="flex-1 basis-56 max-w-xs h-10 px-3 rounded-md border border-border-strong bg-card text-sm text-strong placeholder-subtle"
         />
-        <div role="group" aria-label="Proveedor" className="flex flex-wrap gap-1.5">
+        <div role="group" aria-label={L('Proveedor')} className="flex flex-wrap gap-1.5">
           {chip('all', 'Todos')}
           {providers.map(p => chip(p, p))}
         </div>
         {kinds.length > 1 && (
           <>
-            <label htmlFor="model-kind" className="sr-only">Tipo de modelo</label>
+            <label htmlFor="model-kind" className="sr-only">{L('Tipo de modelo')}</label>
             <select id="model-kind" value={kindFilter} onChange={e => setKindFilter(e.target.value)}
                     className="h-9 px-3 rounded-md border border-border-strong bg-card text-sm text-strong">
-              <option value="all">Todos los tipos</option>
+              <option value="all">{L('Todos los tipos')}</option>
               {kinds.map(k => <option key={k} value={k}>{KIND_LABELS[k]}</option>)}
             </select>
           </>
         )}
       </div>
 
-      <section className="bg-card border border-border rounded-[10px] overflow-x-auto" tabIndex={0} aria-label="Modelos">
+      <section className="bg-card border border-border rounded-[10px] overflow-x-auto" tabIndex={0} aria-label={L('Modelos')}>
         {loading ? (
-          <p className="p-6 text-sm text-muted">Cargando…</p>
+          <p className="p-6 text-sm text-muted">{L('Cargando…')}</p>
         ) : rows.length === 0 ? (
-          <p className="p-6 text-sm text-muted">Ningún modelo coincide.</p>
+          <p className="p-6 text-sm text-muted">{L('Ningún modelo coincide.')}</p>
         ) : narrow ? (
           <ul className="divide-y divide-border text-sm">
             {rows.map(m => {
@@ -492,11 +491,11 @@ function Models() {
                   </div>
                   <div>{kindCell(m)}</div>
                   <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
-                    <div><dt className="text-muted">Entrada US$/M</dt><dd className="tabular"><Price list={m.cost_per_1k_input_tokens} own={m.org_cost_per_1k_input_tokens} /></dd></div>
-                    <div><dt className="text-muted">Salida US$/M</dt><dd className="tabular"><Price list={m.cost_per_1k_output_tokens} own={m.org_cost_per_1k_output_tokens} /></dd></div>
-                    <div><dt className="text-muted">CO2e / 1k tok.</dt><dd className="tabular"><Intensity impact={m.impact_per_1k} /></dd></div>
-                    <div><dt className="text-muted">Estado</dt><dd>{status(m)}</dd></div>
-                    <div className="col-span-2"><dt className="text-muted">Permitido en</dt><dd>{allowedCell(m, allowing)}</dd></div>
+                    <div><dt className="text-muted">{L('Entrada US$/M')}</dt><dd className="tabular"><Price list={m.cost_per_1k_input_tokens} own={m.org_cost_per_1k_input_tokens} /></dd></div>
+                    <div><dt className="text-muted">{L('Salida US$/M')}</dt><dd className="tabular"><Price list={m.cost_per_1k_output_tokens} own={m.org_cost_per_1k_output_tokens} /></dd></div>
+                    <div><dt className="text-muted">{L('CO2e / 1k tok.')}</dt><dd className="tabular"><Intensity impact={m.impact_per_1k} /></dd></div>
+                    <div><dt className="text-muted">{L('Estado')}</dt><dd>{status(m)}</dd></div>
+                    <div className="col-span-2"><dt className="text-muted">{L('Permitido en')}</dt><dd>{allowedCell(m, allowing)}</dd></div>
                   </dl>
                   <div>{orgCell(m)}</div>
                 </li>
@@ -507,17 +506,17 @@ function Models() {
           <table className="w-full min-w-[1180px] text-sm tabular">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wide text-muted border-b border-border">
-                <th className="px-5 py-3 font-semibold">Modelo</th>
-                <th className="px-3 py-3 font-semibold">Proveedor</th>
-                <th className="px-3 py-3 font-semibold">Tipo</th>
-                <th className="px-3 py-3 font-semibold text-right">Entrada US$/M</th>
-                <th className="px-3 py-3 font-semibold text-right">Salida US$/M</th>
+                <th className="px-5 py-3 font-semibold">{L('Modelo')}</th>
+                <th className="px-3 py-3 font-semibold">{L('Proveedor')}</th>
+                <th className="px-3 py-3 font-semibold">{L('Tipo')}</th>
+                <th className="px-3 py-3 font-semibold text-right">{L('Entrada US$/M')}</th>
+                <th className="px-3 py-3 font-semibold text-right">{L('Salida US$/M')}</th>
                 <th className="px-3 py-3 font-semibold text-right">
-                  <a href={METHOD_URL} target="_blank" rel="noreferrer" className="hover:text-strong" title="Emisiones estimadas por cada 1.000 tokens de salida (EcoLogits)">CO2e / 1k tok.</a>
+                  <a href={METHOD_URL} target="_blank" rel="noreferrer" className="hover:text-strong" title={L('Emisiones estimadas por cada 1.000 tokens de salida (EcoLogits)')}>{L('CO2e / 1k tok.')}</a>
                 </th>
-                <th className="px-3 py-3 font-semibold">Estado</th>
-                <th className="px-3 py-3 font-semibold">Permitido en</th>
-                <th className="px-5 py-3 font-semibold">En tu organización</th>
+                <th className="px-3 py-3 font-semibold">{L('Estado')}</th>
+                <th className="px-3 py-3 font-semibold">{L('Permitido en')}</th>
+                <th className="px-5 py-3 font-semibold">{L('En tu organización')}</th>
               </tr>
             </thead>
             <tbody>
@@ -545,10 +544,7 @@ function Models() {
       {pricing && <PriceModal model={pricing} onClose={() => setPricing(null)} onSaved={() => { setPricing(null); load() }} />}
 
       <p className="text-xs text-muted max-w-3xl">
-        Un precio en negrita es el que negoció tu organización (tachado, el de lista).
-        Precios de lista por millón de tokens (entrada y salida, tramo más corto cuando el precio depende del largo del
-        prompt). El costo es una estimación: tokens que informa el proveedor × precio vigente al registrar el request; no
-        incluye impuestos, créditos ni descuentos.
+        {L('Un precio en negrita es el que negoció tu organización (tachado, el de lista). Precios de lista por millón de tokens (entrada y salida, tramo más corto cuando el precio depende del largo del prompt). El costo es una estimación: tokens que informa el proveedor × precio vigente al registrar el request; no incluye impuestos, créditos ni descuentos.')}
       </p>
     </div>
   )
@@ -556,7 +552,7 @@ function Models() {
 
 export default function ModelsPage() {
   return (
-    <Suspense fallback={<p className="px-4 py-6 md:px-10 md:py-8 text-sm text-muted">Cargando…</p>}>
+    <Suspense fallback={<p className="px-4 py-6 md:px-10 md:py-8 text-sm text-muted">{L('Cargando…')}</p>}>
       <Models />
     </Suspense>
   )

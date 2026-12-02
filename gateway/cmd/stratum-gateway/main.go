@@ -31,6 +31,7 @@ import (
 	"github.com/getstratum/stratum/gateway/internal/health"
 	"github.com/getstratum/stratum/gateway/internal/mcpcatalog"
 	"github.com/getstratum/stratum/gateway/internal/metrics"
+	"github.com/getstratum/stratum/gateway/internal/otlpmetrics"
 	"github.com/getstratum/stratum/gateway/internal/proxy"
 	"github.com/getstratum/stratum/gateway/internal/quota"
 	"github.com/getstratum/stratum/gateway/internal/resilience"
@@ -197,6 +198,9 @@ func serve() int {
 		MaxAudioBytes:     cfg.MaxAudioBytes,
 		StreamIdleTimeout: cfg.StreamIdleTimeout,
 		PIIEnabled:        cfg.PIIEnabled,
+		RecordClient:      cfg.RecordClient,
+		Incidents:         incidentService(cfg),
+		TrustedProxies:    cfg.TrustedProxies,
 		UserAgent:         userAgent(),
 		RequestID:         server.RequestID,
 	}
@@ -239,6 +243,22 @@ func serve() int {
 	} else {
 		close(tracesDone)
 	}
+	// The same metrics, pushed to an OpenTelemetry collector.
+	metricsDone := make(chan struct{})
+	if cfg.MetricsEndpoint != "" {
+		mx := otlpmetrics.NewExporter(otlpmetrics.Options{
+			Endpoint: cfg.MetricsEndpoint, Headers: cfg.MetricsHeaders, Resource: cfg.MetricsResource, ScopeVersion: version,
+			Interval: cfg.MetricsInterval, Timeout: cfg.MetricsTimeout,
+			HTTP:   &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, IdleConnTimeout: 90 * time.Second}},
+			Log:    log.With("component", "metrics"),
+			Source: m.WriteTo,
+		})
+		m.MetricsExported, m.MetricsExportFailed = &mx.Exports, &mx.Failures
+		go func() { defer close(metricsDone); mx.Run(ctx) }()
+		log.Info("metrics export on", "endpoint", cfg.MetricsEndpoint, "interval", cfg.MetricsInterval)
+	} else {
+		close(metricsDone)
+	}
 	// Provider failures (ADR-0010).
 	px.Retry = proxy.RetryOptions{Max: cfg.UpstreamRetries, MaxWait: cfg.UpstreamRetryMaxWait}
 	px.Budget = resilience.NewBudget(cfg.RetryBudgetRatio, 1, 100)
@@ -251,7 +271,8 @@ func serve() int {
 	}
 	opts := server.Options{Proxy: px, Models: http.HandlerFunc(px.Models), Instructions: http.HandlerFunc(px.Instructions),
 		MCPServers: http.HandlerFunc(px.MCPServers), TaskOutcome: http.HandlerFunc(px.TaskOutcome),
-		MCP: http.HandlerFunc(px.MCP), Health: hc, Metrics: m, Log: log,
+		Incidents: http.HandlerFunc(px.ReportIncident),
+		MCP:       http.HandlerFunc(px.MCP), Health: hc, Metrics: m, Log: log,
 		MaxInflight: cfg.MaxInflight, AllowedOrigins: cfg.CORSAllowedOrigins}
 
 	public := server.NewHTTPServer(cfg.ListenAddr, server.Public(opts), log)
@@ -307,6 +328,7 @@ func serve() int {
 	<-usageDone
 	<-decisionDone
 	<-tracesDone
+	<-metricsDone // last push of the metrics, bounded
 	if tracer != nil {
 		flushCtx, c := context.WithTimeout(context.Background(), 5*time.Second)
 		tracer.Flush(flushCtx)
@@ -540,4 +562,13 @@ func revision() string {
 		}
 	}
 	return "unknown"
+}
+
+// incidentService is where agents' reports go (ADR-0021), or nil.
+func incidentService(cfg *config.Config) *proxy.IncidentService {
+	if cfg.IncidentsURL == "" {
+		return nil
+	}
+	return &proxy.IncidentService{URL: cfg.IncidentsURL, Token: cfg.IncidentsToken,
+		Client: &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, IdleConnTimeout: 90 * time.Second}}}
 }

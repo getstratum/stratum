@@ -18,6 +18,7 @@
  */
 
 import { POLICY_REASONS } from './consumption.js'
+import { L } from './i18n.js'
 
 export const MIN_PEOPLE = 3
 export const KINDS = ['self', 'team']
@@ -35,13 +36,13 @@ export class ReportError extends Error {
 /** A month ("2026-10", UTC) as [from, to); not in the future, at most two years back. */
 export function parseMonth(value, now = new Date()) {
   const m = MONTH_RE.exec(value ?? '')
-  if (!m) throw new ReportError(400, 'invalid_month', 'month tiene que ser AAAA-MM.')
+  if (!m) throw new ReportError(400, 'invalid_month', L('month tiene que ser AAAA-MM.'))
   const from = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1))
   const to = new Date(Date.UTC(Number(m[1]), Number(m[2]), 1))
   const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
   const oldest = new Date(Date.UTC(now.getUTCFullYear() - 2, now.getUTCMonth(), 1))
-  if (from > thisMonth) throw new ReportError(400, 'invalid_month', 'Ese mes todavía no empezó.')
-  if (from < oldest) throw new ReportError(400, 'invalid_month', 'Hay reportes de los últimos dos años.')
+  if (from > thisMonth) throw new ReportError(400, 'invalid_month', L('Ese mes todavía no empezó.'))
+  if (from < oldest) throw new ReportError(400, 'invalid_month', L('Hay reportes de los últimos dos años.'))
   return { month: value, from, to }
 }
 
@@ -105,12 +106,12 @@ const totals = (r) => ({
  * 403 too_few_people (with how many).
  */
 export async function usageReport(db, client, { personId, kind, month, now = new Date() }) {
-  if (!KINDS.includes(kind)) throw new ReportError(400, 'invalid_kind', `kind tiene que ser uno de: ${KINDS.join(', ')}.`)
+  if (!KINDS.includes(kind)) throw new ReportError(400, 'invalid_kind', L('kind tiene que ser uno de: {v1}.', { v1: KINDS.join(', ') }))
   const period = parseMonth(month, now)
   const scopes = await reportScopes(db, client, personId)
-  if (!scopes) throw new ReportError(404, 'unknown_user', 'La persona no existe o no puede usar aplicaciones.')
+  if (!scopes) throw new ReportError(404, 'unknown_user', L('La persona no existe o no puede usar aplicaciones.'))
   if (kind === 'team' && !scopes.team) {
-    throw new ReportError(403, 'not_team_manager', 'Solo quien administra un equipo ve el consumo del equipo.')
+    throw new ReportError(403, 'not_team_manager', L('Solo quien administra un equipo ve el consumo del equipo.'))
   }
 
   const params = [client.org_id, period.from, period.to, POLICY_REASONS]
@@ -132,7 +133,7 @@ export async function usageReport(db, client, { personId, kind, month, now = new
     const people = num(p.people)
     if (people < MIN_PEOPLE) {
       throw new ReportError(403, 'too_few_people',
-        `El reporte del equipo se muestra cuando lo usaron al menos ${MIN_PEOPLE} personas en el mes, para que no se pueda deducir cuánto usó cada una.`,
+        L('El reporte del equipo se muestra cuando lo usaron al menos {MIN_PEOPLE} personas en el mes, para que no se pueda deducir cuánto usó cada una.', { MIN_PEOPLE }),
         { people, min: MIN_PEOPLE })
     }
   }
@@ -165,7 +166,7 @@ export async function usageReport(db, client, { personId, kind, month, now = new
     generated_at: now.toISOString(),
     subject: kind === 'self' ? { name: scopes.person.name, email: scopes.person.email } : { name: scopes.team.name },
     totals: totals(t0),
-    by_model: byModel.rows.map(r => ({ model: r.model ?? 'Sin asignar', ...totals(r) })),
+    by_model: byModel.rows.map(r => ({ model: r.model ?? L('Sin asignar'), ...totals(r) })),
     by_day: byDay.rows.map(r => ({ day: r.day, ...totals(r) })),
     by_label: byLabel.rows.map(r => ({ label: r.label, ...totals(r) })),
   }

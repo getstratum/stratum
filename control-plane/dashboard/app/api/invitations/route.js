@@ -15,6 +15,7 @@ import { assignableRoles } from '@/lib/authz'
 import { audit } from '@/lib/audit'
 import { createInvitation, sendInvitation, openInvitations, baseUrl, linkFor } from '@/lib/invitations'
 import { withClient } from '@/lib/platform'
+import { L } from '../../../lib/i18n.js'
 
 export const GET = route('users.read', async (req, { session, db }) =>
   json(await openInvitations(db, session.orgId, session.scope === 'team' ? session.teamId : null)))
@@ -23,9 +24,9 @@ export const POST = route('users.manage', async (req, { session, db }) => {
   const body = await readJson(req)
   const role = body.role ?? 'member'
   const teamId = body.teamId || (session.scope === 'team' ? session.teamId : null)
-  if (!assignableRoles(session.role).includes(role)) throw forbidden('Tu rol no puede asignar ese rol.')
+  if (!assignableRoles(session.role).includes(role)) throw forbidden(L('Tu rol no puede asignar ese rol.'))
   await assertTeamInScope(db, session, teamId)
-  if (role === 'team_manager' && !teamId) throw badRequest('Un gestor de equipo necesita un equipo.')
+  if (role === 'team_manager' && !teamId) throw badRequest(L('Un gestor de equipo necesita un equipo.'))
 
   const inv = await withClient(db, c => createInvitation(c, {
     orgId: session.orgId, email: body.email, role, teamId, invitedBy: session.email,

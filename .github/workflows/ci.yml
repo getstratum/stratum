@@ -112,6 +112,25 @@ jobs:
       - run: check-jsonschema --schemafile api/sync/v2/sync-response.schema.json api/sync/v2/examples/*.json
       - run: check-jsonschema --check-metaschema api/usage/v1/usage-batch.schema.json
       - run: check-jsonschema --schemafile api/usage/v1/usage-batch.schema.json api/usage/v1/examples/*.json
+      # The console API v1 (docs/console/api-v1.md): a valid OpenAPI 3.1
+      # document. That it matches the routes, and their answers match it, is
+      # test/api-v1.test.mjs in the control plane job.
+      - run: pip install openapi-spec-validator==0.9.0
+      - run: openapi-spec-validator control-plane/dashboard/openapi/v1.json
+      # Nothing in it may break a client of the branch it goes into
+      # (scripts/openapi-breaking.mjs); such a change is v2.
+      - name: the console API v1 breaks no client
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "refs/heads/$BASE:refs/remotes/origin/$BASE"
+          if git cat-file -e "origin/$BASE:control-plane/dashboard/openapi/v1.json" 2>/dev/null; then
+            git show "origin/$BASE:control-plane/dashboard/openapi/v1.json" > "$RUNNER_TEMP/base.json"
+            node scripts/openapi-breaking.mjs "$RUNNER_TEMP/base.json" control-plane/dashboard/openapi/v1.json
+          else
+            echo "No API v1 contract in $BASE yet."
+          fi
 
   control-plane:
     name: control plane (Next.js)
@@ -129,6 +148,12 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U stratum" --health-interval 2s --health-timeout 2s --health-retries 15
+      # Real Valkey for the API v1's shared rate limit (test/valkey.test.mjs).
+      valkey:
+        image: valkey/valkey:8.1-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "valkey-cli ping" --health-interval 2s --health-timeout 2s --health-retries 15
     defaults:
       run:
         working-directory: control-plane/dashboard
@@ -157,6 +182,7 @@ jobs:
       - name: tests against PostgreSQL (sync, console access control)
         env:
           DATABASE_URL: postgres://stratum:stratum@localhost:5432/stratum
+          STRATUM_TEST_VALKEY_URL: redis://localhost:6379/0
           SYNC_EXAMPLES_DIR: ${{ runner.temp }}/sync-responses
         run: mkdir -p "$SYNC_EXAMPLES_DIR" && npm test
       - name: sync responses from the tests match the contract
@@ -313,6 +339,51 @@ jobs:
                     -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
             done
           done
+      # The umbrella chart, with each profile, alone and on each platform.
+      - name: umbrella chart, every profile
+        run: |
+          # pipefail: a chart that refuses to render must fail the step, not
+          # hand kubeconform nothing to check.
+          set -o pipefail
+          scripts/helm-deps.sh deploy/helm/stratum
+          cd deploy/helm/stratum
+          sets=(--set global.domain=stratum.example.com --set bootstrap.orgName=Acme --set bootstrap.ownerEmail=ana@acme.com)
+          # The cloud platforms' files are production's (a managed database,
+          # a secret manager); on-premise and OpenShift serve non-production too.
+          combos=("values-demo.yaml" "values-nonprod.yaml" "values-nonprod.yaml platforms/onprem.yaml"
+                  "values-nonprod.yaml platforms/openshift.yaml" "values-prod.yaml")
+          for platform in platforms/*.yaml; do combos+=("values-prod.yaml $platform"); done
+          for combo in "${combos[@]}"; do
+              read -r profile platform <<<"$combo"
+              args=(-f "$profile" ${platform:+-f "$platform"})
+              [ "$profile" = values-nonprod.yaml ] && args+=("${sets[@]}")
+              [ "$profile" = values-prod.yaml ] && args+=(--set global.domain=stratum.example.com)
+              echo "== $profile ${platform:-(no platform)}"
+              helm lint --strict . "${args[@]}"
+              # Route is OpenShift's own API, not a CRD: no public schema
+              # for kubeconform (its fields are few: expose.yaml).
+              helm template stratum . -n stratum "${args[@]}" \
+                | "$(go env GOPATH)/bin/kubeconform" -strict -summary \
+                    -kubernetes-version 1.29.0 -skip ServiceMonitor,PrometheusRule,Route \
+                    -schema-location default \
+                    -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+          done
+      - name: umbrella chart refuses what cannot work
+        run: |
+          cd deploy/helm/stratum
+          refuses() {
+            local want="$1" out; shift
+            if out="$(helm template "${RELEASE:-stratum}" . "$@" 2>&1)"; then
+              echo "::error::accepted: $*"; exit 1
+            fi
+            grep -qF "$want" <<<"$out" || { echo "::error::refused for another reason: $out"; exit 1; }
+          }
+          RELEASE=other refuses 'name the release "stratum"' -f values-demo.yaml
+          refuses "set bootstrap.orgName" -f values-nonprod.yaml --set global.domain=x.example.com
+          refuses "does not run on OpenShift" -f values-demo.yaml --set global.openshift=true
+          refuses "demo.enabled needs secrets.mode demo" -f values-demo.yaml --set secrets.mode=generate
+          refuses "set expose.parentRefs" -f values-prod.yaml --set global.domain=x.example.com --set expose.type=gatewayApi
+          refuses "set global.domain" -f values-prod.yaml
       # The gateway's alerting rules: valid PromQL, and they fire when they
       # should (deploy/helm/stratum-gateway/tests).
       - name: alerting rules
@@ -325,6 +396,11 @@ jobs:
           cd "$RUNNER_TEMP"
           bin/promtool check rules rules.yaml
           bin/promtool test rules prometheusrule.test.yaml
+      # The organization's rules for any Prometheus (deploy/observability).
+      - name: organization alerting rules
+        run: |
+          "$RUNNER_TEMP/bin/promtool" check rules deploy/observability/prometheus/*.rules.yaml
+          "$RUNNER_TEMP/bin/promtool" test rules deploy/observability/prometheus/*.test.yaml
       # The chart refuses values that would fail at run time.
       - name: control plane chart refuses incomplete values
         run: |
@@ -341,6 +417,7 @@ jobs:
           refuses "modelCatalogUrl must be" --set existingSecret=s --set console.modelCatalogUrl=http://example.com/models.json
           refuses "needs restartPolicy: Always" --set existingSecret=s --set 'sidecars[0].name=proxy' --set 'sidecars[0].image=x'
           refuses "ingress.hosts needs at least one host" --set existingSecret=s --set ingress.enabled=true
+          refuses "metrics.serviceMonitor.tokenSecret.name" --set existingSecret=s --set metrics.serviceMonitor.enabled=true
 
   charts-kind:
     name: charts on kind
@@ -421,6 +498,96 @@ jobs:
           kubectl -n stratum describe pods | tail -n 120
           kubectl -n stratum logs --all-containers --prefix --tail=50 -l app.kubernetes.io/instance=cp || true
           kubectl -n stratum logs --all-containers --prefix --tail=50 -l app.kubernetes.io/instance=gw || true
+
+  umbrella-kind:
+    name: umbrella chart on kind
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    # The umbrella chart as people install it: the demo profile (the demo
+    # organization loads and today's traffic goes through the gateway), then
+    # the non-production one in another namespace (generated secrets, the
+    # bootstrap Job registers the gateway, which then serves; Valkey; the
+    # daily backup run once; NetworkPolicies enforced, helm test).
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.0
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: stratum
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: migrations image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with: { context: control-plane/migrations, load: true, tags: "stratum-migrations:ci", cache-from: "type=gha,scope=migrations" }
+      - name: control plane image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with: { context: control-plane/dashboard, load: true, tags: "stratum-control-plane:ci", cache-from: "type=gha,scope=cp" }
+      - name: gateway image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with: { context: gateway, load: true, tags: "stratum-gateway:ci", cache-from: "type=gha,scope=gateway" }
+      - name: mock LLM image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with: { context: deploy/gcp/mock-llm, load: true, tags: "stratum-mock-llm:ci" }
+      - name: images into the cluster
+        run: |
+          for i in stratum-migrations stratum-control-plane stratum-gateway stratum-mock-llm; do
+            kind load docker-image "$i:ci" --name stratum
+          done
+      - name: demo profile
+        run: |
+          scripts/helm-deps.sh deploy/helm/stratum
+          images=(--set gateway.image.repository=stratum-gateway --set gateway.image.tag=ci
+                  --set control-plane.image.repository=stratum-control-plane --set control-plane.image.tag=ci
+                  --set control-plane.migrations.image.repository=stratum-migrations --set control-plane.migrations.image.tag=ci)
+          echo "IMAGES=${images[*]}" >> "$GITHUB_ENV"
+          helm install stratum deploy/helm/stratum -n demo --create-namespace \
+            -f deploy/helm/stratum/values-demo.yaml "${images[@]}" \
+            --set demo.mockLlm.image=stratum-mock-llm --set demo.mockLlm.tag=ci
+          kubectl -n demo wait --for=condition=complete job/stratum-demo-1 --timeout=10m
+          kubectl -n demo logs job/stratum-demo-1 -c traffic --tail=5
+          kubectl -n demo rollout status deployment/stratum-gateway --timeout=2m
+      - name: non-production profile
+        run: |
+          helm install stratum deploy/helm/stratum -n test --create-namespace \
+            -f deploy/helm/stratum/values-nonprod.yaml $IMAGES \
+            --set global.domain=test.example.com --set expose.type=none \
+            --set bootstrap.orgName="Acme (pruebas)" --set bootstrap.ownerEmail=ana@acme.com \
+            --set 'networkPolicy.ingressFrom=null'
+          kubectl -n test wait --for=condition=complete job/stratum-bootstrap-1 --timeout=10m
+          kubectl -n test logs job/stratum-bootstrap-1 | grep -v Password
+          # Registered by the Job: the gateways sync and serve.
+          kubectl -n test rollout status deployment/stratum-gateway --timeout=5m
+          kubectl -n test create job --from=cronjob/stratum-backup backup-now
+          kubectl -n test wait --for=condition=complete job/backup-now --timeout=5m
+          kubectl -n test logs job/backup-now
+          # An upgrade keeps the secrets and changes nothing in the console.
+          before="$(kubectl -n test get secret stratum-control-plane -o jsonpath='{.data.STRATUM_ENCRYPTION_KEY}')"
+          helm upgrade stratum deploy/helm/stratum -n test --reuse-values
+          [ "$(kubectl -n test get secret stratum-control-plane -o jsonpath='{.data.STRATUM_ENCRYPTION_KEY}')" = "$before" ] || { echo "::error::the upgrade changed the encryption key"; exit 1; }
+          kubectl -n test wait --for=condition=complete job/stratum-bootstrap-2 --timeout=5m
+          kubectl -n test logs job/stratum-bootstrap-2 | grep -q "already registered"
+          helm test stratum -n test
+      - name: what went wrong
+        if: failure()
+        run: |
+          # Pod by pod: logs by label stop at five streams (--max-log-requests).
+          for ns in demo test; do
+            kubectl -n $ns get pods -o wide || true
+            kubectl -n $ns get events --sort-by=.lastTimestamp | tail -n 40 || true
+            for p in $(kubectl -n $ns get pods -o name 2>/dev/null); do
+              echo "::group::$ns $p"
+              kubectl -n $ns logs "$p" --all-containers --prefix --tail=60 || true
+              echo "::endgroup::"
+            done
+            # What the gateways say about themselves, through the API server.
+            for p in $(kubectl -n $ns get pods -l app.kubernetes.io/name=gateway -o name 2>/dev/null); do
+              echo "$ns $p /readyz: $(kubectl get --raw "/api/v1/namespaces/$ns/pods/${p#pod/}:20128/proxy/readyz" 2>&1)"
+            done
+          done
 
   gcp-kit:
     name: GCP reference deployment

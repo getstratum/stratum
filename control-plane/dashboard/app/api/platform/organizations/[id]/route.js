@@ -17,10 +17,11 @@ import { platformRoute, json, readJson, badRequest, notFound } from '@/lib/route
 import { getOrg, setPlan, setStatus } from '@/lib/org-admin'
 import { markForDeletion, undoDeletion } from '@/lib/org-deletion'
 import { withClient } from '@/lib/platform'
+import { L } from '../../../../../lib/i18n.js'
 
 export const GET = platformRoute(async (req, { db, params }) => {
   const org = await getOrg(db, params.id)
-  if (!org) throw notFound(`No organization with id ${params.id}.`)
+  if (!org) throw notFound(L('No organization with id {id}.', { id: params.id }))
   return json(org)
 })
 

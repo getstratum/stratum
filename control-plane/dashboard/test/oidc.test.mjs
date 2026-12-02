@@ -226,6 +226,7 @@ test('oidc: a sign-in, from authorize to userinfo', { skip }, async () => {
   assert.equal(claims.team_id, O.team)
   assert.equal(claims.org_id, O.org)
   assert.deepEqual(claims.amr, ['pwd'])
+  assert.equal(claims.locale, 'es', 'nobody chose: the organization\'s, Spanish by default')
   assert.ok(claims.exp - claims.iat === 300)
 
   const ui = await call('oidc/userinfo', 'GET', { headers: { authorization: `Bearer ${t.body.access_token}` } })
@@ -242,6 +243,51 @@ test('oidc: a sign-in, from authorize to userinfo', { skip }, async () => {
   const audit = await sql(`SELECT action, result FROM audit_log WHERE org_id = $1 AND action LIKE 'app.%' ORDER BY id`, [O.org])
   assert.ok(audit.some(r => r.action === 'app.login' && r.result === 'ok'))
   assert.ok(audit.some(r => r.action === 'app.token'))
+})
+
+test('oidc: the language goes in the claim locale: the person\'s, or else the organization\'s', { skip }, async () => {
+  const app = await register({ name: 'Portal idioma', redirectUris: ['https://chat.acme.com/cb-lang'], requireMfa: false })
+  const signIn = async () => {
+    const a = await authorize(app)
+    const l = await call('oidc/login', 'POST', { body: { i: interactionOf(a.location), email: O.ana.email, password: PASSWORD } })
+    const t = await token(app, { code: new URL(l.body.redirect).searchParams.get('code'), code_verifier: a.verifier })
+    return { id: JSON.parse(Buffer.from(t.body.id_token.split('.')[1], 'base64url')), at: t.body.access_token }
+  }
+  const info = async (at) => (await call('oidc/userinfo', 'GET', { headers: { authorization: `Bearer ${at}` } })).body
+
+  // The organization's, from Mi organización: Owner and Admin only.
+  assert.equal((await call('org', 'PATCH', { cookie: O.manager, body: { locale: 'en' } })).status, 403)
+  assert.equal((await call('org', 'PATCH', { cookie: O.owner, body: { locale: 'fr' } })).status, 400)
+  const o = await call('org', 'PATCH', { cookie: O.owner, body: { locale: 'EN-us' } })
+  assert.deepEqual([o.status, o.body.locale], [200, 'en'])
+  assert.equal((await call('org', 'GET', { cookie: O.owner })).body.locale, 'en')
+  let s = await signIn()
+  assert.equal(s.id.locale, 'en')
+  assert.equal((await info(s.at)).locale, 'en')
+
+  // The person's own wins; an Admin sets it for a Member, who has no console.
+  const p = await call('users/[id]', 'PATCH', { cookie: O.owner, params: { id: O.ana.id }, body: { locale: 'es' } })
+  assert.equal(p.status, 200, JSON.stringify(p.body))
+  assert.equal(p.body.locale, 'es')
+  assert.equal((await info(s.at)).locale, 'es', 'userinfo reads it now; the ID token at the next sign-in')
+  s = await signIn()
+  assert.equal(s.id.locale, 'es')
+  // null: back to the organization's.
+  await call('users/[id]', 'PATCH', { cookie: O.owner, params: { id: O.ana.id }, body: { locale: null } })
+  assert.equal((await info(s.at)).locale, 'en')
+
+  // Whoever uses the console chooses in Mi cuenta.
+  const mine = await call('session/locale', 'PUT', { cookie: O.manager, body: { locale: 'es' } })
+  assert.deepEqual(mine.body, { locale: 'es', effectiveLocale: 'es' })
+  const me = await call('session', 'GET', { cookie: O.manager })
+  assert.deepEqual([me.body.user.locale, me.body.user.effectiveLocale, me.body.org.locale], ['es', 'es', 'en'])
+  assert.deepEqual((await call('session/locale', 'PUT', { cookie: O.manager, body: { locale: null } })).body,
+    { locale: null, effectiveLocale: 'en' })
+  assert.equal((await call('session/locale', 'PUT', { cookie: O.manager, body: { locale: 'xx' } })).status, 400)
+
+  const audit = await sql(`SELECT action FROM audit_log WHERE org_id = $1 AND action IN ('org.locale', 'user.locale', 'user.update')`, [O.org])
+  assert.ok(audit.some(r => r.action === 'org.locale') && audit.some(r => r.action === 'user.locale'))
+  await sql(`UPDATE organizations SET locale = 'es' WHERE id = $1`, [O.org])
 })
 
 test('oidc: bad requests never reach a foreign redirect', { skip }, async () => {

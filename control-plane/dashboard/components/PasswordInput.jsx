@@ -1,13 +1,14 @@
 'use client'
 
 import { useState } from 'react'
+import { L } from '../lib/i18n.js'
 
 // A password or secret field with an eye to see what is being typed. It
 // shows only what the person writes here: stored keys and passwords never
 // come back to the browser.
 export default function PasswordInput({ className = '', ...props }) {
   const [shown, setShown] = useState(false)
-  const label = shown ? 'Ocultar lo escrito' : 'Mostrar lo escrito'
+  const label = shown ? L('Ocultar lo escrito') : L('Mostrar lo escrito')
   return (
     <div className="relative">
       <input {...props} type={shown ? 'text' : 'password'} className={`${className} pr-10`}

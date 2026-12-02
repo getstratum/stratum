@@ -15,6 +15,7 @@ import { getDb } from '../../../../lib/db.js'
 import { publicRoute } from '../../../../lib/route.js'
 import { issuer, authenticateClient, clientCredentials } from '../../../../lib/oidc.js'
 import { AuditError, auditRoles, findPeople, recordAction, subjectFor } from '../../../../lib/history-audit.js'
+import { L } from '../../../../lib/i18n.js'
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
 const fail = (status, error, message) => NextResponse.json({ error, message }, { status, headers: NO_STORE })
@@ -29,7 +30,7 @@ async function client(req, db) {
     return { res }
   }
   if (!c.history_audit) {
-    return { res: fail(403, 'not_allowed', 'Esta aplicación no tiene habilitada la auditoría de conversaciones (Aplicaciones, en la consola).') }
+    return { res: fail(403, 'not_allowed', L('Esta aplicación no tiene habilitada la auditoría de conversaciones (Aplicaciones, en la consola).')) }
   }
   return { client: c }
 }
@@ -53,15 +54,15 @@ export const GET = publicRoute(async (req) => {
     case 'roles':   return answer(() => auditRoles(db, c, person))
     case 'people':  return answer(async () => ({ people: await findPeople(db, c, person, q.get('q')) }))
     case 'subject': return answer(() => subjectFor(db, c, person, q.get('subject')))
-    default:        return fail(400, 'invalid_kind', 'kind tiene que ser roles, people o subject.')
+    default:        return fail(400, 'invalid_kind', L('kind tiene que ser roles, people o subject.'))
   }
-})
+}, { integration: true })
 
 export const POST = publicRoute(async (req) => {
   const db = getDb()
   const { client: c, res } = await client(req, db)
   if (res) return res
   const body = await req.json().catch(() => null)
-  if (!body || typeof body !== 'object') return fail(400, 'invalid_body', 'El cuerpo tiene que ser JSON.')
+  if (!body || typeof body !== 'object') return fail(400, 'invalid_body', L('El cuerpo tiene que ser JSON.'))
   return answer(async () => ({ recorded: await recordAction(db, c, body, req) }))
-})
+}, { integration: true })

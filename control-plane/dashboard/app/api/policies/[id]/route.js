@@ -3,6 +3,7 @@ import { route, readJson, json, notFound, conflict, idParam, badRequest } from '
 import { audit } from '../../../../lib/audit.js'
 import { policyFields } from '../../../../lib/policies.js'
 import { loadContext, defaultState } from '../../../../lib/default-model.js'
+import { L } from '../../../../lib/i18n.js'
 
 export const PATCH = route('policies.manage', async (req, { session, db, params }) => {
   const id = idParam(params)
@@ -10,7 +11,7 @@ export const PATCH = route('policies.manage', async (req, { session, db, params 
   // The default must stay usable: refused when this change sets one the
   // policy cannot use, or makes the one it has unusable (lib/default-model.js).
   const { rows: [now] } = await db.query('SELECT * FROM policies WHERE id = $1 AND org_id = $2', [id, session.orgId])
-  if (!now) throw notFound('Política no encontrada.')
+  if (!now) throw notFound(L('Política no encontrada.'))
   const after = {
     default_model: 'defaultModel' in f ? f.defaultModel : now.default_model,
     allowed_models: f.allowedModels ?? now.allowed_models,
@@ -22,8 +23,8 @@ export const PATCH = route('policies.manage', async (req, { session, db, params 
     const st = defaultState(after, ctx)
     if (st.state === 'unusable' && ('defaultModel' in f || defaultState(now, ctx).state !== 'unusable')) {
       throw badRequest('defaultModel' in f
-        ? `No se puede usar ${after.default_model} como predeterminado: ${st.detail}`
-        : `Con este cambio el predeterminado, ${after.default_model}, deja de servir: ${st.detail} Cambiá el predeterminado primero.`)
+        ? L('No se puede usar {default_model} como predeterminado: {detail}', { default_model: after.default_model, detail: st.detail })
+        : L('Con este cambio el predeterminado, {default_model}, deja de servir: {detail} Cambia el predeterminado primero.', { default_model: after.default_model, detail: st.detail }))
     }
   }
   const { rows } = await db.query(`
@@ -50,7 +51,7 @@ export const PATCH = route('policies.manage', async (req, { session, db, params 
       'peopleInstructions' in f, f.peopleInstructions ?? null,
       'defaultModel' in f, f.defaultModel ?? null, f.mcpTools ?? null,
       f.piiAction ?? null, f.dlpAction ?? null])
-  if (!rows[0]) throw notFound('Política no encontrada.')
+  if (!rows[0]) throw notFound(L('Política no encontrada.'))
   await audit(db, { req, session, action: 'policy.update', targetType: 'policy', targetId: id, details: f })
   return json(rows[0])
 })
@@ -59,10 +60,10 @@ export const DELETE = route('policies.manage', async (req, { session, db, params
   const id = idParam(params)
   const { rows: using } = await db.query(
     'SELECT count(*)::int AS n FROM teams WHERE policy_id = $1 AND org_id = $2', [id, session.orgId])
-  if (using[0].n > 0) throw conflict('Esta política está asignada a uno o más equipos. Reasignalos primero.')
+  if (using[0].n > 0) throw conflict(L('Esta política está asignada a uno o más equipos. Reasígnalos primero.'))
   const { rows } = await db.query(
     'DELETE FROM policies WHERE id = $1 AND org_id = $2 RETURNING name', [id, session.orgId])
-  if (!rows[0]) throw notFound('Política no encontrada.')
+  if (!rows[0]) throw notFound(L('Política no encontrada.'))
   await audit(db, { req, session, action: 'policy.delete', targetType: 'policy', targetId: id, details: { name: rows[0].name } })
   return json({ ok: true })
 })

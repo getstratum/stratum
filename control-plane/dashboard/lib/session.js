@@ -19,8 +19,8 @@ function minutesEnv(name, fallback) {
   const v = Number(process.env[name])
   return Number.isFinite(v) && v > 0 ? v : fallback
 }
-const idleMinutes = () => minutesEnv('STRATUM_SESSION_IDLE_MINUTES', 30)
-const maxHours    = () => minutesEnv('STRATUM_SESSION_MAX_HOURS', 12)
+export const idleMinutes = () => minutesEnv('STRATUM_SESSION_IDLE_MINUTES', 30)
+export const maxHours    = () => minutesEnv('STRATUM_SESSION_MAX_HOURS', 12)
 
 export const hashToken = (token) => createHash('sha256').update(token).digest('hex')
 
@@ -45,7 +45,7 @@ export async function loadSession(db, token) {
   const { rows } = await db.query(
     `SELECT s.token_hash, s.user_id, s.org_id, s.last_seen_at, s.enrollment_only,
             u.email, u.name, u.role, u.team_id::text AS team_id,
-            o.name AS org_name
+            o.name AS org_name, COALESCE(u.locale, o.locale) AS locale
        FROM console_sessions s
        JOIN users u         ON u.id = s.user_id
        JOIN organizations o ON o.id = s.org_id
@@ -74,6 +74,8 @@ export async function loadSession(db, token) {
     role:    r.role,
     teamId:  r.team_id,
     enrollmentOnly: r.enrollment_only,
+    // The language in effect (migration 055): the person's, else the organization's.
+    locale:  r.locale ?? 'es',
   }
 }
 
@@ -84,12 +86,20 @@ export async function revokeSession(db, token) {
     [hashToken(token)])
 }
 
-/** Ends every session of a user, except the one with `exceptHash`. */
-export async function revokeUserSessions(db, userId, exceptHash = null) {
+/**
+ * Ends every session of a user, except the one with `exceptHash`: their
+ * console sessions and their sign-in sessions (lib/signin.js), but this
+ * browser's when `exceptSignIn` (its cookie) is given.
+ */
+export async function revokeUserSessions(db, userId, exceptHash = null, exceptSignIn = null) {
   await db.query(
     `UPDATE console_sessions SET revoked_at = now()
       WHERE user_id = $1 AND revoked_at IS NULL AND token_hash IS DISTINCT FROM $2`,
     [userId, exceptHash])
+  await db.query(
+    `UPDATE sign_in_sessions SET revoked_at = now()
+      WHERE user_id = $1 AND revoked_at IS NULL AND token_hash IS DISTINCT FROM $2`,
+    [userId, exceptSignIn ? hashToken(exceptSignIn) : null])
 }
 
 export function cookieOptions() {

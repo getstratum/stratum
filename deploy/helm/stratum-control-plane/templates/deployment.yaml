@@ -74,8 +74,10 @@ spec:
                   name: {{ .Values.existingSecret }}
                   key: DATABASE_URL
           securityContext:
+            {{- if not (.Values.global | default dict).openshift }}
             runAsUser: 70
             runAsGroup: 70
+            {{- end }}
             {{- include "stratum-cp.containerSecurityContext" . | nindent 12 }}
           resources:
             {{- toYaml .Values.migrations.resources | nindent 12 }}
@@ -103,7 +105,7 @@ spec:
             - name: STRATUM_MODEL_CATALOG_URL
               value: {{ . | quote }}
             {{- end }}
-            {{- with .Values.console.publicUrl }}
+            {{- with include "stratum-cp.publicUrl" . }}
             - name: STRATUM_CONSOLE_URL
               value: {{ . | quote }}
             {{- end }}
@@ -114,6 +116,30 @@ spec:
             {{- with .Values.console.alerts.from }}
             - name: STRATUM_ALERT_FROM
               value: {{ . | quote }}
+            {{- end }}
+            - name: STRATUM_API_RATE_PER_MIN
+              value: {{ .Values.console.api.ratePerMinute | toString | quote }}
+            - name: STRATUM_AUDIT_CLIENT_TOKENS
+              value: {{ .Values.console.oauth.auditTokens | default "denied" | quote }}
+            {{- with .Values.console.webhooks }}
+            {{- if .allowNetworks }}
+            - name: STRATUM_WEBHOOK_ALLOW_NETWORKS
+              value: {{ .allowNetworks | quote }}
+            {{- end }}
+            {{- if .allowHttp }}
+            - name: STRATUM_WEBHOOK_ALLOW_HTTP
+              value: "true"
+            {{- end }}
+            {{- end }}
+            {{- with .Values.valkey.url }}
+            - name: STRATUM_VALKEY_URL
+              value: {{ . | quote }}
+            {{- end }}
+            - name: STRATUM_VALKEY_KEY_PREFIX
+              value: {{ .Values.valkey.keyPrefix | quote }}
+            {{- if .Values.valkey.caConfigMap }}
+            - name: STRATUM_VALKEY_CA_FILE
+              value: /etc/stratum-valkey-ca/ca.crt
             {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
@@ -156,14 +182,21 @@ spec:
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           securityContext:
+            {{- if not (.Values.global | default dict).openshift }}
             runAsUser: 1000
             runAsGroup: 1000
+            {{- end }}
             {{- include "stratum-cp.containerSecurityContext" . | nindent 12 }}
           volumeMounts:
             - name: next-cache
               mountPath: /app/.next/cache
             - name: tmp
               mountPath: /tmp
+            {{- if .Values.valkey.caConfigMap }}
+            - name: valkey-ca
+              mountPath: /etc/stratum-valkey-ca
+              readOnly: true
+            {{- end }}
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -178,6 +211,14 @@ spec:
         - name: migrate-tmp
           emptyDir:
             sizeLimit: 16Mi
+        {{- end }}
+        {{- with .Values.valkey.caConfigMap }}
+        - name: valkey-ca
+          configMap:
+            name: {{ . }}
+            items:
+              - key: ca.crt
+                path: ca.crt
         {{- end }}
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}

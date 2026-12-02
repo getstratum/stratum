@@ -16,6 +16,11 @@
 import { randomBytes } from 'node:crypto'
 import { hashToken } from './session.js'
 import { badRequest } from './route.js'
+import { SCOPES } from './service-token-scopes.js'
+import { isAccessToken, loadClientSession } from './machine-clients.js'
+import { L } from './i18n.js'
+
+export { SCOPES }
 
 export const PREFIX = 'stsvc_'
 export const MAX_DAYS = 365
@@ -24,34 +29,29 @@ export const EXPIRY_CHOICES = [30, 90, 180, 365]
 // What a token may be given. Left out on purpose: the session's own routes
 // (org.read), anything that holds or hands out a secret of the organization
 // (providers, gateways, applications, SSO) and tokens themselves.
-export const SCOPES = [
-  'users.read', 'users.manage', 'keys.manage',
-  'teams.read', 'teams.manage', 'teams.budget',
-  'policies.read', 'policies.manage',
-  'alerts.read', 'alerts.manage',
-  'models.read', 'models.manage',
-  'providers.read', 'gateways.read', 'apps.read', 'sso.read',
-  'usage.read', 'logs.read', 'audit.read',
-]
 
-/** A Bearer token that looks like a service token, or null. */
+/**
+ * A Bearer token that looks like a service token, or like an access token
+ * of a machine client (lib/machine-clients.js), or null.
+ */
 export function bearerToken(req) {
   const h = req.headers.get('authorization') ?? ''
   const m = /^bearer\s+(\S+)$/i.exec(h.trim())
-  if (!m || !m[1].startsWith(PREFIX) || m[1].length > 128) return null
-  return m[1]
+  if (!m) return null
+  if (m[1].startsWith(PREFIX) && m[1].length <= 128) return m[1]
+  return isAccessToken(m[1]) ? m[1] : null
 }
 
 /** { name, scopes, days } from a request body, or a 400. */
 export function parseNewToken(body) {
   const name = typeof body?.name === 'string' ? body.name.trim() : ''
-  if (!name || name.length > 100) throw badRequest('El nombre es obligatorio (hasta 100 caracteres).')
+  if (!name || name.length > 100) throw badRequest(L('El nombre es obligatorio (hasta 100 caracteres).'))
   const scopes = Array.isArray(body?.scopes) ? [...new Set(body.scopes)] : []
-  if (!scopes.length) throw badRequest('Elegí al menos un permiso.')
+  if (!scopes.length) throw badRequest(L('Elige al menos un permiso.'))
   const unknown = scopes.filter(s => !SCOPES.includes(s))
-  if (unknown.length) throw badRequest(`Permisos que un token no puede tener: ${unknown.join(', ')}.`)
+  if (unknown.length) throw badRequest(L('Permisos que un token no puede tener: {v1}.', { v1: unknown.join(', ') }))
   const days = body?.expiresInDays ?? 90
-  if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) throw badRequest(`El vencimiento va de 1 a ${MAX_DAYS} días.`)
+  if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) throw badRequest(L('El vencimiento va de 1 a {MAX_DAYS} días.', { MAX_DAYS }))
   return { name, scopes: SCOPES.filter(s => scopes.includes(s)), days }
 }
 
@@ -75,6 +75,8 @@ export async function createToken(db, { orgId, userId }, { name, scopes, days })
  * minute.
  */
 export async function loadServiceSession(db, raw) {
+  // A machine client's access token acts as a token with its scopes.
+  if (isAccessToken(raw)) return loadClientSession(db, raw)
   if (typeof raw !== 'string' || !raw.startsWith(PREFIX)) return null
   const { rows: [t] } = await db.query(
     `UPDATE service_tokens t

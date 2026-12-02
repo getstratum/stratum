@@ -7,10 +7,12 @@
 // Environment (README.md): STRATUM_E2E_CONSOLE_URL, STRATUM_E2E_EMAIL,
 // STRATUM_E2E_PASSWORD, STRATUM_E2E_TOTP_SECRET (the owner's second factor);
 // optionally STRATUM_E2E_GATEWAY_URL, STRATUM_E2E_MODEL, STRATUM_E2E_TEAM,
-// STRATUM_E2E_SYNC_TIMEOUT_S.
+// STRATUM_E2E_SYNC_TIMEOUT_S; STRATUM_E2E_WEBHOOK_RECEIVER=1 when the console
+// can post to http://127.0.0.1 on this machine (run-local.sh).
 
 import AxeBuilder from '@axe-core/playwright'
-import { createHmac } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
+import http from 'node:http'
 import { test, expect } from '@playwright/test'
 
 const env = (name, fallback) => {
@@ -116,7 +118,7 @@ async function signIn(email, password, { secret = email === OWNER.email ? OWNER.
 
 async function signOut() {
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
-  await page.waitForURL('**/login')
+  await page.waitForURL('**/login?signed_out=1')
 }
 
 const dialog = (name) => page.getByRole('dialog', { name })
@@ -443,7 +445,7 @@ test('routes: an agent on a route answers through its next model while the first
   // Something typed and not added is not dropped without a word.
   await d.getByLabel('Otro modelo').fill('groq/olvidado')
   await d.getByRole('button', { name: 'Guardar' }).click()
-  await expect(d.getByText('Agregá groq/olvidado con "Agregar este", o borralo, antes de guardar.')).toBeVisible()
+  await expect(d.getByText('Agrega groq/olvidado con "Agregar este", o bórralo, antes de guardar.')).toBeVisible()
   await d.getByLabel('Otro modelo').fill('')
   await d.getByRole('button', { name: 'Guardar' }).click()
   const row = section.getByTestId('alias').filter({ hasText: `stratum/${route}` })
@@ -574,6 +576,8 @@ test('policies: personal data and credentials, blocked or hidden by the gateway,
     const row = page.getByRole('row').filter({ hasText: name }).filter({ hasText: '200' }).first()
     await row.click()
     await expect(page.getByTestId('request-sensitive').first()).toContainText('email')
+    // And where it came from: this test's address and program (migration 054).
+    await expect(page.getByTestId('request-origin').first()).toContainText(/Origen \S+/)
   } finally {
     expect((await api('PATCH', `/api/policies/${team.policy_id}`, { piiAction: 'off', dlpAction: 'off' })).status).toBe(200)
   }
@@ -716,7 +720,7 @@ test('invitations: an auditor invited by email chooses their password through th
     await p.goto(link)
     await expect(p.getByRole('heading', { name: /Te invitaron a/ })).toBeVisible()
     await p.getByLabel('Contraseña', { exact: true }).fill(invited.password)
-    await p.getByLabel('Repetila').fill(invited.password)
+    await p.getByLabel('Repítela').fill(invited.password)
     await p.getByRole('button', { name: 'Aceptar la invitación' }).click()
     await expect(p.getByRole('navigation').getByRole('link', { name: 'Auditoría' })).toBeVisible()
     // Once.
@@ -821,10 +825,10 @@ test('two-step: a new admin has to set it up before using the console', async ()
   admin.totp = (await page.getByTestId('mfa-secret').textContent()).replace(/\s/g, '')
   expect(admin.totp).toMatch(/^[A-Z2-7]{32}$/)
   await expect(page.getByRole('img', { name: 'Código QR para la aplicación de autenticación' })).toBeVisible()
-  await page.getByLabel('2. Ingresá el código que muestra').fill('000000')
+  await page.getByLabel('2. Ingresa el código que muestra').fill('000000')
   await page.getByRole('button', { name: 'Activar' }).click()
   await expect(page.getByText('El código no coincide')).toBeVisible()
-  await page.getByLabel('2. Ingresá el código que muestra').fill(await nextCode(admin.totp))
+  await page.getByLabel('2. Ingresa el código que muestra').fill(await nextCode(admin.totp))
   await page.getByRole('button', { name: 'Activar' }).click()
   const codes = page.getByTestId('recovery-codes').locator('li')
   await expect(codes).toHaveCount(10)
@@ -959,6 +963,252 @@ test('sso: required for the domain, the password stops working except for Owners
   await signIn(OWNER.email, OWNER.password)
 })
 
+// --- API v1 ----------------------------------------------------------------------------
+
+test('api v1: a service token manages a team through /api/v1, with the contract\'s rules', async ({ playwright }) => {
+  const made = await api('POST', '/api/service-tokens', { name: `${RUN}-api`, scopes: ['teams.read', 'teams.manage', 'teams.budget'], expiresInDays: 30 })
+  expect(made.status).toBe(201)
+  const client = await playwright.request.newContext({ baseURL: env('STRATUM_E2E_CONSOLE_URL') })
+  const auth = { authorization: `Bearer ${made.body.value}` }
+  try {
+    // The contract and its reference are public.
+    const spec = await client.get('/api/v1/openapi.json')
+    expect(spec.status()).toBe(200)
+    expect((await spec.json()).openapi).toBe('3.1.1')
+    expect((await client.get('/api/v1/docs')).headers()['content-type']).toContain('text/html')
+
+    // Without a credential: a problem, in English, saying what to send.
+    const none = await client.get('/api/v1/teams')
+    expect(none.status()).toBe(401)
+    expect(none.headers()['content-type']).toBe('application/problem+json')
+    expect(none.headers()['www-authenticate']).toBe('Bearer realm="stratum"')
+    expect(none.headers().ratelimit).toMatch(/^"default";r=\d+;t=\d+$/)
+
+    const key = `${RUN}-team`
+    const create = () => client.post('/api/v1/teams', { headers: { ...auth, 'idempotency-key': key }, data: { name: `${RUN}-api-team` } })
+    const first = await create()
+    expect(first.status()).toBe(201)
+    const team = await first.json()
+    expect(first.headers().location).toBe(`/api/v1/teams/${team.id}`)
+    const again = await create()
+    expect(again.headers()['idempotent-replayed']).toBe('true')
+    expect((await again.json()).id).toBe(team.id)
+
+    const read = await client.get(`/api/v1/teams/${team.id}`, { headers: auth })
+    const etag = read.headers().etag
+    expect((await client.get(`/api/v1/teams/${team.id}`, { headers: { ...auth, 'if-none-match': etag } })).status()).toBe(304)
+    const stale = await client.patch(`/api/v1/teams/${team.id}`, { headers: { ...auth, 'if-match': 'W/"old"' }, data: { monthly_budget_usd: 5 } })
+    expect(stale.status()).toBe(412)
+    const ok = await client.patch(`/api/v1/teams/${team.id}`, { headers: { ...auth, 'if-match': etag }, data: { monthly_budget_usd: 5 } })
+    expect(ok.status()).toBe(200)
+    expect((await ok.json()).monthly_budget_usd).toMatch(/^5(\.0+)?$/)
+
+    const page1 = await (await client.get('/api/v1/teams?limit=1', { headers: auth })).json()
+    expect(page1.data).toHaveLength(1)
+    expect(page1.next_cursor).toBeTruthy()
+    // Outside its permissions: 403 as a problem.
+    expect((await client.get('/api/v1/users', { headers: auth })).status()).toBe(403)
+    // The console's own routes are not for tokens.
+    const legacy = await client.get('/api/teams', { headers: auth })
+    expect(legacy.status()).toBe(404)
+    expect((await legacy.json()).error).toBe('use_api_v1')
+
+    expect((await client.delete(`/api/v1/teams/${team.id}`, { headers: auth })).status()).toBe(204)
+    expect((await client.get(`/api/v1/teams/${team.id}`, { headers: auth })).status()).toBe(404)
+  } finally {
+    await client.dispose()
+    await api('DELETE', `/api/service-tokens/${made.body.token.id}`)
+  }
+})
+
+test('oauth: an Owner makes a client; it gets a 15-minute token for /api/v1; revoked, it stops at once', async ({ playwright }) => {
+  const info = (await api('GET', '/api/machine-clients')).body
+  test.skip(!info?.tokenEndpoint, 'the console has no public address (STRATUM_CONSOLE_URL)')
+  await page.goto('/machine-clients')
+  await expect(page.getByTestId('token-endpoint')).toHaveText(info.tokenEndpoint)
+  await page.getByRole('button', { name: '+ Nuevo cliente' }).click()
+  const d = dialog('Nuevo cliente OAuth')
+  await d.getByLabel('Nombre *').fill(`${RUN}-oauth`)
+  await d.getByRole('checkbox', { name: /teams\.read/ }).check()
+  await d.getByRole('button', { name: 'Crear cliente' }).click()
+  const clientId = (await page.getByTestId('revealed-client-id').textContent()).trim()
+  const secret = (await page.getByTestId('revealed-client-secret').textContent()).trim()
+  created.oauth = true
+  expect(clientId).toMatch(/^mc_[0-9a-f]{24}$/)
+  expect(secret).toMatch(/^stcs_/)
+  await page.getByRole('button', { name: 'Ya lo guardé, cerrar' }).click()
+  const row = page.getByTestId('machine-client').filter({ hasText: `${RUN}-oauth` })
+  await expect(row).toContainText(clientId)
+  await expect(row).not.toContainText(secret)
+
+  const client = await playwright.request.newContext({ baseURL: env('STRATUM_E2E_CONSOLE_URL') })
+  try {
+    const t = await client.post('/api/oidc/token', {
+      headers: { authorization: `Basic ${Buffer.from(`${clientId}:${secret}`).toString('base64')}` },
+      form: { grant_type: 'client_credentials' },
+    })
+    expect(t.status()).toBe(200)
+    const token = await t.json()
+    expect(token).toMatchObject({ token_type: 'Bearer', expires_in: 900, scope: 'teams.read' })
+    const auth = { authorization: `Bearer ${token.access_token}` }
+    expect((await client.get('/api/v1/teams', { headers: auth })).status()).toBe(200)
+    expect((await client.get('/api/v1/users', { headers: auth })).status()).toBe(403)
+
+    await row.getByRole('button', { name: 'Revocar' }).click()
+    await expect(row).toContainText('revocado')
+    expect((await client.get('/api/v1/teams', { headers: auth })).status()).toBe(401)
+  } finally {
+    await client.dispose()
+    const left = (await api('GET', '/api/machine-clients')).body.clients.find((c) => c.client_id === clientId && !c.revoked_at)
+    if (left) await api('DELETE', `/api/machine-clients/${left.id}`)
+  }
+})
+
+// --- one sign-in -------------------------------------------------------------------------
+
+test('one sign-in: an application the owner opens signs in at once; signing out there signs out of the console', async () => {
+  test.skip((await page.request.get('/.well-known/openid-configuration')).status() !== 200, 'the console is no OpenID Connect provider here (STRATUM_CONSOLE_URL)')
+  // An application on this machine: it only answers that it got the browser.
+  const app = http.createServer((req, res) => res.writeHead(200, { 'content-type': 'text/plain' }).end('the application'))
+  await new Promise((r) => app.listen(0, '127.0.0.1', r))
+  const cb = `http://127.0.0.1:${app.address().port}/e2e-callback`
+  const made = await api('POST', '/api/apps', { name: `${RUN}-app`, redirectUris: [cb] })
+  expect(made.status).toBe(201)
+  const id = made.body.app.id
+  try {
+    // The owner signed in with a second factor: enough for an application that asks for one (the default).
+    const verifier = randomBytes(32).toString('base64url')
+    const q = new URLSearchParams({
+      response_type: 'code', client_id: id, redirect_uri: cb, scope: 'openid email', state: 's1', nonce: 'n1',
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
+    })
+    await page.goto(`/api/oidc/authorize?${q}`)
+    await page.waitForURL((u) => String(u).startsWith(cb))
+    const back = new URL(page.url())
+    expect(back.searchParams.get('code')).toBeTruthy()
+    expect(back.searchParams.get('state')).toBe('s1')
+
+    // Signing out at the application signs out of the console too.
+    await page.goto(`/api/oidc/logout?${new URLSearchParams({ client_id: id, post_logout_redirect_uri: `${cb}?bye=1` })}`)
+    await page.waitForURL((u) => String(u).startsWith(`${cb}?bye=1`))
+    expect((await api('GET', '/api/session')).status).toBe(401)
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/login/)
+    await expect(page.locator('input[type=email]')).toBeEnabled()
+  } finally {
+    app.close()
+    if ((await api('GET', '/api/session')).status !== 200) await signIn(OWNER.email, OWNER.password)
+    await api('DELETE', `/api/apps/${id}`)
+  }
+})
+
+// --- webhooks ---------------------------------------------------------------------------
+
+test('webhooks: create one in the console, its secret shown once; a test event arrives signed', async () => {
+  // A receiver on this machine, when the console can reach it.
+  const local = process.env.STRATUM_E2E_WEBHOOK_RECEIVER === '1'
+  const got = []
+  const server = local ? http.createServer((req, res) => {
+    let body = ''
+    req.on('data', (c) => { body += c })
+    req.on('end', () => { got.push({ headers: req.headers, body }); res.writeHead(204).end() })
+  }) : null
+  if (server) await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const url = server ? `http://127.0.0.1:${server.address().port}/hook` : 'https://e2e.invalid/hook'
+  let id
+  try {
+    await page.goto('/webhooks')
+    await page.getByRole('button', { name: '+ Nuevo webhook' }).click()
+    const d = dialog('Nuevo webhook')
+    await d.getByLabel('URL *').fill(url)
+    await d.getByLabel('Descripción').fill(`${RUN}-hook`)
+    await d.getByRole('checkbox', { name: /stratum\.gateway\.unhealthy/ }).check()
+    await d.getByRole('button', { name: 'Crear webhook' }).click()
+
+    const secret = (await page.getByTestId('webhook-secret').textContent()).trim()
+    expect(secret).toMatch(/^whsec_[A-Za-z0-9+/=]{32}$/)
+    await dialog('Secreto del webhook').getByRole('button', { name: 'Ya lo guardé, cerrar' }).click()
+    const row = page.getByTestId('webhook').filter({ hasText: `${RUN}-hook` })
+    await expect(row).toContainText('Activo')
+    // Never again: not in the list, not in the API.
+    const list = await api('GET', '/api/webhooks')
+    expect(JSON.stringify(list.body)).not.toContain(secret)
+    id = list.body.webhooks.find((h) => h.description === `${RUN}-hook`).id
+
+    // Probar opens its deliveries, which follow it while it is on its way.
+    await row.getByRole('button', { name: 'Probar' }).click()
+    await expect(row.getByRole('status')).toContainText('Prueba en camino')
+    const delivery = row.getByTestId('webhook-delivery').filter({ hasText: 'stratum.webhook.test' })
+    if (local) {
+      await expect(delivery.first()).toContainText('entregado', { timeout: 20_000 })
+      expect(got).toHaveLength(1)
+      const { headers, body } = got[0]
+      const event = JSON.parse(body)
+      expect(event).toMatchObject({ specversion: '1.0', type: 'stratum.webhook.test', data: { webhook_id: id } })
+      expect(headers['webhook-id']).toBe(event.id)
+      const key = Buffer.from(secret.slice('whsec_'.length), 'base64')
+      const want = createHmac('sha256', key).update(`${headers['webhook-id']}.${headers['webhook-timestamp']}.${body}`).digest('base64')
+      expect(headers['webhook-signature']).toBe(`v1,${want}`)
+    } else {
+      await expect(delivery.first()).toBeVisible({ timeout: 20_000 })
+    }
+
+    await row.getByRole('button', { name: 'Eliminar' }).click()
+    await expect(row).toHaveCount(0)
+    id = null
+  } finally {
+    if (id) await api('DELETE', `/api/webhooks/${id}`)
+    server?.close()
+  }
+})
+
+test('webhooks: a Teams destination gets an Adaptive Card; its URL is shown without its sig', async () => {
+  test.skip(process.env.STRATUM_E2E_WEBHOOK_RECEIVER !== '1', 'needs a receiver the console can reach')
+  const got = []
+  const server = http.createServer((req, res) => {
+    let body = ''
+    req.on('data', (c) => { body += c })
+    req.on('end', () => { got.push({ url: req.url, body }); res.writeHead(202).end() })
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  // A workflow's URL as Teams makes it: its sig= is the credential.
+  const url = `http://127.0.0.1:${server.address().port}/workflows/e2e/triggers/manual/paths/invoke?api-version=2016-06-01&sig=${RUN}secret`
+  let id
+  try {
+    await page.goto('/webhooks')
+    await page.getByRole('button', { name: '+ Nuevo webhook' }).click()
+    const d = dialog('Nuevo webhook')
+    await d.getByLabel('Destino').selectOption('teams')
+    await expect(d.getByRole('checkbox', { name: /stratum\.audit\.entry/ })).toHaveCount(0)
+    await d.getByLabel('URL del flujo de trabajo *').fill(url)
+    await d.getByLabel('Descripción').fill(`${RUN}-teams`)
+    await d.getByRole('checkbox', { name: /stratum\.limit\.exhausted/ }).check()
+    await d.getByRole('button', { name: 'Crear webhook' }).click()
+
+    const row = page.getByTestId('webhook').filter({ hasText: `${RUN}-teams` })
+    await expect(row).toContainText('Microsoft Teams')
+    await expect(row).toContainText('sig=***')
+    await expect(row).not.toContainText(`${RUN}secret`)
+    await expect(row.getByRole('button', { name: 'Rotar secreto' })).toHaveCount(0)
+    id = (await api('GET', '/api/webhooks')).body.webhooks.find((h) => h.description === `${RUN}-teams`).id
+
+    await row.getByRole('button', { name: 'Probar' }).click()
+    await expect(row.getByTestId('webhook-delivery').first()).toContainText('entregado', { timeout: 20_000 })
+    expect(got).toHaveLength(1)
+    expect(got[0].url).toContain(`sig=${RUN}secret`)
+    const card = JSON.parse(got[0].body).attachments[0]
+    expect(card.contentType).toBe('application/vnd.microsoft.card.adaptive')
+    expect(card.content.body[1].text).toContain('Prueba de Stratum')
+
+    await row.getByRole('button', { name: 'Eliminar' }).click()
+    await expect(row).toHaveCount(0)
+    id = null
+  } finally {
+    if (id) await api('DELETE', `/api/webhooks/${id}`)
+    server.close()
+  }
+})
+
 // --- audit log -------------------------------------------------------------------------
 
 test('audit log: everything above is recorded, refusals included', async () => {
@@ -966,7 +1216,7 @@ test('audit log: everything above is recorded, refusals included', async () => {
   for (const text of ['Agregó un proveedor', 'Revocó un proveedor', 'Registró un gateway', 'Rotó el token de un gateway',
     'Dio de baja un gateway', 'Creó una persona', 'Intento sin permiso', 'Cambió su contraseña',
     'Activó la verificación en dos pasos', 'Reinició la verificación en dos pasos de una persona',
-    'Creó un equipo', 'Eliminó un equipo', ...(IDP ? ['Configuró el ingreso con SSO', 'Quitó el ingreso con SSO'] : [])]) {
+    'Creó un equipo', 'Eliminó un equipo', 'Creó un webhook', 'Eliminó un webhook', ...(created.oauth ? ['Creó un cliente OAuth', 'Revocó un cliente OAuth'] : []), ...(IDP ? ['Configuró el ingreso con SSO', 'Quitó el ingreso con SSO'] : [])]) {
     await expect(page.getByText(text).first(), text).toBeVisible()
   }
   if (GATEWAY) await expect(page.getByText('Revocó la key de un agente').first()).toBeVisible()
@@ -980,7 +1230,7 @@ test('audit log: everything above is recorded, refusals included', async () => {
 test('on a phone: no page is wider than the screen; tables become one block per row', async () => {
   await page.setViewportSize({ width: 390, height: 844 })
   try {
-    for (const path of ['/', '/providers', '/models', '/gateways', '/users', '/teams', '/policy', '/usage', '/logs', '/alerts', '/audit', '/account']) {
+    for (const path of ['/', '/providers', '/models', '/gateways', '/users', '/teams', '/policy', '/usage', '/logs', '/alerts', '/webhooks', '/machine-clients', '/audit', '/account']) {
       await page.goto(path)
       await page.waitForLoadState('networkidle')
       const widths = await page.evaluate(() => {
@@ -1009,7 +1259,7 @@ test('accessible: axe finds nothing in the sections and in a modal', async () =>
       `${where}: ${v.id} (${v.impact}) ${n.target.join(' ')} ${JSON.stringify(n.any?.[0]?.data ?? '')} ${n.html.slice(0, 140)}`)))
   }
   for (const path of ['/', '/providers', '/models', '/mcp', '/gateways', '/apps', '/users', '/agents', '/teams', '/policy',
-    '/usage', '/logs', '/alerts', '/sso', '/service-tokens', '/audit', '/account']) {
+    '/usage', '/logs', '/alerts', '/sso', '/service-tokens', '/machine-clients', '/webhooks', '/audit', '/account']) {
     await page.goto(path)
     await page.waitForLoadState('networkidle')
     await check(path)
@@ -1021,6 +1271,53 @@ test('accessible: axe finds nothing in the sections and in a modal', async () =>
   await dialog('Registrar gateway').getByRole('button', { name: 'Cancelar' }).click()
   console.log(found.join('\n') || 'axe: nada')
   expect(found).toEqual([])
+})
+
+// English (lib/i18n.js): chosen in My account, the console follows at once,
+// pages and API messages; the organization's language comes back when the
+// person clears theirs. Before signing in, the sign-in page has its own switch.
+test('english: the owner switches the console to English, and back', async () => {
+  await page.goto('/account')
+  await page.locator('#locale').selectOption('en')
+  await expect(page.getByRole('heading', { level: 1, name: 'My account' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  for (const name of ['Home', 'Providers', 'Models', 'Gateways', 'Users', 'Agents', 'Policies', 'Usage', 'Audit']) {
+    await expect(nav().getByRole('link', { name, exact: true })).toBeVisible()
+  }
+  const sections = { '/policy': 'Policies', '/teams': 'Teams', '/usage': 'Usage', '/logs': 'Requests', '/alerts': 'Alerts', '/organization': 'My organization' }
+  const shots = process.env.STRATUM_E2E_SCREENSHOTS
+  for (const [path, name] of Object.entries(sections)) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+    if (shots) {
+      await page.waitForLoadState('networkidle')
+      await page.screenshot({ path: `${shots}/en${path.replace(/\//g, '-')}.png`, fullPage: true })
+    }
+  }
+  // API messages too: the session's language.
+  const refused = await api('POST', '/api/teams', {})
+  expect(refused.status).toBe(400)
+  expect(refused.body.message).toBe('The team needs a name.')
+  // Accessible in English as well.
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
+  expect(violations.map(v => v.id)).toEqual([])
+
+  await page.goto('/account')
+  await page.locator('#locale').selectOption('')
+  await expect(page.getByRole('heading', { level: 1, name: 'Mi cuenta' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'es')
+  expect((await api('POST', '/api/teams', {})).body.message).toBe('El equipo necesita un nombre.')
+})
+
+test('english: the sign-in page has a switch of its own', async ({ browser }) => {
+  const other = await (await browser.newContext()).newPage()
+  await other.goto('/login')
+  await expect(other.getByRole('heading', { level: 1, name: 'Ingresa a tu organización' })).toBeVisible()
+  await other.getByRole('button', { name: 'English' }).click()
+  await expect(other.getByRole('heading', { level: 1, name: 'Sign in to your organization' })).toBeVisible()
+  await other.getByRole('button', { name: 'Español' }).click()
+  await expect(other.getByRole('heading', { level: 1, name: 'Ingresa a tu organización' })).toBeVisible()
+  await other.close()
 })
 
 test('sign-out: the session ends on the server too', async () => {

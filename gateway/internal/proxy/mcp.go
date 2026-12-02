@@ -101,6 +101,7 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 	}
 	// model is "server/tool" for a call, the server alone when the server
 	// itself is refused.
+	ip, ua := h.origin(r)
 	report := func(model string, st int, why string, labels ...string) {
 		if h.Usage == nil {
 			return
@@ -109,6 +110,7 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 			ID: usage.NewID(), Time: start.UTC(), KeyID: key.ID, UserID: userID, TeamID: teamID, Task: task, AgentVersion: version,
 			Provider: "mcp", Model: usage.Clip(model, 100), Status: st, Reason: why,
 			DurationMs: time.Since(start).Milliseconds(), Labels: mergeLabels(mergeLabels([]string{"mcp"}, appLabels), labels),
+			ClientIP: ip, UserAgent: ua,
 		})
 	}
 	if !pol.MCPAllowed(name, "") {
@@ -387,7 +389,8 @@ func refusal(m mcpMessage, text string) map[string]any {
 }
 
 func policyRefusal(tool string) string {
-	return "Stratum: la política de este equipo no permite la herramienta " + tool + ". (This team's policy does not allow this tool.)"
+	// The model reads it: English, the same for every provider.
+	return "Stratum: this team's policy does not allow the tool " + tool + "."
 }
 
 // allTools: the policy allows the server as a whole ("server/*").

@@ -3,6 +3,7 @@
  */
 
 import { badRequest } from './route.js'
+import { L } from './i18n.js'
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 const MONTH_RE = /^(\d{4})-(\d{2})$/
@@ -13,12 +14,12 @@ export function parseDateRange(searchParams) {
   const to = searchParams.get('to')
   const period = searchParams.get('period')
   if (from && to) {
-    if (!DAY_RE.test(from) || !DAY_RE.test(to)) throw badRequest('Fechas inválidas (AAAA-MM-DD).')
+    if (!DAY_RE.test(from) || !DAY_RE.test(to)) throw badRequest(L('Fechas inválidas (AAAA-MM-DD).'))
     return { from: new Date(`${from}T00:00:00Z`), to: new Date(`${to}T23:59:59.999Z`) }
   }
   if (period) {
     const m = MONTH_RE.exec(period)
-    if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) throw badRequest('Período inválido (AAAA-MM).')
+    if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) throw badRequest(L('Período inválido (AAAA-MM).'))
     const y = Number(m[1]), mo = Number(m[2])
     return { from: new Date(Date.UTC(y, mo - 1, 1)), to: new Date(Date.UTC(y, mo, 1) - 1) }
   }

@@ -16,6 +16,7 @@ import { encryptSecret, secretHint } from '@/lib/secrets'
 import { describe, providerName, baseUrl, extraConfig, testable, PROVIDERS } from '@/lib/providers'
 import { randomBytes } from 'crypto'
 import { syncIntervalS } from '@/lib/sync-interval'
+import { L } from '../../../../lib/i18n.js'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,22 +27,22 @@ function encrypt(value) {
   try {
     return encryptSecret(value)
   } catch {
-    throw new HttpError(500, 'encryption_failed', 'No se pudo cifrar la credencial: revisá STRATUM_ENCRYPTION_KEY.')
+    throw new HttpError(500, 'encryption_failed', L('No se pudo cifrar la credencial: revisa STRATUM_ENCRYPTION_KEY.'))
   }
 }
 
 function credential(value, info, { required }) {
   if (value == null || value === '') {
-    if (required && info.key) throw badRequest('La API key es obligatoria para este proveedor.')
+    if (required && info.key) throw badRequest(L('La API key es obligatoria para este proveedor.'))
     return null
   }
-  if (typeof value !== 'string' || value.trim().length > 4096) throw badRequest('API key inválida.')
+  if (typeof value !== 'string' || value.trim().length > 4096) throw badRequest(L('API key inválida.'))
   return value.trim()
 }
 
 function displayName(value, fallback) {
   if (value == null || value === '') return fallback
-  if (typeof value !== 'string' || !value.trim()) throw badRequest('Nombre inválido.')
+  if (typeof value !== 'string' || !value.trim()) throw badRequest(L('Nombre inválido.'))
   return value.trim().slice(0, 100)
 }
 
@@ -112,7 +113,7 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
          values.base_url, JSON.stringify(values.extra_config), secretHint(key), session.email]))
     }
   } catch (err) {
-    if (err.code === '23505') throw conflict('Otra persona configuró este proveedor recién. Recargá la página.')
+    if (err.code === '23505') throw conflict(L('Otra persona acaba de configurar este proveedor. Recarga la página.'))
     throw err
   }
 
@@ -126,10 +127,10 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
 
 export const PATCH = route('providers.manage', async (req, { session, db }) => {
   const id = new URL(req.url).searchParams.get('id')
-  if (!id) throw badRequest('id es obligatorio.')
+  if (!id) throw badRequest(L('id es obligatorio.'))
   const { rows: [cur] } = await db.query(
     'SELECT id, provider FROM provider_configs WHERE id = $1 AND org_id = $2 AND revoked = false', [id, session.orgId])
-  if (!cur) throw notFound('Proveedor no encontrado.')
+  if (!cur) throw notFound(L('Proveedor no encontrado.'))
   const info = describe(cur.provider) ?? { label: cur.provider, protocol: 'openai', base: null, key: false, custom: true }
   const body = await readJson(req)
 
@@ -142,7 +143,7 @@ export const PATCH = route('providers.manage', async (req, { session, db }) => {
   if (body.base_url !== undefined) set('base_url', baseUrl(body.base_url, info), 'baseUrl')
   if (body.extra_config !== undefined) set('extra_config', JSON.stringify(extraConfig(body.extra_config, cur.provider)), 'extraConfig')
   if (body.enabled !== undefined) {
-    if (typeof body.enabled !== 'boolean') throw badRequest('enabled tiene que ser true o false.')
+    if (typeof body.enabled !== 'boolean') throw badRequest(L('enabled tiene que ser true o false.'))
     set('enabled', body.enabled, 'enabled')
   }
   if (body.api_key !== undefined) {
@@ -152,7 +153,7 @@ export const PATCH = route('providers.manage', async (req, { session, db }) => {
     set('key_updated_by', session.email)
     fields.push('key_updated_at = now()')
   }
-  if (!changed.length) throw badRequest('Nada para actualizar.')
+  if (!changed.length) throw badRequest(L('Nada para actualizar.'))
 
   values.push(id, session.orgId)
   const { rows: [row] } = await db.query(
@@ -160,7 +161,7 @@ export const PATCH = route('providers.manage', async (req, { session, db }) => {
       WHERE id = $${values.length - 1} AND org_id = $${values.length} AND revoked = false
       RETURNING ${COLUMNS}`,
     values)
-  if (!row) throw notFound('Proveedor no encontrado.')
+  if (!row) throw notFound(L('Proveedor no encontrado.'))
   await audit(db, {
     req, session, action: 'provider.update', targetType: 'provider_config', targetId: id,
     details: { provider: cur.provider, changed, ...(body.enabled !== undefined ? { enabled: body.enabled } : {}) },
@@ -170,13 +171,13 @@ export const PATCH = route('providers.manage', async (req, { session, db }) => {
 
 export const DELETE = route('providers.manage', async (req, { session, db }) => {
   const id = new URL(req.url).searchParams.get('id')
-  if (!id) throw badRequest('id es obligatorio.')
+  if (!id) throw badRequest(L('id es obligatorio.'))
   const { rows } = await db.query(
     `UPDATE provider_configs SET revoked = true, api_key_encrypted = '', api_key_hint = NULL
       WHERE id = $1 AND org_id = $2 AND revoked = false
       RETURNING id, provider`,
     [id, session.orgId])
-  if (!rows[0]) throw notFound('Proveedor no encontrado.')
+  if (!rows[0]) throw notFound(L('Proveedor no encontrado.'))
   await audit(db, { req, session, action: 'provider.revoke', targetType: 'provider_config', targetId: id, details: { provider: rows[0].provider } })
   return json({ revoked: id, provider: rows[0].provider })
 })

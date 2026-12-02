@@ -9,6 +9,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"slices"
@@ -94,6 +95,19 @@ type Config struct {
 	// arguments, not only their hash (ADR-0017).
 	DecisionToolArguments bool
 
+	// Where each request came from, in its usage record: the client's
+	// address and User-Agent (STRATUM_RECORD_CLIENT, on by default).
+	// X-Forwarded-For is believed only from these proxies
+	// (STRATUM_TRUSTED_PROXIES: addresses or CIDRs, comma separated).
+	RecordClient   bool
+	TrustedProxies []netip.Prefix
+
+	// Agents' reports of a problem (ADR-0021): POST /v1/stratum/incidents
+	// goes to {IncidentsURL}/api/internal/incidents (Stratum Enterprise)
+	// with IncidentsToken as bearer. Empty: the endpoint answers 404.
+	IncidentsURL   string
+	IncidentsToken string
+
 	// Traces (ADR-0013), from the standard OpenTelemetry variables. An empty
 	// TracesEndpoint: no spans; the client's traceparent is still passed on
 	// to the provider unless TracePropagation is off.
@@ -106,6 +120,15 @@ type Config struct {
 	TracesBatch      int
 	TracesInterval   time.Duration
 	TracePropagation bool
+
+	// Metrics pushed to an OpenTelemetry collector (OTLP/HTTP, JSON), the
+	// same /metrics serves (internal/otlpmetrics). Empty MetricsEndpoint:
+	// only /metrics, for Prometheus to scrape.
+	MetricsEndpoint string
+	MetricsHeaders  map[string]string
+	MetricsResource [][2]string
+	MetricsInterval time.Duration
+	MetricsTimeout  time.Duration
 
 	// Shared quota store (optional). Empty ValkeyURL means local counters.
 	ValkeyURL         string
@@ -169,6 +192,10 @@ func Load(getenv func(string) string) (*Config, error) {
 		DecisionToken:          e.str("STRATUM_DECISION_TOKEN", ""),
 		DecisionTimeout:        e.dur("STRATUM_DECISION_TIMEOUT", 200*time.Millisecond),
 		DecisionToolArguments:  e.bool("STRATUM_DECISION_TOOL_ARGUMENTS", false),
+		RecordClient:           e.bool("STRATUM_RECORD_CLIENT", true),
+		TrustedProxies:         e.prefixes("STRATUM_TRUSTED_PROXIES"),
+		IncidentsURL:           strings.TrimRight(e.str("STRATUM_INCIDENTS_URL", ""), "/"),
+		IncidentsToken:         e.str("STRATUM_INCIDENTS_TOKEN", ""),
 		DecisionToolTimeout:    e.dur("STRATUM_DECISION_TOOL_TIMEOUT", time.Second),
 
 		ValkeyURL:         e.str("STRATUM_VALKEY_URL", ""),
@@ -187,6 +214,11 @@ func Load(getenv func(string) string) (*Config, error) {
 	if c.UpstreamConnectTimeout < 100*time.Millisecond || c.UpstreamConnectTimeout > time.Minute {
 		e.fail("STRATUM_UPSTREAM_CONNECT_TIMEOUT must be between 100ms and 1m")
 	}
+	if c.IncidentsURL != "" {
+		if u, err := url.Parse(c.IncidentsURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			e.fail("STRATUM_INCIDENTS_URL must be an http(s) URL (Stratum Enterprise's address)")
+		}
+	}
 	if c.UpstreamRetries < 0 || c.UpstreamRetries > 5 {
 		e.fail("STRATUM_UPSTREAM_RETRIES must be between 0 and 5")
 	}
@@ -201,6 +233,7 @@ func Load(getenv func(string) string) (*Config, error) {
 	}
 	c.validateDecision(e)
 	c.loadTraces(e)
+	c.loadMetricsExport(e)
 
 	if k := e.str("STRATUM_SNAPSHOT_KEY", ""); k != "" {
 		key, err := hex.DecodeString(k)
@@ -437,6 +470,21 @@ func (e *env) dur(k string, def time.Duration) time.Duration {
 	return d
 }
 
+// prefixes takes addresses (a single host) or CIDRs, comma separated.
+func (e *env) prefixes(k string) []netip.Prefix {
+	var out []netip.Prefix
+	for _, v := range e.list(k) {
+		if p, err := netip.ParsePrefix(v); err == nil {
+			out = append(out, p.Masked())
+		} else if a, err := netip.ParseAddr(v); err == nil {
+			out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
+		} else {
+			e.fail(fmt.Sprintf("%s: %q is not an address or a CIDR", k, v))
+		}
+	}
+	return out
+}
+
 func (e *env) list(k string) []string {
 	var out []string
 	for _, p := range strings.Split(e.str(k, ""), ",") {
@@ -523,6 +571,24 @@ func (c *Config) loadTraces(e *env) {
 	if c.TracesSampler, err = trace.ParseSampler(e.str("OTEL_TRACES_SAMPLER", ""), e.str("OTEL_TRACES_SAMPLER_ARG", "")); err != nil {
 		e.fail(err.Error())
 	}
+	for _, kv := range resource(e) {
+		c.TracesResource = append(c.TracesResource, trace.Attr{Key: kv[0], Value: kv[1]})
+	}
+	c.TracesTimeout = e.millis("OTEL_EXPORTER_OTLP_TRACES_TIMEOUT", e.millis("OTEL_EXPORTER_OTLP_TIMEOUT", 10*time.Second))
+	c.TracesQueue = e.int("OTEL_BSP_MAX_QUEUE_SIZE", 2048)
+	c.TracesBatch = e.int("OTEL_BSP_MAX_EXPORT_BATCH_SIZE", 512)
+	c.TracesInterval = e.millis("OTEL_BSP_SCHEDULE_DELAY", 5*time.Second)
+	if c.TracesQueue < 1 || c.TracesBatch < 1 || c.TracesBatch > c.TracesQueue {
+		e.fail("OTEL_BSP_MAX_EXPORT_BATCH_SIZE must be between 1 and OTEL_BSP_MAX_QUEUE_SIZE")
+	}
+	if c.TracesTimeout <= 0 || c.TracesInterval <= 0 {
+		e.fail("OTEL_EXPORTER_OTLP_TIMEOUT and OTEL_BSP_SCHEDULE_DELAY must be positive (milliseconds)")
+	}
+}
+
+// resource is OTEL_RESOURCE_ATTRIBUTES with OTEL_SERVICE_NAME (default
+// stratum-gateway), sorted by key: the same for traces and metrics.
+func resource(e *env) [][2]string {
 	res := pairs(e, "OTEL_RESOURCE_ATTRIBUTES")
 	if name := e.str("OTEL_SERVICE_NAME", ""); name != "" {
 		res["service.name"] = name
@@ -535,18 +601,55 @@ func (c *Config) loadTraces(e *env) {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
+	out := make([][2]string, 0, len(keys))
 	for _, k := range keys {
-		c.TracesResource = append(c.TracesResource, trace.Attr{Key: k, Value: res[k]})
+		out = append(out, [2]string{k, res[k]})
 	}
-	c.TracesTimeout = e.millis("OTEL_EXPORTER_OTLP_TRACES_TIMEOUT", e.millis("OTEL_EXPORTER_OTLP_TIMEOUT", 10*time.Second))
-	c.TracesQueue = e.int("OTEL_BSP_MAX_QUEUE_SIZE", 2048)
-	c.TracesBatch = e.int("OTEL_BSP_MAX_EXPORT_BATCH_SIZE", 512)
-	c.TracesInterval = e.millis("OTEL_BSP_SCHEDULE_DELAY", 5*time.Second)
-	if c.TracesQueue < 1 || c.TracesBatch < 1 || c.TracesBatch > c.TracesQueue {
-		e.fail("OTEL_BSP_MAX_EXPORT_BATCH_SIZE must be between 1 and OTEL_BSP_MAX_QUEUE_SIZE")
+	return out
+}
+
+// loadMetricsExport reads the OpenTelemetry SDK's variables for metrics.
+// Unlike the SDKs, pushing them is asked for: OTEL_EXPORTER_OTLP_METRICS_ENDPOINT,
+// or OTEL_METRICS_EXPORTER=otlp with OTEL_EXPORTER_OTLP_ENDPOINT (plus
+// /v1/metrics). A collector set up for traces alone would refuse them every
+// minute. http/json only; its headers, OTEL_METRIC_EXPORT_INTERVAL (60 s)
+// and OTEL_METRIC_EXPORT_TIMEOUT (30 s).
+func (c *Config) loadMetricsExport(e *env) {
+	exporter := strings.ToLower(e.str("OTEL_METRICS_EXPORTER", ""))
+	if exporter != "" && exporter != "otlp" && exporter != "none" && exporter != "prometheus" {
+		e.fail("OTEL_METRICS_EXPORTER must be otlp, prometheus or none")
 	}
-	if c.TracesTimeout <= 0 || c.TracesInterval <= 0 {
-		e.fail("OTEL_EXPORTER_OTLP_TIMEOUT and OTEL_BSP_SCHEDULE_DELAY must be positive (milliseconds)")
+	endpoint := e.str("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "")
+	if endpoint == "" && exporter == "otlp" {
+		if base := strings.TrimRight(e.str("OTEL_EXPORTER_OTLP_ENDPOINT", ""), "/"); base != "" {
+			endpoint = base + "/v1/metrics"
+		}
+	}
+	// prometheus or none: only /metrics, which is always there.
+	if exporter == "none" || exporter == "prometheus" || endpoint == "" {
+		return
+	}
+	if u, err := url.Parse(endpoint); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		e.fail(fmt.Sprintf("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: %q is not an http(s) URL", endpoint))
+		return
+	}
+	proto := strings.ToLower(e.str("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", e.str("OTEL_EXPORTER_OTLP_PROTOCOL", "http/json")))
+	if proto != "http/json" {
+		e.fail(fmt.Sprintf("OTEL_EXPORTER_OTLP_PROTOCOL: %q is not supported; the gateway sends http/json (a collector takes it on its OTLP/HTTP port, 4318)", proto))
+	}
+	c.MetricsEndpoint = endpoint
+	c.MetricsHeaders = map[string]string{}
+	for k, v := range pairs(e, "OTEL_EXPORTER_OTLP_HEADERS") {
+		c.MetricsHeaders[k] = v
+	}
+	for k, v := range pairs(e, "OTEL_EXPORTER_OTLP_METRICS_HEADERS") {
+		c.MetricsHeaders[k] = v
+	}
+	c.MetricsResource = resource(e)
+	c.MetricsInterval = e.millis("OTEL_METRIC_EXPORT_INTERVAL", 60*time.Second)
+	c.MetricsTimeout = e.millis("OTEL_METRIC_EXPORT_TIMEOUT", e.millis("OTEL_EXPORTER_OTLP_METRICS_TIMEOUT", 30*time.Second))
+	if c.MetricsInterval < time.Second || c.MetricsTimeout <= 0 {
+		e.fail("OTEL_METRIC_EXPORT_INTERVAL must be at least 1000 (milliseconds) and OTEL_METRIC_EXPORT_TIMEOUT positive")
 	}
 }
 

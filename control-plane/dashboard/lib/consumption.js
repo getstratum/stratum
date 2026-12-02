@@ -28,6 +28,7 @@
 
 import { badRequest, isUuid } from './route.js'
 import { logsScope } from './usage.js'
+import { L } from './i18n.js'
 
 export const DIMENSIONS = ['team', 'agent', 'app', 'user', 'model', 'provider', 'label']
 
@@ -75,15 +76,15 @@ const IDS = ['team', 'agent', 'app', 'user'] // uuid keys, with names
  */
 export function parseQuery(searchParams) {
   const by = searchParams.get('by') ?? 'team'
-  if (!DIMENSIONS.includes(by)) throw badRequest(`by tiene que ser uno de: ${DIMENSIONS.join(', ')}.`)
+  if (!DIMENSIONS.includes(by)) throw badRequest(L('by tiene que ser uno de: {v1}.', { v1: DIMENSIONS.join(', ') }))
   let filter = null
   for (const kind of DIMENSIONS) {
     const v = searchParams.get(kind)
     if (v == null || v === '') continue
-    if (filter) throw badRequest('Filtrá por una sola cosa a la vez.')
-    if (IDS.includes(kind) && !isUuid(v)) throw badRequest(`${kind} inválido.`)
-    if (v.length > 200) throw badRequest(`${kind} inválido.`)
-    if (kind === 'label' && !LABEL_RE.test(v)) throw badRequest('label inválido.')
+    if (filter) throw badRequest(L('Filtra por una sola cosa a la vez.'))
+    if (IDS.includes(kind) && !isUuid(v)) throw badRequest(L('{kind} inválido.', { kind }))
+    if (v.length > 200) throw badRequest(L('{kind} inválido.', { kind }))
+    if (kind === 'label' && !LABEL_RE.test(v)) throw badRequest(L('label inválido.'))
     filter = { kind, value: v }
   }
   return { by, filter }
@@ -231,7 +232,7 @@ export async function consumption(db, session, { from, to, by, filter }) {
     totals: shape(totals.rows[0] ?? {}),
     rows: rows.rows.map(r => ({
       key: r.key,
-      label: r.key == null ? 'Sin asignar' : names.get(r.key) ?? (IDS.includes(by) ? 'Eliminado' : r.key),
+      label: r.key == null ? L('Sin asignar') : names.get(r.key) ?? (IDS.includes(by) ? L('Eliminado') : r.key),
       ...shape(r),
     })),
     days: days.rows.map(d => ({ day: d.day, key: d.key, requests: num(d.requests), tokens: num(d.tokens), cost: num(d.cost), co2: num(d.co2) })),

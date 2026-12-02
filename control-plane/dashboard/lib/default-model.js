@@ -25,6 +25,7 @@
 
 import { badRequest } from './route.js'
 import { effectiveKind } from './model-kind.js'
+import { L } from './i18n.js'
 
 export const ROUTE_PREFIX = 'stratum'
 const DEFAULT_RE = /^[a-z0-9][a-z0-9-]{0,49}\/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,199}$/
@@ -33,7 +34,7 @@ const DEFAULT_RE = /^[a-z0-9][a-z0-9-]{0,49}\/[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,19
 export function defaultModelField(v) {
   if (v === null || v === '') return null
   if (typeof v !== 'string' || !DEFAULT_RE.test(v.trim())) {
-    throw badRequest('Modelo predeterminado: proveedor/modelo, o una ruta stratum/nombre.')
+    throw badRequest(L('Modelo predeterminado: proveedor/modelo, o una ruta stratum/nombre.'))
   }
   return v.trim()
 }
@@ -85,17 +86,17 @@ function findModel(ctx, provider, model) {
 /** Why `policy` cannot use provider/model, or null when it can. */
 export function whyNot(policy, ctx, provider, model) {
   const name = `${provider}/${model}`
-  if (!ctx.providers.has(provider)) return `${provider} no está configurado o está deshabilitado`
+  if (!ctx.providers.has(provider)) return L('{provider} no está configurado o está deshabilitado', { provider })
   const allowedProviders = policy.allowed_providers ?? []
-  if (allowedProviders.length && !allowedProviders.includes(provider)) return `la política no permite ${provider}`
+  if (allowedProviders.length && !allowedProviders.includes(provider)) return L('la política no permite {provider}', { provider })
   const m = findModel(ctx, provider, model)
   if (!policy.allow_all_models) {
     const listed = new Set(policy.allowed_models ?? [])
-    if (!m.names.some(n => listed.has(n) || listed.has(`${provider}/${n}`))) return `la política no permite ${name}`
+    if (!m.names.some(n => listed.has(n) || listed.has(`${provider}/${n}`))) return L('la política no permite {name}', { name })
   }
-  if (!m.enabled) return `${name} está apagado en la organización`
-  if (!m.active) return `${name} se retiró del catálogo`
-  if (m.kind !== 'chat') return `${name} no es un modelo de chat`
+  if (!m.enabled) return L('{name} está apagado en la organización', { name })
+  if (!m.active) return L('{name} se retiró del catálogo', { name })
+  if (m.kind !== 'chat') return L('{name} no es un modelo de chat', { name })
   return null
 }
 
@@ -115,15 +116,15 @@ export function defaultState(policy, ctx) {
       : { state: 'ok', detail: '', to: policy.default_model, route: null, fallback: false }
   }
   const targets = ctx.aliases.get(d.route)
-  if (!targets) return { state: 'unusable', detail: `la ruta stratum/${d.route} no existe.`, to: null, route: d.route, fallback: false }
+  if (!targets) return { state: 'unusable', detail: L('la ruta stratum/{route} no existe.', { route: d.route }), to: null, route: d.route, fallback: false }
   const checked = targets.map(t => ({ name: `${t.provider}/${t.model}`, why: whyNot(policy, ctx, t.provider, t.model) }))
   const usable = checked.filter(t => !t.why)
   if (!usable.length) {
-    return { state: 'unusable', detail: `ningún modelo de la ruta stratum/${d.route} se puede usar: ${checked.map(t => t.why).join('; ')}.`,
+    return { state: 'unusable', detail: L('ningún modelo de la ruta stratum/{route} se puede usar: {v2}.', { route: d.route, v2: checked.map(t => t.why).join('; ') }),
       to: null, route: d.route, fallback: false }
   }
   if (checked[0].why) {
-    return { state: 'degraded', detail: `${checked[0].why}, así que los pedidos van a ${usable[0].name}.`,
+    return { state: 'degraded', detail: L('{why}, así que los pedidos van a {name}.', { why: checked[0].why, name: usable[0].name }),
       to: usable[0].name, route: d.route, fallback: usable.length > 1 }
   }
   return { state: 'ok', detail: '', to: usable[0].name, route: d.route, fallback: usable.length > 1 }

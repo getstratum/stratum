@@ -7,6 +7,17 @@
 
 replicaCount: 3
 
+# A single replica, for a demo or a test installation only (the umbrella
+# chart's values-demo.yaml): the chart otherwise refuses fewer than 2, and
+# with one, every restart or upgrade drops requests.
+allowSingleReplica: false
+
+# OpenShift, or any platform that assigns each namespace's user and group
+# (the restricted-v2 security context constraint): the pods ask for no
+# fixed user, group or fsGroup. The umbrella chart sets global.openshift.
+global:
+  openshift: false
+
 image:
   repository: ghcr.io/getstratum/stratum-gateway
   # Defaults to the chart's appVersion.
@@ -111,8 +122,24 @@ gateway:
   upstreamHeaderTimeout: 120s
   streamIdleTimeout: 60s
   piiEnabled: true
+  # Where each request came from, in Requests: the client's address and its
+  # User-Agent. false leaves them out.
+  recordClient: true
+  # X-Forwarded-For is believed only from these (addresses or CIDRs): the
+  # ingress or load balancer in front. Empty: the connection's address.
+  trustedProxies: []
   corsAllowedOrigins: ""
   logLevel: info
+
+# Agents' reports of a problem (ADR-0021): POST /v1/stratum/incidents goes
+# to Stratum Enterprise, which keeps them in Incidentes. Its address, as the
+# gateway reaches it, and a Secret with the token Stratum Enterprise expects
+# (STRATUM_ENTERPRISE_INCIDENTS_TOKEN there). Empty url: the endpoint
+# answers 404.
+incidents:
+  url: ""
+  tokenSecret: ""
+  tokenSecretKey: token
 
 # Shared monthly token quotas across replicas (docs/adr/0004). Valkey is never
 # on the request path: a Valkey outage does not fail requests in the default
@@ -168,6 +195,18 @@ metrics:
     enabled: false
     interval: 30s
     labels: {}
+  # The same metrics pushed to an OpenTelemetry collector or any OTLP
+  # backend (OTLP/HTTP in JSON), besides /metrics: for Datadog, New Relic,
+  # Dynatrace or Azure Monitor without a Prometheus in the middle.
+  # docs/console/metrics.md.
+  otlp:
+    # The full URL, e.g. http://otel-collector.observability:4318/v1/metrics.
+    endpoint: ""
+    intervalSeconds: 60
+    # A Secret whose key holds OTEL_EXPORTER_OTLP_METRICS_HEADERS
+    # ("api-key=<key>"), for a backend that needs one.
+    headersSecret: ""
+    headersSecretKey: headers
   # Alerting rules (PrometheusRule, Prometheus Operator CRDs): burn-rate
   # alerts on the availability SLO, and gateway health. See README.
   prometheusRule:

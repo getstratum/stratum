@@ -9,9 +9,10 @@ Tracks what is done and what still blocks the first public release.
 - [x] Sync contract as JSON Schema with examples, validated in CI and decoded by gateway tests (ADR-0003)
 - [x] CI: gofmt, vet, staticcheck, race tests, govulncheck, reproducible build check, contract validation, image builds
 - [x] Release pipeline: multi-arch images, SBOM, cosign keyless signatures, SLSA provenance, signed binaries
-- [x] Dependabot for Go, npm, Docker and GitHub Actions
-- [x] Pin every GitHub Action to a commit SHA, maintained by Dependabot with a 14-day cooldown
-- [x] Pin base images by tag and digest (`scripts/pin-images.sh`, checked in CI), maintained by Dependabot
+- [x] Dependabot security updates for Go, npm, Docker and GitHub Actions; version updates by Matech's update agents (minor and patch, 14 days after a release)
+- [x] Pin every GitHub Action to a commit SHA, kept up to date with a 14-day cooldown
+- [x] Pin base images by tag and digest (`scripts/pin-images.sh`, checked in CI), kept up to date
+- [x] Pin every npm dependency to a version (`^X.Y.Z`), not a bare range, so it is kept up to date
 - [ ] Enable branch protection on `main` (required checks, signed-off commits, linear history)
 - [x] OpenSSF Scorecard workflow (`.github/workflows/scorecard.yml`); it publishes once the repository is public
 - [ ] Enable GitHub private vulnerability reporting (repository settings, by an admin)
@@ -27,7 +28,7 @@ Tracks what is done and what still blocks the first public release.
 - [x] Control plane: the Playground, which called gateway routes that no longer
       exist, is removed until it uses the current gateway contract.
 - [x] Control plane: a new installation starts empty. The demo organization moved out of the
-      migrations to `control-plane/seed/demo.sql`, loaded only by the functional test and the GCP
+      migrations to `deploy/helm/stratum/files/demo/seed.sql`, loaded only by the functional test and the GCP
       kit; the first account and its organization come from `stratum-admin create-owner --org-name`.
 - [x] Control plane: TOTP second factor, required for Owner and Admin, with recovery codes and resets
       (docs/console/access-control.md).

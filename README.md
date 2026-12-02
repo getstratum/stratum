@@ -60,7 +60,13 @@ Details and the demo accounts: [deploy/demo](deploy/demo/README.md).
 - Request logs (metadata only, never prompts) with CSV export, an audit log of every change
   in the console, alerts by email or Slack webhook, a live model catalog
   with prices, and Prometheus metrics and OpenTelemetry traces with the GenAI
-  semantic conventions.
+  semantic conventions; each organization's month per team and model for
+  Prometheus, Grafana or Datadog, with dashboards and alerting rules
+  ([docs/console/metrics.md](docs/console/metrics.md)); and signed
+  webhooks (Standard Webhooks, CloudEvents) of alerts, limits, refusals by
+  policy, gateways, models, people and the audit log, with retries, also to
+  PagerDuty, Opsgenie and Microsoft Teams
+  ([docs/console/webhooks.md](docs/console/webhooks.md)).
 
 **Operations**
 
@@ -79,9 +85,15 @@ Details and the demo accounts: [deploy/demo](deploy/demo/README.md).
   organization's identity provider (Google Workspace, Entra ID or any
   OpenID Connect provider), to the console and to its applications
   ([docs/console/sso.md](docs/console/sso.md)).
+- A versioned API for integrations, `/api/v1` with its OpenAPI 3.1
+  contract: everything a service token may manage or read, with problem
+  details, cursors, entity tags, idempotency keys and rate limit fields;
+  with a service token or OAuth 2.0 client credentials (a secret or
+  private_key_jwt, 15-minute tokens)
+  ([docs/console/api-v1.md](docs/console/api-v1.md)).
 
-The console speaks Spanish for now; the API, the docs and the code are in
-English.
+The console speaks English and Spanish (each person chooses); the API, the
+docs and the code are in English.
 
 <table>
 <tr>
@@ -143,7 +155,28 @@ make up                                              # PostgreSQL + control plan
 Then follow the comments in `deploy/compose/docker-compose.yml` to register a
 gateway and start it.
 
-## Quick start: Kubernetes (highly available)
+## Quick start: Kubernetes
+
+One chart for a demo, a non-production environment or production, by
+profile ([deploy/helm/stratum](deploy/helm/stratum/README.md),
+[docs/deploy](docs/deploy/README.md) for on-premise, OpenShift, EKS, GKE
+and AKS):
+
+```sh
+# A demo in minutes: the demo organization and a mock LLM (DEMO ONLY)
+helm install stratum oci://ghcr.io/getstratum/charts/stratum -n stratum-demo --create-namespace \
+  -f values-demo.yaml
+
+# Non-production: its own secrets, the organization and its Owner made for you
+helm install stratum oci://ghcr.io/getstratum/charts/stratum -n stratum-test --create-namespace \
+  -f values-nonprod.yaml --set global.domain=test.example.com \
+  --set bootstrap.orgName="Acme (pruebas)" --set bootstrap.ownerEmail=ana@acme.com
+```
+
+The same with Docker Compose: [deploy/demo](deploy/demo/README.md) and
+[deploy/nonprod](deploy/nonprod/README.md).
+
+### The component charts (highly available)
 
 ```sh
 # Control plane: two stateless replicas on your PostgreSQL
@@ -242,6 +275,15 @@ approval before a sensitive tool, rules on what it may be called with.
 Protocol: [Decision services](docs/architecture/decision-services.md);
 why: [ADR-0014](docs/adr/0014-decision-services.md).
 
+**An agent reports a problem.** `POST /v1/stratum/incidents` with its key and
+`{ "what": "<what happened, 20 to 4000 characters>", "about": "agent" |
+"chat" | "other", "task": "<task>" }`: the gateway passes it on, with the
+agent, team and person its key is, to the incident service (Stratum
+Enterprise → Incidentes) and answers 201 with its reference (`INC-0042`).
+The agent needs no other secret and only talks to the gateway. Requests
+records that it reported, never what. Why:
+[ADR-0021](docs/adr/0021-agent-incident-reports.md).
+
 **An agent's results.** The task a request names stays on its record, and
 when the task ends the application says how: `POST /v1/stratum/tasks/<task>`
 with `{ "outcome": "resolved" | "escalated" | "failed", "reason": "<code>" }`.
@@ -290,9 +332,13 @@ See [Traces](docs/architecture/traces.md) and [ADR-0013](docs/adr/0013-traces.md
 | `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | | OpenTelemetry collector for the gateway's spans, OTLP/HTTP in JSON (port 4318). The first gets `/v1/traces` appended, the second is used as is. Empty, or `OTEL_TRACES_EXPORTER=none`: no spans. |
 | `OTEL_TRACES_SAMPLER` / `OTEL_TRACES_SAMPLER_ARG` | `parentbased_always_on` | Which requests are traced: `always_on`, `always_off`, `traceidratio` with a ratio, and their `parentbased_` forms, which follow the client's decision. |
 | `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_TIMEOUT`, `OTEL_BSP_*` | `stratum-gateway`, ... | As in the OpenTelemetry SDKs (timeouts and delays in milliseconds). `OTEL_EXPORTER_OTLP_PROTOCOL` may only be `http/json`. |
+| `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` (or `OTEL_METRICS_EXPORTER=otlp` with `OTEL_EXPORTER_OTLP_ENDPOINT`) | | Also push the metrics of `/metrics` to an OTLP backend, OTLP/HTTP in JSON, every `OTEL_METRIC_EXPORT_INTERVAL` ms (60000), with `OTEL_EXPORTER_OTLP_METRICS_HEADERS`. The GenAI histograms arrive with their OpenTelemetry names. Unlike the SDKs, the traces' endpoint alone does not turn it on. |
 | `STRATUM_TRACE_PROPAGATION` | `true` | Send `traceparent` to the provider and the decision services: the gateway's span with traces on, the client's own with them off. `false` sends none. |
 | `STRATUM_DRAIN_DELAY` / `STRATUM_SHUTDOWN_TIMEOUT` | `5s` / `10m` | Graceful shutdown: readiness fails first, then in-flight streams get up to the timeout to finish. |
 | `STRATUM_PII_ENABLED` | `true` | Global switch for PII/DLP scanning (actions are set per policy). |
+| `STRATUM_RECORD_CLIENT` | `true` | Each request's usage record says where it came from: the client's address and its User-Agent, shown in Requests. `false` leaves them out. They are kept as long as the request. |
+| `STRATUM_INCIDENTS_URL` / `STRATUM_INCIDENTS_TOKEN` | | Where agents' reports of a problem go (`POST /v1/stratum/incidents`, ADR-0021): Stratum Enterprise's address and the token it expects. Empty: the endpoint answers 404. |
+| `STRATUM_TRUSTED_PROXIES` | | Addresses or CIDRs, comma separated, of the proxies in front of the gateway (an ingress, a load balancer). Only from them is `X-Forwarded-For` believed; the client's address is then the nearest one in it that is not a trusted proxy. Empty: the connection's address. |
 | `STRATUM_CORS_ALLOWED_ORIGINS` | | Comma-separated origins allowed to call the gateway from a browser. |
 | `STRATUM_VALKEY_URL` | | Shared quota counters across replicas and the shared snapshot copy, e.g. `redis://valkey:6379/0` or `rediss://` for TLS. Without it each replica counts on its own. See [Quotas](#quotas-across-replicas). |
 | `STRATUM_VALKEY_PASSWORD` | | Overrides the password in the URL, so the URL can live in a ConfigMap. |

@@ -11,7 +11,8 @@
  *
  * A service token (Authorization: Bearer stsvc_…, lib/service-tokens.js)
  * stands in for a session on routes whose permission is one of its scopes,
- * with scope 'org', unless the route says { serviceTokens: false }.
+ * with scope 'org', unless the route says { serviceTokens: false }; and
+ * only when the API v1 runs the route (VIA_API_V1).
  *
  * publicRoute() and tokenRoute() mark the few routes that do not use a
  * console session, and platformRoute() the platform API's (lib/platform.js),
@@ -27,14 +28,23 @@ import { scopeFor } from './authz.js'
 import { audit } from './audit.js'
 import { bearerToken, loadServiceSession } from './service-tokens.js'
 import { platformBearer, loadPlatformToken, actorOf } from './platform.js'
+import { L } from './i18n.js'
+import { enterLocale, requestLocale, integrationLocale } from './locale-server.js'
 
 export const GUARD = Symbol.for('stratum.route.guard')
+
+/**
+ * The requests the API v1 runs through these routes (lib/api-v1/dispatch.js).
+ * A service token works only there: the routes under /api are the
+ * console's own and change with it; integrations have /api/v1.
+ */
+export const VIA_API_V1 = new WeakSet()
 
 export { HttpError }
 
 export const badRequest = (message) => new HttpError(400, 'bad_request', message)
 export const notFound   = (what = 'Not found') => new HttpError(404, 'not_found', what)
-export const forbidden  = (message = 'No tenés permiso para esto.') => new HttpError(403, 'forbidden', message)
+export const forbidden  = (message = L('No tienes permiso para esto.')) => new HttpError(403, 'forbidden', message)
 export const conflict   = (message) => new HttpError(409, 'conflict', message)
 
 export const json = (body, status = 200) => NextResponse.json(body, { status })
@@ -45,10 +55,10 @@ export async function readJson(req) {
   try {
     body = await req.json()
   } catch {
-    throw badRequest('El cuerpo del pedido no es JSON válido.')
+    throw badRequest(L('El cuerpo del pedido no es JSON válido.'))
   }
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    throw badRequest('El cuerpo del pedido tiene que ser un objeto JSON.')
+    throw badRequest(L('El cuerpo del pedido tiene que ser un objeto JSON.'))
   }
   return body
 }
@@ -97,7 +107,7 @@ function failure(err) {
     return json({ error: err.code, message: err.message }, err.status)
   }
   console.error('[api]', err)
-  return json({ error: 'internal_error', message: 'Error interno.' }, 500)
+  return json({ error: 'internal_error', message: L('Error interno.') }, 500)
 }
 
 /**
@@ -112,32 +122,43 @@ export function route(permission, handler, { duringEnrollment = false, serviceTo
   scopeFor('owner', permission) // throws at import time on an unknown permission
   const wrapped = async (req, ctx) => {
     try {
+      // The browser's language until the session says the person's.
+      enterLocale(requestLocale(req))
       if (crossSite(req)) {
-        return json({ error: 'forbidden', message: 'Pedido de otro sitio rechazado.' }, 403)
+        return json({ error: 'forbidden', message: L('Pedido de otro sitio rechazado.') }, 403)
       }
       const db = getDb()
       const bearer = bearerToken(req)
       if (bearer) {
+        // Integrations read English (or the language they ask for).
+        enterLocale(integrationLocale(req))
+        if (!VIA_API_V1.has(req)) {
+          return json({ error: 'use_api_v1', message: L('Los tokens de servicio se usan en /api/v1 (docs/console/api-v1.md).') }, 404)
+        }
         const session = await loadServiceSession(db, bearer)
-        if (!session) return json({ error: 'invalid_token', message: 'El token no existe, venció o fue revocado.' }, 401)
+        if (!session) return json({ error: 'invalid_token', message: L('El token no existe, venció o fue revocado.') }, 401)
         const allowed = serviceTokens && session.service.scopes.includes(permission) && scopeFor('owner', permission) === 'org'
         if (!allowed) {
           await audit(db, {
             req, session, action: 'permission.denied', result: 'denied',
-            details: { permission, method: req.method, path: new URL(req.url).pathname, token: session.service.id },
+            details: {
+              permission, method: req.method, path: new URL(req.url).pathname,
+              ...(session.service.kind === 'client' ? { client: session.service.clientId } : { token: session.service.id }),
+            },
           })
-          return json({ error: 'forbidden', message: 'El token no tiene permiso para esto.' }, 403)
+          return json({ error: 'forbidden', message: L('El token no tiene permiso para esto.') }, 403)
         }
         const params = ctx?.params ? await ctx.params : {}
         return await handler(req, { session: { ...session, scope: 'org' }, db, params })
       }
       const session = await loadSession(db, req.cookies?.get(COOKIE)?.value)
       if (!session) {
-        return json({ error: 'unauthorized', message: 'Iniciá sesión.' }, 401)
+        return json({ error: 'unauthorized', message: L('Inicia sesión.') }, 401)
       }
+      enterLocale(session.locale)
       if (session.enrollmentOnly && !duringEnrollment) {
         return json({ error: 'mfa_enrollment_required',
-          message: 'Configurá la verificación en dos pasos para seguir: es obligatoria para tu rol.' }, 403)
+          message: L('Configura la verificación en dos pasos para seguir: es obligatoria para tu rol.') }, 403)
       }
       const scope = scopeFor(session.role, permission)
       if (!scope) {
@@ -145,7 +166,7 @@ export function route(permission, handler, { duringEnrollment = false, serviceTo
           req, session, action: 'permission.denied', result: 'denied',
           details: { permission, method: req.method, path: new URL(req.url).pathname },
         })
-        return json({ error: 'forbidden', message: 'Tu rol no tiene permiso para esto.' }, 403)
+        return json({ error: 'forbidden', message: L('Tu rol no tiene permiso para esto.') }, 403)
       }
       // A team scope without a team reaches nothing (and must not be read as
       // "the team of objects that have no team").
@@ -154,7 +175,7 @@ export function route(permission, handler, { duringEnrollment = false, serviceTo
           req, session, action: 'permission.denied', result: 'denied',
           details: { permission, method: req.method, path: new URL(req.url).pathname, reason: 'no_team' },
         })
-        return json({ error: 'forbidden', message: 'Tu rol necesita un equipo asignado.' }, 403)
+        return json({ error: 'forbidden', message: L('Tu rol necesita un equipo asignado.') }, 403)
       }
       const params = ctx?.params ? await ctx.params : {}
       return await handler(req, { session: { ...session, scope }, db, params })
@@ -166,12 +187,17 @@ export function route(permission, handler, { duringEnrollment = false, serviceTo
   return wrapped
 }
 
-/** A route anyone may call (health check, sign-in). */
-export function publicRoute(handler) {
+/**
+ * A route anyone may call (health check, sign-in). `integration`: one that
+ * applications call from their servers (the OpenID Connect back channel),
+ * which reads English unless it asks for another language.
+ */
+export function publicRoute(handler, { integration = false } = {}) {
   const wrapped = async (req, ctx) => {
     try {
+      enterLocale(integration ? integrationLocale(req) : requestLocale(req))
       if (crossSite(req)) {
-        return json({ error: 'forbidden', message: 'Pedido de otro sitio rechazado.' }, 403)
+        return json({ error: 'forbidden', message: L('Pedido de otro sitio rechazado.') }, 403)
       }
       return await handler(req, ctx)
     } catch (err) {
@@ -186,6 +212,8 @@ export function publicRoute(handler) {
 export function tokenRoute(handler) {
   const wrapped = async (req, ctx) => {
     try {
+      // Gateways read English (their messages are not translated).
+      enterLocale('en')
       return await handler(req, ctx)
     } catch (err) {
       return failure(err)
@@ -203,6 +231,8 @@ export function tokenRoute(handler) {
 export function platformRoute(handler) {
   const wrapped = async (req, ctx) => {
     try {
+      // The platform API speaks English.
+      enterLocale('en')
       const raw = platformBearer(req)
       if (!raw) {
         return json({ error: 'unauthorized', message: 'A platform token is required (Authorization: Bearer stplat_...).' }, 401)
@@ -221,20 +251,33 @@ export function platformRoute(handler) {
 }
 
 /**
+ * Whether the session also has `permission` over the whole organization:
+ * for a route that lets a lesser permission do part of its work (a team
+ * manager changes their team's budget, not its name). A service token has
+ * it when it carries that scope.
+ */
+export function holdsForOrg(session, permission) {
+  if (session.role === 'service') {
+    return session.service.scopes.includes(permission) && scopeFor('owner', permission) === 'org'
+  }
+  return scopeFor(session.role, permission) === 'org'
+}
+
+/**
  * Refuses (404, as if it did not exist) a team outside the session's reach:
  * another organization's, or, for a 'team' scope, any team but the user's own.
  * `teamId` null means "no team", which only an 'org' scope reaches.
  */
 export async function assertTeamInScope(db, session, teamId) {
   if (teamId == null || teamId === '') {
-    if (session.scope !== 'org') throw forbidden('Solo podés gestionar tu propio equipo.')
+    if (session.scope !== 'org') throw forbidden(L('Solo puedes gestionar tu propio equipo.'))
     return
   }
-  if (!isUuid(teamId)) throw badRequest('Equipo inválido.')
+  if (!isUuid(teamId)) throw badRequest(L('Equipo inválido.'))
   const { rows } = await db.query('SELECT 1 FROM teams WHERE id = $1 AND org_id = $2', [teamId, session.orgId])
-  if (!rows[0]) throw notFound('Equipo no encontrado.')
+  if (!rows[0]) throw notFound(L('Equipo no encontrado.'))
   if (session.scope === 'team' && teamId !== session.teamId) {
-    throw forbidden('Solo podés gestionar tu propio equipo.')
+    throw forbidden(L('Solo puedes gestionar tu propio equipo.'))
   }
 }
 

@@ -13,6 +13,21 @@ Thanks for helping. A few rules keep the project healthy.
 - **Never log prompt or response content.** Not in debug mode either.
 - **Changing the sync contract** (`api/sync/`) means updating the schema, the
   examples and both sides, and respecting N/N-1 compatibility (ADR-0003).
+- **The console speaks Spanish and English** (`control-plane/dashboard/lib/i18n.js`).
+  Every text a person reads goes through `L('El texto en español', { vars })`,
+  with its English in `messages/en.js`; a text made when a module loads is
+  marked `M('…')` inside `tr({...})`. `test/i18n.test.mjs` fails on a text
+  without its English, or with different `{placeholders}`. Numbers and dates use
+  `intlLocale()`, never a fixed `'es-UY'`. Emails go out in their recipient's
+  language (`withLocale`). API error codes stay in English; their `message`
+  follows the session.
+- **Spanish is neutral**, to be read anywhere from Madrid to Mexico City:
+  `tú` («Elige», «Prueba»), never `vos` («Elegí», «Probá»), and no regional
+  words («aquí», not «acá»; «correo», not «mail»).
+- **Integrations read English**: service tokens, the platform API, the
+  gateways' sync and the OpenID Connect back channel, unless they ask for
+  another language with `Accept-Language`. What the gateway tells an agent or a
+  model (a refused tool, a decision that did not come) is English only.
 
 ## Workflow
 

@@ -12,6 +12,7 @@
  */
 
 import { badRequest, conflict } from './route.js'
+import { L } from './i18n.js'
 
 export const PREFIX = 'stratum'
 export const MAX_TARGETS = 4
@@ -25,7 +26,7 @@ export const formatOf = (provider) => (provider === 'anthropic' ? 'anthropic' : 
 export function parseName(value) {
   const name = typeof value === 'string' ? value.trim().toLowerCase() : ''
   if (!NAME_RE.test(name)) {
-    throw badRequest('El nombre va en minúsculas: letras, números, punto, guion y guion bajo, hasta 50 (por ejemplo "rapido").')
+    throw badRequest(L('El nombre va en minúsculas: letras, números, punto, guion y guion bajo, hasta 50 (por ejemplo "rapido").'))
   }
   return name
 }
@@ -34,18 +35,18 @@ export function parseName(value) {
 export function parseAlias(body) {
   const description = typeof body?.description === 'string' ? body.description.trim().slice(0, 300) : ''
   const raw = Array.isArray(body?.targets) ? body.targets : []
-  if (raw.length < 1 || raw.length > MAX_TARGETS) throw badRequest(`Una ruta va a entre 1 y ${MAX_TARGETS} modelos.`)
+  if (raw.length < 1 || raw.length > MAX_TARGETS) throw badRequest(L('Una ruta va a entre 1 y {MAX_TARGETS} modelos.', { MAX_TARGETS }))
   const targets = raw.map((t) => {
     const provider = typeof t?.provider === 'string' ? t.provider.trim().toLowerCase() : ''
     const model = typeof t?.model === 'string' ? t.model.trim() : ''
-    if (!PROVIDER_RE.test(provider) || provider === PREFIX) throw badRequest('Proveedor inválido.')
-    if (!MODEL_RE.test(model)) throw badRequest('Modelo inválido.')
+    if (!PROVIDER_RE.test(provider) || provider === PREFIX) throw badRequest(L('Proveedor inválido.'))
+    if (!MODEL_RE.test(model)) throw badRequest(L('Modelo inválido.'))
     return { provider, model }
   })
   const keys = targets.map(t => `${t.provider}/${t.model}`)
-  if (new Set(keys).size !== keys.length) throw badRequest('Un modelo aparece dos veces.')
+  if (new Set(keys).size !== keys.length) throw badRequest(L('Un modelo aparece dos veces.'))
   if (new Set(targets.map(t => formatOf(t.provider))).size > 1) {
-    throw badRequest('Anthropic usa otro formato de API que los demás proveedores, y los gateways no traducen entre formatos: una ruta va solo a modelos de Anthropic, o solo a modelos de los demás.')
+    throw badRequest(L('Anthropic usa otro formato de API que los demás proveedores, y los gateways no traducen entre formatos: una ruta va solo a modelos de Anthropic, o solo a modelos de los demás.'))
   }
   return { description, targets }
 }
@@ -58,14 +59,14 @@ export async function assertProviders(db, orgId, targets) {
     [orgId, [...new Set(targets.map(t => t.provider))]])
   const have = new Set(rows.map(r => r.provider))
   const missing = [...new Set(targets.map(t => t.provider))].filter(p => !have.has(p))
-  if (missing.length) throw badRequest(`Proveedores que la organización no tiene conectados: ${missing.join(', ')}.`)
+  if (missing.length) throw badRequest(L('Proveedores que la organización no tiene conectados: {v1}.', { v1: missing.join(', ') }))
 }
 
 /** An agent's fixed model naming an alias: it has to exist. */
 export async function assertAliasExists(db, orgId, name) {
-  if (typeof name !== 'string' || !NAME_RE.test(name)) throw badRequest('Esa ruta no existe.')
+  if (typeof name !== 'string' || !NAME_RE.test(name)) throw badRequest(L('Esa ruta no existe.'))
   const { rows } = await db.query('SELECT 1 FROM model_aliases WHERE org_id = $1 AND name = $2', [orgId, name])
-  if (!rows.length) throw badRequest(`La ruta ${PREFIX}/${name} no existe.`)
+  if (!rows.length) throw badRequest(L('La ruta {PREFIX}/{name} no existe.', { PREFIX, name }))
 }
 
 /** Agents whose fixed model is this alias: it cannot be deleted under them. */
@@ -74,13 +75,13 @@ export async function assertUnused(db, orgId, name) {
     `SELECT name FROM agents WHERE org_id = $1 AND default_provider = $2 AND default_model = $3 ORDER BY name`,
     [orgId, PREFIX, name])
   if (rows.length) {
-    throw conflict(`La usan como modelo fijo: ${rows.map(r => r.name).join(', ')}. Cambiales el modelo primero.`)
+    throw conflict(L('La usan como modelo fijo: {v1}. Cámbiales el modelo primero.', { v1: rows.map(r => r.name).join(', ') }))
   }
   // A policy's default (migration 039).
   const { rows: policies } = await db.query(
     'SELECT name FROM policies WHERE org_id = $1 AND default_model = $2 ORDER BY name', [orgId, `${PREFIX}/${name}`])
   if (policies.length) {
-    throw conflict(`Es el modelo predeterminado de: ${policies.map(r => r.name).join(', ')}. Cambiá el predeterminado primero.`)
+    throw conflict(L('Es el modelo predeterminado de: {v1}. Cambia el predeterminado primero.', { v1: policies.map(r => r.name).join(', ') }))
   }
 }
 

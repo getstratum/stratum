@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import Modal, { Field, Input, Select, Btn } from '../../components/Modal'
 import { usePermissions } from '../../components/usePermissions'
 import { formatCost, formatCostCompact, formatTokens, nf } from '../../lib/format'
+import { L } from '../../lib/i18n.js'
 
 // A new team (team === null) or an existing one. Team managers only see the
 // budget: the name and the policy need 'teams.manage'.
@@ -22,7 +23,7 @@ function TeamModal({ team, policies, canManage, onSave, onClose }) {
   const budget = form.monthlyBudgetUsd === '' || form.monthlyBudgetUsd == null ? null : Number(form.monthlyBudgetUsd)
 
   async function submit() {
-    if (canManage && !form.name.trim()) { setError('El equipo necesita un nombre.'); return }
+    if (canManage && !form.name.trim()) { setError(L('El equipo necesita un nombre.')); return }
     setSaving(true); setError('')
     const body = canManage
       ? { name: form.name, policyId: form.policyId || null, monthlyBudgetUsd: budget,
@@ -34,43 +35,43 @@ function TeamModal({ team, policies, canManage, onSave, onClose }) {
         body: JSON.stringify(body),
       })
       const data = await res.json()
-      if (!res.ok) { setError(data.message ?? data.error ?? 'No se pudo guardar.'); return }
+      if (!res.ok) { setError(data.message ?? data.error ?? L('No se pudo guardar.')); return }
       onSave()
-    } catch { setError('No se pudo conectar con la consola.') }
+    } catch { setError(L('No se pudo conectar con la consola.')) }
     finally { setSaving(false) }
   }
 
   return (
-    <Modal title={isNew ? 'Nuevo equipo' : `Editar · ${team.name}`} onClose={onClose}>
+    <Modal title={isNew ? L('Nuevo equipo') : L('Editar · {name}', { name: team.name })} onClose={onClose}>
       <div className="space-y-4">
         {canManage && (
           <>
-            <Field label="Nombre">
-              <Input value={form.name} placeholder="Ej.: Producto" onChange={e => set('name', e.target.value)} />
+            <Field label={L('Nombre')}>
+              <Input value={form.name} placeholder={L('Ej.: Producto')} onChange={e => set('name', e.target.value)} />
             </Field>
             {isNew && (
-              <Field label="Área" hint="Opcional. Sirve para agrupar equipos en los reportes.">
-                <Input value={form.department} placeholder="Ej.: Tecnología" onChange={e => set('department', e.target.value)} />
+              <Field label={L('Área')} hint={L('Opcional. Sirve para agrupar equipos en los reportes.')}>
+                <Input value={form.department} placeholder={L('Ej.: Tecnología')} onChange={e => set('department', e.target.value)} />
               </Field>
             )}
-            <Field label="Política" hint="Qué modelos y proveedores puede usar el equipo, y con qué cuota de tokens.">
+            <Field label={L('Política')} hint={L('Qué modelos y proveedores puede usar el equipo, y con qué cuota de tokens.')}>
               <Select value={form.policyId} onChange={e => set('policyId', e.target.value)}>
-                <option value="">Sin política: el gateway rechaza sus pedidos</option>
+                <option value="">{L('Sin política: el gateway rechaza sus pedidos')}</option>
                 {policies.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
             </Field>
           </>
         )}
         <Field
-          label="Presupuesto mensual del equipo (US$)"
+          label={L('Presupuesto mensual del equipo (US$)')}
           hint={team?.budget_enforced
             ? (canManage
-                ? 'Vacío: se toma el de la política. La política corta al llegar al presupuesto.'
-                : 'Vacío: se toma el de la política. La política corta al llegar: podés bajarlo, no subirlo por encima del de la política.')
-            : 'Vacío: se toma el de la política. Es una referencia para seguir el gasto; no corta pedidos salvo que la política lo indique.'}
+                ? L('Vacío: se toma el de la política. La política corta al llegar al presupuesto.')
+                : L('Vacío: se toma el de la política. La política corta al llegar: puedes bajarlo, no subirlo por encima del de la política.'))
+            : L('Vacío: se toma el de la política. Es una referencia para seguir el gasto; no corta pedidos salvo que la política lo indique.')}
         >
           <Input
-            type="number" min="0" step="1" inputMode="decimal" placeholder="Ej.: 500"
+            type="number" min="0" step="1" inputMode="decimal" placeholder={L('Ej.: 500')}
             value={form.monthlyBudgetUsd ?? ''}
             onChange={e => set('monthlyBudgetUsd', e.target.value)}
           />
@@ -78,9 +79,9 @@ function TeamModal({ team, policies, canManage, onSave, onClose }) {
 
         {error && <p role="alert" className="text-sm text-err">{error}</p>}
         <div className="flex gap-2 pt-1">
-          <Btn variant="secondary" onClick={onClose} className="flex-1">Cancelar</Btn>
+          <Btn variant="secondary" onClick={onClose} className="flex-1">{L('Cancelar')}</Btn>
           <Btn onClick={submit} disabled={saving} className="flex-1">
-            {saving ? 'Guardando…' : isNew ? 'Crear equipo' : 'Guardar cambios'}
+            {saving ? L('Guardando…') : isNew ? L('Crear equipo') : L('Guardar cambios')}
           </Btn>
         </div>
       </div>
@@ -107,8 +108,7 @@ function Meter({ label, used, limit, format, formatLimit = format, note }) {
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs">
         <span className="text-default">{label}</span>
         <span className={`tabular ${text}`}>
-          {format(used)} de {formatLimit(limit)} · {nf(pct)} %
-        </span>
+          {L('{used} de {limit} · {pct} %', { used: format(used), limit: formatLimit(limit), pct: nf(pct) })}</span>
       </div>
       <div className="h-1.5 bg-raised rounded-full overflow-hidden" role="meter" aria-label={label}
            aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(pct, 100))}>
@@ -143,9 +143,9 @@ export default function TeamsPage() {
 
   async function remove(team) {
     setNotice('')
-    if (!window.confirm(`¿Eliminar el equipo ${team.name}? Sus alertas se borran; el historial de consumo queda.`)) return
+    if (!window.confirm(L('¿Eliminar el equipo {name}? Sus alertas se borran; el historial de consumo queda.', { name: team.name }))) return
     const res = await fetch(`/api/teams/${team.id}`, { method: 'DELETE' })
-    if (!res.ok) setNotice((await res.json().catch(() => ({}))).message ?? 'No se pudo eliminar el equipo.')
+    if (!res.ok) setNotice((await res.json().catch(() => ({}))).message ?? L('No se pudo eliminar el equipo.'))
     load()
   }
 
@@ -155,12 +155,12 @@ export default function TeamsPage() {
     <div className="px-4 py-6 md:px-10 md:py-8 max-w-screen-xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-[26px] font-semibold text-strong tracking-tight">Equipos</h1>
+          <h1 className="text-[26px] font-semibold text-strong tracking-tight">{L('Equipos')}</h1>
           <p className="text-sm text-muted">
-            Cada persona y cada agente pertenece a un equipo. La política del equipo decide qué modelos usa y cuántos tokens por mes.
+            {L('Cada persona y cada agente pertenece a un equipo. La política del equipo decide qué modelos usa y cuántos tokens por mes.')}
           </p>
         </div>
-        {canManage && <Btn onClick={() => setModal({ team: null })} disabled={!!full} title={full ?? undefined}>+ Nuevo equipo</Btn>}
+        {canManage && <Btn onClick={() => setModal({ team: null })} disabled={!!full} title={full ?? undefined}>{L('+ Nuevo equipo')}</Btn>}
         {canManage && full && <p data-testid="plan-fixed" className="basis-full text-right text-xs text-muted">{canManage && full}</p>}
       </div>
 
@@ -168,15 +168,15 @@ export default function TeamsPage() {
         <div role="alert" className="bg-err-light border border-err/20 rounded-md px-4 py-3 text-sm text-err">{notice}</div>
       )}
 
-      {loading && <p className="text-sm text-muted">Cargando…</p>}
+      {loading && <p className="text-sm text-muted">{L('Cargando…')}</p>}
 
       {!loading && teams.length === 0 && (
         <div className="bg-card border border-border rounded-[10px] px-8 py-14 text-center space-y-1">
-          <div className="text-sm font-medium text-strong">Todavía no hay equipos</div>
+          <div className="text-sm font-medium text-strong">{L('Todavía no hay equipos')}</div>
           <div className="text-sm text-muted">
             {canManage
-              ? 'Creá el primero y asignale una política; después sumá personas y agentes.'
-              : 'Una persona con rol de administración tiene que crearlos.'}
+              ? L('Crea el primero y asígnale una política; después agrega personas y agentes.')
+              : L('Una persona con rol de administración tiene que crearlos.')}
           </div>
         </div>
       )}
@@ -202,21 +202,21 @@ export default function TeamsPage() {
                     </div>
                     {team.policy_name
                       ? <span className="text-xs text-default border border-border rounded px-2 py-0.5">{team.policy_name}</span>
-                      : <span className="text-xs text-warn border border-warn/30 rounded px-2 py-0.5">Sin política: el gateway rechaza sus pedidos</span>}
+                      : <span className="text-xs text-warn border border-warn/30 rounded px-2 py-0.5">{L('Sin política: el gateway rechaza sus pedidos')}</span>}
                   </div>
                   {(canManage || canBudget) && (
                     <div className="flex flex-wrap items-center gap-1">
                       <button type="button" onClick={() => setModal({ team })} className={action}>
-                        {canManage ? 'Editar' : 'Presupuesto'}
+                        {canManage ? L('Editar') : L('Presupuesto')}
                       </button>
                       {canManage && (
                         <button
                           type="button" onClick={() => remove(team)}
                           disabled={!empty}
-                          title={empty ? undefined : 'Mové sus personas y agentes a otro equipo primero'}
+                          title={empty ? undefined : L('Mueve sus personas y agentes a otro equipo primero')}
                           className={`${action} !text-err hover:!bg-err-light`}
                         >
-                          Eliminar
+                          {L('Eliminar')}
                         </button>
                       )}
                     </div>
@@ -224,10 +224,10 @@ export default function TeamsPage() {
                 </div>
 
                 <div className="px-5 py-4 border-t border-border grid grid-cols-2 sm:grid-cols-4 gap-4">
-                  <Metric label="Requests del mes">{nf(team.requests_month)}</Metric>
-                  <Metric label="Tokens">{formatTokens(tokens)}</Metric>
-                  <Metric label="Costo estimado">{formatCost(spent)}</Metric>
-                  <Metric label="Personas · agentes">
+                  <Metric label={L('Requests del mes')}>{nf(team.requests_month)}</Metric>
+                  <Metric label={L('Tokens')}>{formatTokens(tokens)}</Metric>
+                  <Metric label={L('Costo estimado')}>{formatCost(spent)}</Metric>
+                  <Metric label={L('Personas · agentes')}>
                     {nf(team.total_users)} · {nf(team.agents)}
                   </Metric>
                 </div>
@@ -235,27 +235,27 @@ export default function TeamsPage() {
                 {(quota > 0 || budget > 0) && (
                   <div className="px-5 py-4 border-t border-border grid gap-4 md:grid-cols-2">
                     {quota > 0 && (
-                      <Meter label="Cuota de tokens" used={tokens} limit={quota} format={formatTokens}
-                             note="La aplica el gateway: al llegar al 100 % rechaza los pedidos hasta el mes siguiente." />
+                      <Meter label={L('Cuota de tokens')} used={tokens} limit={quota} format={formatTokens}
+                             note={L('La aplica el gateway: al llegar al 100 % rechaza los pedidos hasta el mes siguiente.')} />
                     )}
                     {budget > 0 && (
-                      <Meter label={own ? 'Presupuesto del equipo' : 'Presupuesto de la política'} used={spent} limit={budget}
+                      <Meter label={own ? L('Presupuesto del equipo') : L('Presupuesto de la política')} used={spent} limit={budget}
                              format={formatCost} formatLimit={formatCostCompact}
                              note={team.budget_enforced
-                               ? 'La aplica el gateway: al llegar al 100 % rechaza los pedidos hasta el mes siguiente.'
-                               : 'Referencia para seguir el gasto; no corta pedidos.'} />
+                               ? L('La aplica el gateway: al llegar al 100 % rechaza los pedidos hasta el mes siguiente.')
+                               : L('Referencia para seguir el gasto; no corta pedidos.')} />
                     )}
                   </div>
                 )}
 
                 <div className="px-5 py-3 border-t border-border flex flex-wrap items-center gap-1.5 text-xs">
-                  <span className="text-muted mr-1">Modelos</span>
+                  <span className="text-muted mr-1">{L('Modelos')}</span>
                   {!team.policy_name
-                    ? <span className="text-muted">ninguno</span>
+                    ? <span className="text-muted">{L('ninguno')}</span>
                     : models === null
-                      ? <span className="text-default">todos los del catálogo</span>
+                      ? <span className="text-default">{L('todos los del catálogo')}</span>
                       : models.length === 0
-                        ? <span className="text-warn">ninguno permitido</span>
+                        ? <span className="text-warn">{L('ninguno permitido')}</span>
                         : models.map(m => (
                             <span key={m} className="font-mono text-default border border-border rounded px-2 py-0.5">{m}</span>
                           ))}

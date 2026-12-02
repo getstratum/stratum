@@ -6,13 +6,13 @@ may use, and how many tokens per month.
 
 ## Teams
 
-- Owners and Admins create teams from **Equipos** (`POST /api/teams`), rename
+- Owners and Admins create teams from **Equipos** (`POST /api/v1/teams`), rename
   them and change their policy. Names are unique within the organization,
   ignoring case.
 - A team without a policy is refused by gateways (`no_policy`): create the
   policy first, or assign one right after creating the team.
 - A team is deleted only when it is empty: people and agents are moved to
-  another team first (`DELETE /api/teams/:id` answers 409 and says how many
+  another team first (`DELETE /api/v1/teams/{id}` answers 409 and says how many
   are left). Its alerts are deleted with it; its usage history stays, and the
   console counts it as "Equipo eliminado". Gateways drop the team on their
   next sync.

@@ -6,6 +6,7 @@
  */
 
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
+import { L } from './i18n.js'
 
 function key() {
   const hex = process.env.STRATUM_ENCRYPTION_KEY
@@ -22,7 +23,7 @@ export function encryptSecret(plaintext) {
 
 export function decryptSecret(stored) {
   const [ivHex, b64] = String(stored).split(':')
-  if (!ivHex || b64 === undefined) throw new Error('Invalid encrypted format')
+  if (!ivHex || b64 === undefined) throw new Error(L('Invalid encrypted format'))
   const data = Buffer.from(b64, 'base64')
   const decipher = createDecipheriv('aes-256-gcm', key(), Buffer.from(ivHex, 'hex'))
   decipher.setAuthTag(data.subarray(-16))

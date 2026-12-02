@@ -7,12 +7,13 @@ import TeamsTable  from '../components/TeamsTable'
 import RequestsLog from '../components/RequestsLog'
 import DateFilter  from '../components/DateFilter'
 import { ProviderChart, ModelChart } from '../components/AnalyticsCharts'
+import { L, tr, intlLocale, M } from '../lib/i18n.js'
 
-const TABS = [
-  { id: 'general',   label: 'General' },
-  { id: 'providers', label: 'Por proveedor' },
-  { id: 'models',    label: 'Por modelo' },
-]
+const TABS = tr([
+  { id: 'general',   label: M('General') },
+  { id: 'providers', label: M('Por proveedor') },
+  { id: 'models',    label: M('Por modelo') },
+])
 
 function defaultPeriod() {
   const n = new Date()
@@ -28,7 +29,7 @@ function buildQuery(range) {
 function periodLabel(range) {
   if (range.period) {
     const [y, m] = range.period.split('-')
-    return new Date(y, m-1, 1).toLocaleDateString('es-UY', { month: 'long', year: 'numeric' })
+    return new Date(y, m-1, 1).toLocaleDateString(intlLocale(), { month: 'long', year: 'numeric' })
   }
   if (range.from && range.to) return `${range.from} → ${range.to}`
   return ''
@@ -69,7 +70,7 @@ export default function OverviewPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-[26px] font-semibold text-strong tracking-tight">Inicio</h1>
+          <h1 className="text-[26px] font-semibold text-strong tracking-tight">{L('Inicio')}</h1>
           <p className="text-sm text-muted mt-0.5 first-letter:uppercase">{periodLabel(range)}</p>
         </div>
         <DateFilter value={range} onChange={r => setRange(r)} />
@@ -93,11 +94,11 @@ export default function OverviewPage() {
       </div>
 
       {loading && (
-        <div className="text-center text-muted text-sm py-16">Cargando…</div>
+        <div className="text-center text-muted text-sm py-16">{L('Cargando…')}</div>
       )}
 
       {!loading && !stats && (
-        <div className="text-center text-muted text-sm py-16">No se pudo cargar el resumen. Probá de nuevo en un momento.</div>
+        <div className="text-center text-muted text-sm py-16">{L('No se pudo cargar el resumen. Vuelve a intentarlo en un momento.')}</div>
       )}
 
       {!loading && stats && (
@@ -120,10 +121,10 @@ export default function OverviewPage() {
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-xs font-semibold text-muted uppercase tracking-widest">
-                    Últimos requests
+                    {L('Últimos requests')}
                   </span>
                   <a href="/logs" className="text-xs text-accent hover:text-accent-hover font-medium">
-                    Ver todos →
+                    {L('Ver todos →')}
                   </a>
                 </div>
                 <RequestsLog logs={logs} />

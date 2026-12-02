@@ -13,19 +13,21 @@
 export const dynamic = 'force-dynamic'
 import { getDb } from '../../../../lib/db.js'
 import { publicRoute, readJson, json, notFound } from '../../../../lib/route.js'
+import { startSignIn } from '../../../../lib/signin.js'
 import { verifyPassword, needsRehash, hashPassword } from '../../../../lib/password.js'
 import { reserveAttempt, recordFailure, recordSuccess, INVALID } from '../../../../lib/login.js'
 import { startChallenge, beginSetup } from '../../../../lib/mfa.js'
 import { qrSvg } from '../../../../lib/qr.js'
-import { audit } from '../../../../lib/audit.js'
+import { audit, clientIp } from '../../../../lib/audit.js'
 import { loadInteraction, finishInteraction, appUser, EXPIRED, NO_APPS } from '../../../../lib/oidc.js'
 import { passwordRefused } from '../../../../lib/sso.js'
+import { L } from '../../../../lib/i18n.js'
 
 export const POST = publicRoute(async (req) => {
   const db = getDb()
   const body = await readJson(req)
   const interaction = await loadInteraction(db, body.i)
-  if (!interaction) throw notFound(EXPIRED)
+  if (!interaction) throw notFound(L(EXPIRED))
 
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
   const { rows: [u] } = await db.query(
@@ -41,8 +43,8 @@ export const POST = publicRoute(async (req) => {
       details: { reason },
     })
     // With the right password the person learns why; before it, nobody does.
-    if (reason === 'no_app_access') return json({ error: 'no_app_access', message: NO_APPS }, 403)
-    return json({ error: 'invalid_credentials', message: INVALID }, 401)
+    if (reason === 'no_app_access') return json({ error: 'no_app_access', message: L(NO_APPS) }, 403)
+    return json({ error: 'invalid_credentials', message: L(INVALID) }, 401)
   }
   if (!u) return refuse('unknown_email')
   if (!reserved) return refuse('locked')
@@ -60,7 +62,7 @@ export const POST = publicRoute(async (req) => {
       req, orgId: interaction.org_id, actor: u.email, action: 'app.login', result: 'failed',
       targetType: 'oidc_client', targetId: interaction.client_id, details: { reason: 'sso_required' },
     })
-    return json({ error: 'sso_required', message: 'Tu organización ingresa con su proveedor de identidad: usá «Entrar con SSO».' }, 401)
+    return json({ error: 'sso_required', message: L('Tu organización ingresa con su proveedor de identidad: usa «Entrar con SSO».') }, 401)
   }
 
   if (needsRehash(u.password_hash)) {
@@ -82,10 +84,12 @@ export const POST = publicRoute(async (req) => {
 
   if (!await recordSuccess(db, u.id)) return refuse('locked')
   const redirect = await finishInteraction(db, interaction, u.id, ['pwd'])
-  if (!redirect) throw notFound(EXPIRED)
+  if (!redirect) throw notFound(L(EXPIRED))
   await audit(db, {
     req, orgId: interaction.org_id, actor: u.email, action: 'app.login',
     targetType: 'oidc_client', targetId: interaction.client_id, details: { amr: ['pwd'] },
   })
-  return json({ redirect })
+  const res = json({ redirect })
+  await startSignIn(db, req, res, { userId: u.id, orgId: interaction.org_id, amr: ['pwd'], ip: clientIp(req) })
+  return res
 })

@@ -7,4 +7,4 @@ export const GET = publicRoute(async () => {
   const iss = issuer()
   if (!iss) return json({ error: 'not_found', message: 'OIDC is off: set STRATUM_CONSOLE_URL.' }, 404)
   return json(discovery(iss))
-})
+}, { integration: true })

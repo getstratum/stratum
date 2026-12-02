@@ -6,31 +6,11 @@
 import { useState, useEffect, useCallback } from 'react'
 import Modal, { Field, Input, Btn } from '../../components/Modal'
 import { usePermissions } from '../../components/usePermissions'
+import { L, intlLocale } from '../../lib/i18n.js'
+import { SCOPE_LABEL } from '../../components/scopeLabels.js'
 
-// What each permission lets a token do, in words.
-const SCOPE_LABEL = {
-  'users.read':      'Ver usuarios',
-  'users.manage':    'Dar de alta, modificar y desactivar usuarios (nunca Owners, contraseñas ni keys de personas)',
-  'keys.manage':     'Crear agentes y rotar sus keys',
-  'teams.read':      'Ver equipos',
-  'teams.manage':    'Crear y modificar equipos',
-  'teams.budget':    'Cambiar presupuestos de equipos',
-  'policies.read':   'Ver políticas',
-  'policies.manage': 'Crear y modificar políticas',
-  'alerts.read':     'Ver alertas',
-  'alerts.manage':   'Crear y modificar alertas',
-  'models.read':     'Ver modelos',
-  'models.manage':   'Modificar el catálogo de modelos',
-  'providers.read':  'Ver proveedores (sin sus claves)',
-  'gateways.read':   'Ver gateways',
-  'apps.read':       'Ver aplicaciones',
-  'sso.read':        'Ver el ingreso con SSO',
-  'usage.read':      'Ver consumo',
-  'logs.read':       'Ver requests',
-  'audit.read':      'Ver la auditoría',
-}
 
-const day = (t) => (t ? new Date(t).toLocaleDateString('es-UY', { day: 'numeric', month: 'short', year: 'numeric' }) : '—')
+const day = (t) => (t ? new Date(t).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '—')
 
 function Reveal({ token, value, onClose }) {
   const [copied, setCopied] = useState(false)
@@ -42,20 +22,19 @@ function Reveal({ token, value, onClose }) {
     } catch { /* stays selectable */ }
   }
   return (
-    <Modal title={`Token «${token.name}»`} onClose={onClose} width="max-w-md">
+    <Modal title={L('Token «{name}»', { name: token.name })} onClose={onClose} width="max-w-md">
       <div className="space-y-4">
         <p className="text-sm text-muted">
-          Es la única vez que se muestra. Guardalo en el gestor de secretos de la automatización que lo va a usar:
-          va en el encabezado <code className="font-mono">Authorization: Bearer …</code>.
+          {L('Es la única vez que se muestra. Guárdalo en el gestor de secretos de la automatización que lo va a usar: va en el encabezado')} <code className="font-mono">Authorization: Bearer …</code>.
         </p>
         <div className="flex gap-2">
           <code data-testid="revealed-token" className="flex-1 bg-app border border-border rounded-md px-3 py-2 font-mono text-xs text-strong break-all select-all">{value}</code>
           <button type="button" onClick={copy}
             className="flex-shrink-0 min-h-[40px] bg-card border border-border-strong rounded-md px-3 text-xs text-strong">
-            {copied ? 'Copiado' : 'Copiar'}
+            {copied ? L('Copiado') : L('Copiar')}
           </button>
         </div>
-        <Btn variant="secondary" onClick={onClose} className="w-full">Ya lo guardé, cerrar</Btn>
+        <Btn variant="secondary" onClick={onClose} className="w-full">{L('Ya lo guardé, cerrar')}</Btn>
       </div>
     </Modal>
   )
@@ -77,20 +56,20 @@ function NewToken({ scopes, choices, onSave, onClose }) {
         body: JSON.stringify({ name, scopes: picked, expiresInDays: days }),
       })
       const d = await res.json()
-      if (!res.ok) { setError(d.message ?? 'No se pudo crear.'); return }
+      if (!res.ok) { setError(d.message ?? L('No se pudo crear.')); return }
       onSave(d)
-    } catch { setError('No se pudo conectar con la consola.') }
+    } catch { setError(L('No se pudo conectar con la consola.')) }
     finally { setSaving(false) }
   }
 
   return (
-    <Modal title="Nuevo token de servicio" onClose={onClose}>
+    <Modal title={L('Nuevo token de servicio')} onClose={onClose}>
       <div className="space-y-4">
-        <Field label="Nombre *" hint="Lo que lo usa: aparece así en Auditoría, como «token:nombre».">
+        <Field label={L('Nombre *')} hint={L('Lo que lo usa: aparece así en Auditoría, como «token:nombre».')}>
           <Input value={name} onChange={e => setName(e.target.value)} placeholder="terraform" autoFocus />
         </Field>
         <fieldset className="space-y-1.5">
-          <legend className="text-xs font-medium text-default mb-1">Permisos *</legend>
+          <legend className="text-xs font-medium text-default mb-1">{L('Permisos *')}</legend>
           <div className="max-h-64 overflow-y-auto space-y-1.5 pr-1">
             {scopes.map(s => (
               <label key={s} className="flex items-start gap-2.5 text-sm text-default">
@@ -100,17 +79,17 @@ function NewToken({ scopes, choices, onSave, onClose }) {
             ))}
           </div>
         </fieldset>
-        <Field label="Vence en">
+        <Field label={L('Vence en')}>
           <select value={days} onChange={e => setDays(Number(e.target.value))}
             className="w-full h-10 bg-raised border border-border rounded-md px-3 text-sm text-strong">
-            {choices.map(d => <option key={d} value={d}>{d} días</option>)}
+            {choices.map(d => <option key={d} value={d}>{L('{d} días', { d })}</option>)}
           </select>
         </Field>
         {error && <p role="alert" className="text-xs text-err">{error}</p>}
         <div className="flex gap-2 pt-1">
-          <Btn variant="secondary" onClick={onClose} className="flex-1">Cancelar</Btn>
+          <Btn variant="secondary" onClick={onClose} className="flex-1">{L('Cancelar')}</Btn>
           <Btn onClick={submit} disabled={saving || !name.trim() || !picked.length} className="flex-1">
-            {saving ? 'Creando…' : 'Crear token'}
+            {saving ? L('Creando…') : L('Crear token')}
           </Btn>
         </div>
       </div>
@@ -132,9 +111,9 @@ export default function ServiceTokensPage() {
   useEffect(() => { load() }, [load])
 
   async function revoke(t) {
-    if (!window.confirm(`¿Revocar «${t.name}»? Lo que lo use deja de funcionar ya.`)) return
+    if (!window.confirm(L('¿Revocar «{name}»? Lo que lo use deja de funcionar ya.', { name: t.name }))) return
     const res = await fetch(`/api/service-tokens/${t.id}`, { method: 'DELETE' })
-    if (!res.ok) window.alert((await res.json()).message ?? 'No se pudo revocar.')
+    if (!res.ok) window.alert((await res.json()).message ?? L('No se pudo revocar.'))
     load()
   }
 
@@ -143,21 +122,19 @@ export default function ServiceTokensPage() {
     <div className="px-4 py-6 md:px-10 md:py-8 max-w-screen-xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-[26px] font-semibold text-strong tracking-tight">Tokens de servicio</h1>
+          <h1 className="text-[26px] font-semibold text-strong tracking-tight">{L('Tokens de servicio')}</h1>
           <p className="text-sm text-muted max-w-2xl">
-            Para automatizar la consola desde scripts, Terraform o un servicio que da de alta personas. Cada token tiene
-            solo los permisos que le des, vence en un año como máximo y queda en Auditoría con su nombre. No inicia
-            sesión, no define contraseñas, no crea Owners ni otros tokens.
+            {L('Para automatizar la consola desde scripts, Terraform o un servicio que da de alta personas. Cada token tiene solo los permisos que le des, vence en un año como máximo y queda en Auditoría con su nombre. No inicia sesión, no define contraseñas, no crea Owners ni otros tokens.')}
           </p>
         </div>
-        {canManage && data && <Btn onClick={() => setCreating(true)}>+ Nuevo token</Btn>}
+        {canManage && data && <Btn onClick={() => setCreating(true)}>{L('+ Nuevo token')}</Btn>}
       </div>
 
       <div className="bg-card border border-border rounded-[10px] divide-y divide-border">
         {!data ? (
-          <p className="px-5 py-8 text-sm text-muted">Cargando…</p>
+          <p className="px-5 py-8 text-sm text-muted">{L('Cargando…')}</p>
         ) : data.tokens.length === 0 ? (
-          <p className="px-5 py-8 text-sm text-muted">Todavía no hay tokens.</p>
+          <p className="px-5 py-8 text-sm text-muted">{L('Todavía no hay tokens.')}</p>
         ) : data.tokens.map(t => {
           const expired = new Date(t.expires_at).getTime() <= now
           const off = t.revoked_at || expired
@@ -167,20 +144,20 @@ export default function ServiceTokensPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-semibold text-strong">{t.name}</span>
                   <code className="text-xs font-mono text-muted">{t.token_prefix}…</code>
-                  {t.revoked_at && <span className="text-xs text-warn">revocado</span>}
-                  {!t.revoked_at && expired && <span className="text-xs text-warn">vencido</span>}
+                  {t.revoked_at && <span className="text-xs text-warn">{L('revocado')}</span>}
+                  {!t.revoked_at && expired && <span className="text-xs text-warn">{L('vencido')}</span>}
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {t.scopes.map(s => <span key={s} className="text-xs text-default border border-border rounded px-2 py-0.5 font-mono">{s}</span>)}
                 </div>
                 <div className="text-xs text-muted">
-                  Creado el {day(t.created_at)}{t.created_by_email ? ` por ${t.created_by_email}` : ''} · vence el {day(t.expires_at)} ·
-                  {t.last_used_at ? ` usado por última vez el ${day(t.last_used_at)}` : ' nunca usado'}
+                  {L('Creado el')} {day(t.created_at)}{t.created_by_email ? ' ' + L('por {email}', { email: t.created_by_email }) : ''} {L('· vence el')} {day(t.expires_at)} ·
+                  {t.last_used_at ? L(' usado por última vez el {last_used_at}', { last_used_at: day(t.last_used_at) }) : L(' nunca usado')}
                 </div>
               </div>
               {canManage && !t.revoked_at && (
                 <button type="button" onClick={() => revoke(t)}
-                  className="min-h-[36px] px-2.5 rounded-md text-[13px] text-err hover:bg-err-light">Revocar</button>
+                  className="min-h-[36px] px-2.5 rounded-md text-[13px] text-err hover:bg-err-light">{L('Revocar')}</button>
               )}
             </div>
           )

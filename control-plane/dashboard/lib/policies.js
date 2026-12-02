@@ -7,11 +7,12 @@ import { describe } from './providers.js'
 import { defaultModelField } from './default-model.js'
 import { mcpToolsField } from './mcp.js'
 import { CONTENT_ACTIONS } from './sensitive.js'
+import { L } from './i18n.js'
 
 function optionalNumber(v, label, { integer = false } = {}) {
   if (v === undefined || v === null) return undefined
   const n = Number(v)
-  if (!Number.isFinite(n) || n < 0 || (integer && !Number.isInteger(n))) throw badRequest(`${label} inválido.`)
+  if (!Number.isFinite(n) || n < 0 || (integer && !Number.isInteger(n))) throw badRequest(L('{label} inválido.', { label }))
   return n
 }
 
@@ -26,7 +27,7 @@ export const PEOPLE_INSTRUCTIONS_MAX = 2000
  * block: refused, 403 sensitive_data_detected.
  */
 function contentAction(v, label) {
-  if (!CONTENT_ACTIONS.includes(v)) throw badRequest(`${label}: off, log, redact o block.`)
+  if (!CONTENT_ACTIONS.includes(v)) throw badRequest(L('{label}: off, log, redact o block.', { label }))
   return v
 }
 
@@ -34,23 +35,23 @@ function contentAction(v, label) {
 export function policyFields(body) {
   const out = {}
   if (body.name !== undefined) {
-    if (typeof body.name !== 'string' || !body.name.trim()) throw badRequest('Nombre inválido.')
+    if (typeof body.name !== 'string' || !body.name.trim()) throw badRequest(L('Nombre inválido.'))
     out.name = body.name.trim().slice(0, 255)
   }
   if (body.allowedModels !== undefined) {
     if (!Array.isArray(body.allowedModels) || body.allowedModels.some(m => typeof m !== 'string' || !m || m.length > 200)) {
-      throw badRequest('allowedModels tiene que ser una lista de nombres de modelo.')
+      throw badRequest(L('allowedModels tiene que ser una lista de nombres de modelo.'))
     }
     out.allowedModels = [...new Set(body.allowedModels)]
   }
   if (body.allowAllModels !== undefined) {
-    if (typeof body.allowAllModels !== 'boolean') throw badRequest('allowAllModels tiene que ser true o false.')
+    if (typeof body.allowAllModels !== 'boolean') throw badRequest(L('allowAllModels tiene que ser true o false.'))
     out.allowAllModels = body.allowAllModels
   }
   // Gateways refuse the teams' requests once the month's spend reaches the
   // budget (from 0.3); off, the budget is a reference.
   if (body.budgetEnforced !== undefined) {
-    if (typeof body.budgetEnforced !== 'boolean') throw badRequest('budgetEnforced tiene que ser true o false.')
+    if (typeof body.budgetEnforced !== 'boolean') throw badRequest(L('budgetEnforced tiene que ser true o false.'))
     out.budgetEnforced = body.budgetEnforced
   }
   // null: every provider configured in the organization.
@@ -60,15 +61,15 @@ export function policyFields(body) {
     } else if (!Array.isArray(body.allowedProviders) || body.allowedProviders.length === 0 ||
                body.allowedProviders.some(p => !describe(p))) {
       // Empty is refused: gateways read an empty list as "all".
-      throw badRequest('allowedProviders tiene que ser una lista de proveedores, o null para todos.')
+      throw badRequest(L('allowedProviders tiene que ser una lista de proveedores, o null para todos.'))
     } else {
       out.allowedProviders = [...new Set(body.allowedProviders)]
     }
   }
   // null: no limit. Gateways lower requests that ask for more (from 0.3).
   out.maxTokensPerRequest = body.maxTokensPerRequest === null || body.maxTokensPerRequest === ''
-    ? null : optionalNumber(body.maxTokensPerRequest, 'Máximo de tokens por pedido', { integer: true })
-  if (out.maxTokensPerRequest === 0) throw badRequest('Máximo de tokens por pedido inválido: vacío para no limitar.')
+    ? null : optionalNumber(body.maxTokensPerRequest, L('Máximo de tokens por pedido'), { integer: true })
+  if (out.maxTokensPerRequest === 0) throw badRequest(L('Máximo de tokens por pedido inválido: vacío para no limitar.'))
   // What gateways (from 0.3) tell the model first when an application asks
   // for a person; null or empty: nothing. Plain text, kept short: every
   // request carries it as input tokens.
@@ -76,11 +77,11 @@ export function policyFields(body) {
     if (body.peopleInstructions === null) {
       out.peopleInstructions = null
     } else if (typeof body.peopleInstructions !== 'string') {
-      throw badRequest('Instrucciones para personas inválidas.')
+      throw badRequest(L('Instrucciones para personas inválidas.'))
     } else {
       const text = body.peopleInstructions.replace(/\r\n/g, '\n').trim()
       if (text.length > PEOPLE_INSTRUCTIONS_MAX) {
-        throw badRequest(`Las instrucciones para personas tienen hasta ${PEOPLE_INSTRUCTIONS_MAX} caracteres.`)
+        throw badRequest(L('Las instrucciones para personas tienen hasta {PEOPLE_INSTRUCTIONS_MAX} caracteres.', { PEOPLE_INSTRUCTIONS_MAX }))
       }
       out.peopleInstructions = text || null
     }
@@ -89,12 +90,12 @@ export function policyFields(body) {
   // Whether the policy can use it is checked against the organization
   // (lib/default-model.js) where the policy is saved.
   if (body.defaultModel !== undefined) out.defaultModel = defaultModelField(body.defaultModel)
-  if (body.piiAction !== undefined) out.piiAction = contentAction(body.piiAction, 'Datos personales')
-  if (body.dlpAction !== undefined) out.dlpAction = contentAction(body.dlpAction, 'Credenciales')
+  if (body.piiAction !== undefined) out.piiAction = contentAction(body.piiAction, L('Datos personales'))
+  if (body.dlpAction !== undefined) out.dlpAction = contentAction(body.dlpAction, L('Credenciales'))
   // MCP tools its teams may call, "server/*" or "server/tool" (ADR-0016).
   if (body.mcpTools !== undefined) out.mcpTools = mcpToolsField(body.mcpTools)
-  out.monthlyTokenQuota   = optionalNumber(body.monthlyTokenQuota, 'Cuota mensual de tokens', { integer: true })
-  out.monthlyBudgetUsd    = optionalNumber(body.monthlyBudgetUsd, 'Presupuesto mensual')
+  out.monthlyTokenQuota   = optionalNumber(body.monthlyTokenQuota, L('Cuota mensual de tokens'), { integer: true })
+  out.monthlyBudgetUsd    = optionalNumber(body.monthlyBudgetUsd, L('Presupuesto mensual'))
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k]  // null stays: it means "all"
   return out
 }

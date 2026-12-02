@@ -1,3 +1,4 @@
+import { L } from './i18n.js'
 /**
  * lib/authz.js — the console's roles and what each one may do.
  *
@@ -24,6 +25,8 @@ export const PERMISSIONS = {
   'org.read':          { owner: 'org', admin: 'org', team_manager: 'org', auditor: 'org' },
   // "Mi organización": its plan, limits and usage against them (ADR-0020)
   'org.plan.read':     { owner: 'org', admin: 'org', auditor: 'org' },
+  // Its settings: the language of whoever has not chosen one (migration 055)
+  'org.manage':        { owner: 'org', admin: 'org' },
 
   // People and agents
   'users.read':        ALL,
@@ -52,6 +55,9 @@ export const PERMISSIONS = {
   'sso.manage':        { owner: 'org' },
   'models.read':       ALL,
   'models.manage':     { owner: 'org', admin: 'org' },
+  // Webhooks: events of the organization POSTed to URLs (lib/webhooks.js)
+  'webhooks.read':     { owner: 'org', admin: 'org', auditor: 'org' },
+  'webhooks.manage':   { owner: 'org', admin: 'org' },
 
   // Usage and records
   'usage.read':        ALL,
@@ -65,7 +71,7 @@ export const PERMISSIONS = {
 /** The scope `role` has for `permission`, or null. */
 export function scopeFor(role, permission) {
   const p = PERMISSIONS[permission]
-  if (!p) throw new Error(`unknown permission: ${permission}`)
+  if (!p) throw new Error(L('unknown permission: {permission}', { permission }))
   return p[role] ?? null
 }
 

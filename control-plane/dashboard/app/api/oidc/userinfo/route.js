@@ -26,8 +26,8 @@ export const GET = publicRoute(async (req) => {
   return NextResponse.json({
     sub: user.id,
     ...(scope.includes('email') ? { email: user.email } : {}),
-    ...(scope.includes('profile') ? { name: user.name || user.email } : {}),
+    ...(scope.includes('profile') ? { name: user.name || user.email, locale: user.locale } : {}),
     org_id: user.org_id,
     team_id: user.team_id ?? null,
   }, { headers: { 'Cache-Control': 'no-store' } })
-})
+}, { integration: true })

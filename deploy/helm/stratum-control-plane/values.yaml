@@ -7,6 +7,22 @@
 
 replicaCount: 2
 
+# One replica, for a demo or a test installation only (the umbrella chart's
+# values-demo.yaml and values-nonprod.yaml): the chart otherwise refuses
+# fewer than 2. The gateways keep serving while it restarts.
+allowSingleReplica: false
+
+# OpenShift, or any platform that assigns each namespace's user and group
+# (the restricted-v2 security context constraint): the containers ask for
+# no fixed user or group. The umbrella chart sets global.openshift.
+global:
+  openshift: false
+  # In the umbrella chart: with console.publicUrl empty, the console's
+  # address is <scheme>://<hosts.console>, or consola.<domain>.
+  domain: ""
+  scheme: https
+  hosts: {}
+
 image:
   repository: ghcr.io/getstratum/stratum-control-plane
   # Defaults to the chart's appVersion.
@@ -72,6 +88,47 @@ console:
     intervalSeconds: 300
     webhookHosts: hooks.slack.com
     from: ""
+  # The API v1 for integrations (docs/console/api-v1.md): requests a minute
+  # per credential, in windows of 60 s; 0 turns the limit off.
+  api:
+    ratePerMinute: 600
+  # Signed webhooks (docs/console/webhooks.md): the console posts only to
+  # public addresses over https. allowNetworks: CIDRs of your own network
+  # it may also post to (comma-separated, e.g. "10.20.0.0/16"); allowHttp:
+  # plain http too (only inside your network). With a NetworkPolicy, port
+  # 443 is open; other ports go in networkPolicy.consoleEgressPorts.
+  webhooks:
+    allowNetworks: ""
+    allowHttp: false
+  # OAuth clients (docs/console/api-v1.md): what the audit log records of
+  # the tokens they ask for. denied: only the refusals; all: every token
+  # too (one every 15 minutes per client, about a hundred a day each).
+  oauth:
+    auditTokens: denied
+
+# The organization's figures for Prometheus: GET /api/v1/metrics with a
+# service token (docs/console/metrics.md). With the Prometheus Operator, a
+# ServiceMonitor; the token in a Secret of this namespace (usage.read, and
+# gateways.read, alerts.read, users.read for the rest of the figures).
+metrics:
+  serviceMonitor:
+    enabled: false
+    interval: 60s
+    labels: {}
+    tokenSecret:
+      name: ""
+      key: token
+
+# Valkey (or Redis), for what the console's replicas count together: the
+# API v1's rate limit. The gateways' own (gateway.quota.valkey) works. The
+# password goes in existingSecret as STRATUM_VALKEY_PASSWORD (or the whole
+# URL as STRATUM_VALKEY_URL there). Without it each replica counts on its
+# own; while it does not answer, too. Nothing else depends on it.
+valkey:
+  url: ""   # redis://host:6379/0, or rediss:// with TLS
+  keyPrefix: stratum
+  # With rediss:// and a private CA: a ConfigMap whose key ca.crt holds it.
+  caConfigMap: ""
 
 extraEnv: []
 extraEnvFrom: []

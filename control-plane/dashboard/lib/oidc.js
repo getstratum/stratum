@@ -24,6 +24,9 @@
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, timingSafeEqual, verify } from 'node:crypto'
 import { encryptSecret, decryptSecret } from './secrets.js'
 import { badRequest } from './route.js'
+import { effectiveLocale } from './locale.js'
+import { L, M } from './i18n.js'
+import { SCOPES as API_SCOPES } from './service-token-scopes.js'
 
 export const INTERACTION_MINUTES = 10
 export const CODE_SECONDS = 60
@@ -33,9 +36,9 @@ export const CODE_SECONDS = 60
 export const CODE_SECONDS_AFTER_SETUP = 600
 export const TOKEN_SECONDS = 300
 export const SCOPES = ['openid', 'profile', 'email']
-export const EXPIRED = 'El ingreso venció o no existe. Volvé a la aplicación y empezá de nuevo.'
+export const EXPIRED = M('El ingreso venció o no existe. Vuelve a la aplicación y empieza de nuevo.')
 // After the right password, so it tells the person nothing a stranger could use.
-export const NO_APPS = 'Tu cuenta no tiene acceso a las aplicaciones de la organización. Pedíselo a un Owner o Admin.'
+export const NO_APPS = M('Tu cuenta no tiene acceso a las aplicaciones de la organización. Pídeselo a un Owner o Admin.')
 
 const sha256 = (v) => createHash('sha256').update(v).digest('hex')
 const b64url = (buf) => Buffer.from(buf).toString('base64url')
@@ -60,15 +63,21 @@ export function discovery(iss) {
     token_endpoint: `${iss}/api/oidc/token`,
     userinfo_endpoint: `${iss}/api/oidc/userinfo`,
     jwks_uri: `${iss}/api/oidc/jwks`,
+    // One sign-in for the console and its applications (lib/signin.js):
+    // signing out of one ends it.
+    end_session_endpoint: `${iss}/api/oidc/logout`,
     response_types_supported: ['code'],
-    grant_types_supported: ['authorization_code'],
+    grant_types_supported: ['authorization_code', 'client_credentials'],
     subject_types_supported: ['public'],
     id_token_signing_alg_values_supported: ['RS256'],
-    token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post'],
+    // private_key_jwt: machine clients only (lib/machine-clients.js).
+    token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post', 'private_key_jwt'],
+    token_endpoint_auth_signing_alg_values_supported: ['RS256', 'PS256', 'ES256'],
     code_challenge_methods_supported: ['S256'],
-    scopes_supported: SCOPES,
+    // The API v1's scopes, for machine clients, after OpenID Connect's.
+    scopes_supported: [...SCOPES, ...API_SCOPES],
     claims_supported: ['sub', 'iss', 'aud', 'exp', 'iat', 'auth_time', 'nonce', 'amr',
-      'email', 'name', 'org_id', 'team_id'],
+      'email', 'name', 'locale', 'org_id', 'team_id'],
   }
 }
 
@@ -89,18 +98,18 @@ function isLoopback(host) {
  * for development; no fragment, no credentials. Compared exactly later.
  */
 export function redirectUriProblem(value) {
-  if (typeof value !== 'string' || value.length > 500) return 'Una dirección de retorno tiene hasta 500 caracteres.'
+  if (typeof value !== 'string' || value.length > 500) return L('Una dirección de retorno tiene hasta 500 caracteres.')
   let u
   try {
     u = new URL(value)
   } catch {
-    return `«${value}» no es una dirección válida.`
+    return L('«{value}» no es una dirección válida.', { value })
   }
-  if (u.hash || value.includes('#')) return `«${value}» no puede tener #fragmento.`
-  if (u.username || u.password) return `«${value}» no puede tener usuario ni contraseña.`
+  if (u.hash || value.includes('#')) return L('«{value}» no puede tener #fragmento.', { value })
+  if (u.username || u.password) return L('«{value}» no puede tener usuario ni contraseña.', { value })
   if (u.protocol === 'https:') return null
   if (u.protocol === 'http:' && isLoopback(u.hostname)) return null
-  return `«${value}» tiene que ser https (o http en localhost, para probar).`
+  return L('«{value}» tiene que ser https (o http en localhost, para probar).', { value })
 }
 
 // What the console shows of an application (never the secret's hash).
@@ -108,7 +117,7 @@ export const CLIENT_COLUMNS = `c.id, c.name, c.redirect_uris, c.require_mfa, c.u
 
 export function parseRedirectUris(value) {
   if (!Array.isArray(value) || value.length === 0 || value.length > 10) {
-    throw badRequest('Tiene que haber entre una y diez direcciones de retorno.')
+    throw badRequest(L('Tiene que haber entre una y diez direcciones de retorno.'))
   }
   const uris = [...new Set(value.map(v => (typeof v === 'string' ? v.trim() : v)))]
   for (const u of uris) {
@@ -130,7 +139,7 @@ export function appHome(uri) {
 
 export function parseAppName(value) {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > 100) {
-    throw badRequest('El nombre es obligatorio (hasta 100 caracteres).')
+    throw badRequest(L('El nombre es obligatorio (hasta 100 caracteres).'))
   }
   return value.trim()
 }
@@ -192,8 +201,17 @@ export async function checkAuthorize(db, q) {
   const state = q.get('state')
   const nonce = q.get('nonce')
   if ((state && state.length > 500) || (nonce && nonce.length > 500)) return back('invalid_request', 'state or nonce too long')
+  // prompt=login asks again even with a sign-in session; prompt=none never
+  // asks (login_required if it would have to). max_age: seconds since the
+  // person signed in, at most (OpenID Connect Core §3.1.2.1).
+  const prompt = (q.get('prompt') ?? '').split(' ').filter(Boolean)
+  if (prompt.includes('none') && prompt.length > 1) return back('invalid_request', 'prompt=none goes alone')
+  const rawMaxAge = q.get('max_age')
+  if (rawMaxAge != null && !/^\d{1,9}$/.test(rawMaxAge)) return back('invalid_request', 'max_age is a number of seconds')
   return {
     client,
+    prompt,
+    maxAge: rawMaxAge == null ? null : Number(rawMaxAge),
     params: {
       redirect_uri: redirectUri, state, nonce,
       scope: scope.filter(s => SCOPES.includes(s)).join(' '),
@@ -243,15 +261,24 @@ export async function loadInteraction(db, id) {
 export async function finishInteraction(db, interaction, userId, amr, ttlSeconds = CODE_SECONDS) {
   const { rowCount } = await db.query('DELETE FROM oidc_interactions WHERE id_hash = $1', [interaction.id_hash])
   if (!rowCount) return null
+  return issueCode(db, { clientId: interaction.client_id, userId, params: interaction.params, amr, ttlSeconds })
+}
+
+/**
+ * A code for `userId` to `clientId`, and where to send the browser with it.
+ * `authTime`: when the person signed in (now, unless a sign-in session of
+ * lib/signin.js is what signs them in).
+ */
+export async function issueCode(db, { clientId, userId, params, amr, authTime = null, ttlSeconds = CODE_SECONDS }) {
   const code = randomBytes(32).toString('base64url')
   await db.query('DELETE FROM oidc_codes WHERE expires_at < now() - interval \'1 hour\'')
   await db.query(
     `INSERT INTO oidc_codes (code_hash, client_id, user_id, params, amr, auth_time, expires_at)
-     VALUES ($1, $2, $3, $4, $5, now(), now() + make_interval(secs => $6))`,
-    [sha256(code), interaction.client_id, userId, interaction.params, amr, ttlSeconds])
-  const u = new URL(interaction.params.redirect_uri)
+     VALUES ($1, $2, $3, $4, $5, COALESCE($7::timestamptz, now()), now() + make_interval(secs => $6))`,
+    [sha256(code), clientId, userId, params, amr, ttlSeconds, authTime])
+  const u = new URL(params.redirect_uri)
   u.searchParams.set('code', code)
-  if (interaction.params.state) u.searchParams.set('state', interaction.params.state)
+  if (params.state) u.searchParams.set('state', params.state)
   u.searchParams.set('iss', issuer())
   return u.toString()
 }
@@ -278,12 +305,16 @@ export async function redeemCode(db, { code, client, redirectUri, verifier }) {
 /** The person as an application sees them, if they may still sign in. */
 export async function appUser(db, userId, orgId) {
   const { rows: [u] } = await db.query(
-    `SELECT u.id, u.email, u.name, u.team_id::text AS team_id, u.org_id::text AS org_id
+    `SELECT u.id, u.email, u.name, u.team_id::text AS team_id, u.org_id::text AS org_id,
+            u.locale AS user_locale, o.locale AS org_locale
        FROM users u JOIN organizations o ON o.id = u.org_id
       WHERE u.id = $1 AND u.org_id = $2 AND o.status = 'active'
         AND COALESCE(u.is_active, true) AND COALESCE(u.app_access, true)`,
     [userId, orgId])
-  return u ?? null
+  if (!u) return null
+  // The language the person chose, or else the organization's (migration 055).
+  const { user_locale: own, org_locale: org, ...rest } = u
+  return { ...rest, locale: effectiveLocale(own, org) }
 }
 
 // ── Keys and tokens ──────────────────────────────────────────────────────
@@ -362,7 +393,7 @@ export function signJwt(key, claims, typ = 'JWT') {
 }
 
 /** Claims of a token this provider signed, or null (bad signature, expired, wrong type). */
-export async function verifyJwt(db, token, { typ, aud }) {
+export async function verifyJwt(db, token, { typ, aud, allowExpired = false, anyAudience = false }) {
   if (typeof token !== 'string' || token.length > 4096) return null
   const parts = token.split('.')
   if (parts.length !== 3) return null
@@ -380,8 +411,10 @@ export async function verifyJwt(db, token, { typ, aud }) {
     Buffer.from(parts[2], 'base64url'))
   if (!ok) return null
   const now = Math.floor(Date.now() / 1000)
-  if (typeof claims.exp !== 'number' || claims.exp <= now) return null
-  if (claims.iss !== issuer() || claims.aud !== aud) return null
+  // allowExpired: an ID token handed back to sign out (RP-Initiated Logout
+  // §2) names its application even after it expired.
+  if (typeof claims.exp !== 'number' || (!allowExpired && claims.exp <= now)) return null
+  if (claims.iss !== issuer() || (!anyAudience && claims.aud !== aud)) return null
   return claims
 }
 
@@ -393,7 +426,7 @@ export async function issueTokens(db, { client, user, code }) {
   const scope = (code.params.scope ?? 'openid').split(' ')
   const profile = {
     ...(scope.includes('email') ? { email: user.email } : {}),
-    ...(scope.includes('profile') ? { name: user.name || user.email } : {}),
+    ...(scope.includes('profile') ? { name: user.name || user.email, locale: user.locale } : {}),
     org_id: user.org_id,
     team_id: user.team_id ?? null,
   }

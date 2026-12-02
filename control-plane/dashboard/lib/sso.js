@@ -24,6 +24,7 @@ import { createHash, createPublicKey, randomBytes, verify } from 'node:crypto'
 import { badRequest } from './route.js'
 import { decryptSecret } from './secrets.js'
 import { issuer as consoleIssuer } from './oidc.js'
+import { L } from './i18n.js'
 
 export const GOOGLE_ISSUER = 'https://accounts.google.com'
 export const LOGIN_MINUTES = 10
@@ -57,7 +58,7 @@ export function parseIssuer(value) {
     if (u.search || u.hash || u.username) throw new Error()
     return v
   } catch {
-    throw badRequest('El emisor tiene que ser una dirección https, sin parámetros.')
+    throw badRequest(L('El emisor tiene que ser una dirección https, sin parámetros.'))
   }
 }
 
@@ -65,10 +66,10 @@ const DOMAIN_RE = /^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,
 
 export function parseDomains(value) {
   if (!Array.isArray(value) || value.length === 0 || value.length > 20) {
-    throw badRequest('Tiene que haber entre uno y veinte dominios.')
+    throw badRequest(L('Tiene que haber entre uno y veinte dominios.'))
   }
   const out = [...new Set(value.map(d => (typeof d === 'string' ? d.trim().toLowerCase().replace(/^@/, '') : '')))]
-  for (const d of out) if (!DOMAIN_RE.test(d)) throw badRequest(`"${d}" no es un dominio.`)
+  for (const d of out) if (!DOMAIN_RE.test(d)) throw badRequest(L('"{d}" no es un dominio.', { d }))
   return out
 }
 
@@ -132,13 +133,37 @@ async function getJson(url, fetchImpl) {
   return res.json()
 }
 
+/**
+ * The same issuer, with or without a trailing slash: the console keeps it
+ * without one, and some providers write it with one (Auth0:
+ * https://<tenant>.auth0.com/), in their discovery document and in every
+ * ID token. Only the slash: the rest must match exactly.
+ */
+export const sameIssuer = (a, b) =>
+  typeof a === 'string' && typeof b === 'string' && a.replace(/\/+$/, '') === b.replace(/\/+$/, '')
+
+/**
+ * What a person setting up the provider reads when the console cannot use
+ * it: what to change, not only what failed. An issuer that is not the one
+ * the provider says (another tenant, Entra's v1 issuer, a typo) names the
+ * one to type.
+ */
+export function providerProblem(iss, err) {
+  if (err?.code === 'provider_mismatch' && typeof err.issuer === 'string') {
+    return L('El proveedor dice que su emisor es {theirs}, y en Emisor está {iss}. Escribe en Emisor exactamente el del proveedor.', { theirs: err.issuer, iss })
+  }
+  return L('No se pudo leer la configuración del proveedor en {iss}/.well-known/openid-configuration ({message}).', { iss, message: err?.message ?? '' })
+}
+
 export async function providerConfig(iss, fetchImpl = fetch) {
   const hit = S.discovery.get(iss)
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.doc
   const doc = await getJson(`${iss}/.well-known/openid-configuration`, fetchImpl)
-  if (doc.issuer !== iss) throw new SsoError('provider_mismatch', `the discovery document says its issuer is ${doc.issuer}`)
+  if (!sameIssuer(doc.issuer, iss)) {
+    throw Object.assign(new SsoError('provider_mismatch', `the discovery document says its issuer is ${doc.issuer}`), { issuer: doc.issuer })
+  }
   for (const k of ['authorization_endpoint', 'token_endpoint', 'jwks_uri']) {
-    if (typeof doc[k] !== 'string') throw new SsoError('provider_mismatch', `the discovery document has no ${k}`)
+    if (typeof doc[k] !== 'string') throw new SsoError('provider_mismatch', L('the discovery document has no {k}', { k }))
   }
   S.discovery.set(iss, { at: Date.now(), doc })
   return doc
@@ -170,28 +195,28 @@ export async function verifyIdToken(token, { iss, clientId, nonce, jwksUri, now 
     header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'))
     claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'))
   } catch {
-    throw new SsoError('bad_token', 'unreadable JWT')
+    throw new SsoError('bad_token', L('unreadable JWT'))
   }
   const alg = ALGS[header.alg]
   if (!alg) throw new SsoError('bad_token', `algorithm ${header.alg} not accepted`)
   let jwk = (await keysOf(jwksUri, fetchImpl)).find(k => k.kid === header.kid)
   if (!jwk) jwk = (await keysOf(jwksUri, fetchImpl, true)).find(k => k.kid === header.kid)
-  if (!jwk) throw new SsoError('bad_token', `unknown key ${header.kid}`)
+  if (!jwk) throw new SsoError('bad_token', L('unknown key {kid}', { kid: header.kid }))
   const key = createPublicKey({ key: jwk, format: 'jwk' })
   const signed = Buffer.from(`${parts[0]}.${parts[1]}`)
   const sig = Buffer.from(parts[2], 'base64url')
   const ok = header.alg === 'ES256'
     ? verify(alg, signed, { key, dsaEncoding: 'ieee-p1363' }, sig)
     : verify(alg, signed, key, sig)
-  if (!ok) throw new SsoError('bad_token', 'bad signature')
+  if (!ok) throw new SsoError('bad_token', L('bad signature'))
   const t = Math.floor(now / 1000)
-  if (claims.iss !== iss) throw new SsoError('bad_token', 'wrong issuer')
+  if (!sameIssuer(claims.iss, iss)) throw new SsoError('bad_token', L('wrong issuer'))
   const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud]
-  if (!aud.includes(clientId)) throw new SsoError('bad_token', 'wrong audience')
-  if (aud.length > 1 && claims.azp !== clientId) throw new SsoError('bad_token', 'wrong authorized party')
+  if (!aud.includes(clientId)) throw new SsoError('bad_token', L('wrong audience'))
+  if (aud.length > 1 && claims.azp !== clientId) throw new SsoError('bad_token', L('wrong authorized party'))
   if (typeof claims.exp !== 'number' || claims.exp + 60 < t) throw new SsoError('bad_token', 'expired')
   if (typeof claims.iat === 'number' && claims.iat - 60 > t) throw new SsoError('bad_token', 'issued in the future')
-  if (claims.nonce !== nonce) throw new SsoError('bad_token', 'wrong nonce')
+  if (claims.nonce !== nonce) throw new SsoError('bad_token', L('wrong nonce'))
   return claims
 }
 
@@ -201,7 +226,7 @@ export async function verifyIdToken(token, { iss, clientId, nonce, jwksUri, now 
  */
 export function provenEmail(claims, provider) {
   const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : ''
-  if (!email) throw new SsoError('no_email', 'the provider gave no email (scope email)')
+  if (!email) throw new SsoError('no_email', L('the provider gave no email (scope email)'))
   if (claims.email_verified !== true && claims.email_verified !== 'true') throw new SsoError('unverified_email', 'email not verified')
   const domain = domainOf(email)
   if (!provider.domains.includes(domain)) throw new SsoError('other_domain', `${domain} is not one of the provider's domains`)
@@ -220,7 +245,7 @@ export function provenEmail(claims, provider) {
  */
 export async function startSso(db, { email, interaction = null, fetchImpl = fetch }) {
   const p = await providerFor(db, email)
-  if (!p) throw new SsoError('no_provider', 'no provider for that domain')
+  if (!p) throw new SsoError('no_provider', L('no provider for that domain'))
   const cb = callbackUrl()
   if (!cb) throw new SsoError('not_configured', 'STRATUM_CONSOLE_URL is not set')
   const doc = await providerConfig(p.issuer, fetchImpl)
@@ -253,16 +278,16 @@ export async function startSso(db, { email, interaction = null, fetchImpl = fetc
  * no_email, unverified_email, other_domain, not_workspace, unknown_user).
  */
 export async function finishSso(db, { state, code, error, browser, fetchImpl = fetch }) {
-  if (typeof state !== 'string' || state.length > 200) throw new SsoError('expired', 'no state')
+  if (typeof state !== 'string' || state.length > 200) throw new SsoError('expired', L('no state'))
   const { rows: [login] } = await db.query(
     `DELETE FROM sso_logins WHERE state_hash = $1 RETURNING *, expires_at > now() AS live`, [sha256(state)])
   if (!login || !login.live) throw new SsoError('expired', 'unknown or expired state')
   if (typeof browser !== 'string' || sha256(browser) !== login.browser_hash) {
-    throw new SsoError('expired', 'started in another browser')
+    throw new SsoError('expired', L('started in another browser'))
   }
   const result = { login }
   if (error) throw Object.assign(new SsoError('provider_error', String(error).slice(0, 100)), result)
-  if (typeof code !== 'string' || !code || code.length > 4096) throw Object.assign(new SsoError('provider_error', 'no code'), result)
+  if (typeof code !== 'string' || !code || code.length > 4096) throw Object.assign(new SsoError('provider_error', L('no code')), result)
 
   const { rows: [p] } = await db.query(
     `SELECT org_id::text AS org_id, kind, issuer, client_id, client_secret_encrypted, domains

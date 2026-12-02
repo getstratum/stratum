@@ -6,7 +6,7 @@
 #   DATABASE_URL=postgres://...  control-plane/e2e/run-local.sh [playwright args]
 #
 # DATABASE_URL must point to a database with every migration applied. The
-# script changes it: it adds the demo organization (control-plane/seed/demo.sql),
+# script changes it: it adds the demo organization (deploy/helm/stratum/files/demo/seed.sql),
 # makes dev@acme.com its owner with a random password, lets the Engineering
 # policy use every model, registers a gateway and points the ollama provider
 # at the mock. Use a throwaway database.
@@ -67,13 +67,14 @@ fi
 # Gateways sync every 5 s instead of 30, so key changes show up quickly.
 ENCRYPTION_KEY="$(openssl rand -hex 32)"
 bg "$WORK/console.log" env DATABASE_URL="$DATABASE_URL" STRATUM_ENCRYPTION_KEY="$ENCRYPTION_KEY" \
+  STRATUM_WEBHOOK_ALLOW_HTTP=true STRATUM_WEBHOOK_ALLOW_NETWORKS=127.0.0.1/32 \
   STRATUM_CONSOLE_URL="$CONSOLE" SECURE_COOKIES=false STRATUM_SYNC_INTERVAL_S=5 STRATUM_MODEL_CATALOG_URL=off NEXT_TELEMETRY_DISABLED=1 \
   "$DASH/node_modules/.bin/next" start "$DASH" -p 3125
 wait_for "$CONSOLE/login" 200 "the console"
 
 # The owner, with a second factor (required for owners): the test computes
 # its codes from TOTP_SECRET, as an authenticator app would.
-psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -f "$ROOT/control-plane/seed/demo.sql" || fail "could not load the demo data"
+psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -f "$ROOT/deploy/helm/stratum/files/demo/seed.sql" || fail "could not load the demo data"
 PASSWORD="e2e-$(openssl rand -hex 12)"
 TOTP_SECRET="$(openssl rand 20 | base32 | tr -d '=\n')"
 printf '%s' "$PASSWORD" | (cd "$DASH" && DATABASE_URL="$DATABASE_URL" node scripts/stratum-admin.mjs create-owner \
@@ -122,5 +123,5 @@ log "functional test"
 cd "$HERE"
 STRATUM_E2E_CONSOLE_URL="$CONSOLE" STRATUM_E2E_GATEWAY_URL="$GATEWAY" STRATUM_E2E_IDP_URL=http://127.0.0.1:18090 \
   STRATUM_E2E_EMAIL=dev@acme.com STRATUM_E2E_PASSWORD="$PASSWORD" STRATUM_E2E_TOTP_SECRET="$TOTP_SECRET" \
-  STRATUM_E2E_SYNC_TIMEOUT_S=30 \
+  STRATUM_E2E_SYNC_TIMEOUT_S=30 STRATUM_E2E_WEBHOOK_RECEIVER=1 \
   npx playwright test "$@" || fail "functional test failed (report: control-plane/e2e/report/index.html)"

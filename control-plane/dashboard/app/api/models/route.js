@@ -27,6 +27,7 @@ import { audit } from '../../../lib/audit.js'
 import { estimate } from '../../../lib/impacts/index.js'
 import { effectiveKind, isKind, KINDS } from '../../../lib/model-kind.js'
 import { CAPABILITIES, effectiveCapabilities } from '../../../lib/model-capabilities.js'
+import { L } from '../../../lib/i18n.js'
 
 // Per 1,000 output tokens, generation time from the model's own figures.
 function perThousand(provider, model) {
@@ -92,7 +93,7 @@ const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,199}$/
 function perMillion(v, name) {
   if (v === null) return null
   if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 100000) {
-    throw badRequest(`${name}: un precio en US$ por millón de tokens, de 0 a 100000, o null para el de lista.`)
+    throw badRequest(L('{name}: un precio en US$ por millón de tokens, de 0 a 100000, o null para el de lista.', { name }))
   }
   return Math.round(v * 1e6) / 1e9 // stored per 1K tokens
 }
@@ -101,7 +102,7 @@ function perMillion(v, name) {
 function perUnit(v, name) {
   if (v === null) return null
   if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1000) {
-    throw badRequest(`${name}: un precio en US$ de 0 a 1000, o null para el de lista.`)
+    throw badRequest(L('{name}: un precio en US$ de 0 a 1000, o null para el de lista.', { name }))
   }
   return Math.round(v * 1e6) / 1e6
 }
@@ -109,20 +110,20 @@ function perUnit(v, name) {
 export const PATCH = route('models.manage', async (req, { db, session }) => {
   const body = await readJson(req)
   const { provider, model_id: modelId } = body
-  if (typeof provider !== 'string' || !/^[a-z0-9][a-z0-9-]{0,49}$/.test(provider)) throw badRequest('provider inválido.')
-  if (typeof modelId !== 'string' || !MODEL_RE.test(modelId)) throw badRequest('model_id inválido.')
+  if (typeof provider !== 'string' || !/^[a-z0-9][a-z0-9-]{0,49}$/.test(provider)) throw badRequest(L('provider inválido.'))
+  if (typeof modelId !== 'string' || !MODEL_RE.test(modelId)) throw badRequest(L('model_id inválido.'))
   const { rows: [known] } = await db.query(`
     SELECT 1 FROM ai_models WHERE provider = $1 AND model_id = $2
     UNION ALL
     SELECT 1 FROM provider_models WHERE org_id = $3 AND provider = $1 AND model_id = $2
     LIMIT 1`, [provider, modelId, session.orgId])
-  if (!known) throw badRequest('Ese modelo no está en el catálogo ni lo listó un proveedor de la organización.')
+  if (!known) throw badRequest(L('Ese modelo no está en el catálogo ni lo listó un proveedor de la organización.'))
 
   const sets = []
   const values = [session.orgId, provider, modelId, session.email]
   const changed = {}
   if (body.enabled !== undefined) {
-    if (typeof body.enabled !== 'boolean') throw badRequest('enabled tiene que ser true o false.')
+    if (typeof body.enabled !== 'boolean') throw badRequest(L('enabled tiene que ser true o false.'))
     values.push(body.enabled); sets.push(['enabled', `$${values.length}`]); changed.enabled = body.enabled
   }
   // The prompt cache (migration 052): null for the default, Anthropic's
@@ -139,16 +140,16 @@ export const PATCH = route('models.manage', async (req, { db, session }) => {
     }
   }
   if (body.kind !== undefined) {
-    if (body.kind !== null && !isKind(body.kind)) throw badRequest(`kind: uno de ${KINDS.join(', ')}, o null para el que dicen el catálogo, el proveedor o su ID.`)
+    if (body.kind !== null && !isKind(body.kind)) throw badRequest(L('kind: uno de {v1}, o null para el que dicen el catálogo, el proveedor o su ID.', { v1: KINDS.join(', ') }))
     values.push(body.kind); sets.push(['kind', `$${values.length}`]); changed.kind = body.kind
   }
   for (const c of CAPABILITIES) {
     if (body[c] !== undefined) {
-      if (body[c] !== null && typeof body[c] !== 'boolean') throw badRequest(`${c}: true, false, o null para lo que dicen el catálogo, el proveedor o su ID.`)
+      if (body[c] !== null && typeof body[c] !== 'boolean') throw badRequest(L('{c}: true, false, o null para lo que dicen el catálogo, el proveedor o su ID.', { c }))
       values.push(body[c]); sets.push([c, `$${values.length}`]); changed[c] = body[c]
     }
   }
-  if (!sets.length) throw badRequest('Nada para actualizar.')
+  if (!sets.length) throw badRequest(L('Nada para actualizar.'))
 
   const cols = sets.map(([c]) => c)
   const { rows: [row] } = await db.query(`

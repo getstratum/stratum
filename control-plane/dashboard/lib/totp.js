@@ -5,6 +5,7 @@
  */
 
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { L } from './i18n.js'
 
 const STEP_SECONDS = 30
 const DIGITS = 6
@@ -34,7 +35,7 @@ export function base32Decode(text) {
   const out = []
   for (const ch of clean) {
     const i = B32.indexOf(ch)
-    if (i < 0) throw new Error('invalid base32')
+    if (i < 0) throw new Error(L('invalid base32'))
     value = (value << 5) | i
     bits += 5
     if (bits >= 8) {
@@ -78,7 +79,7 @@ export function matchStep(secret, code, ms = Date.now()) {
 }
 
 /** otpauth:// URI for authenticator apps (and the QR code that carries it). */
-export function otpauthUri({ secret, account, issuer = 'Stratum' }) {
+export function otpauthUri({ secret, account, issuer = L('Stratum') }) {
   const label = encodeURIComponent(`${issuer}:${account}`)
   const q = new URLSearchParams({ secret, issuer, algorithm: 'SHA1', digits: String(DIGITS), period: String(STEP_SECONDS) })
   return `otpauth://totp/${label}?${q}`

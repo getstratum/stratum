@@ -12,6 +12,7 @@
  */
 
 import { badRequest } from './route.js'
+import { L } from './i18n.js'
 
 export const NAME_RE = /^[a-z0-9][a-z0-9-]{0,49}$/
 export const TOOL_RE = /^[a-z0-9][a-z0-9-]{0,49}\/(\*|[A-Za-z0-9_][A-Za-z0-9_.\-/]{0,127})$/
@@ -25,28 +26,28 @@ export function serverFields(body, { create = false } = {}) {
   const out = {}
   if (create || body.name !== undefined) {
     if (typeof body.name !== 'string' || !NAME_RE.test(body.name)) {
-      throw badRequest('Nombre: minúsculas, números y guiones, hasta 50; es la dirección /mcp/nombre.')
+      throw badRequest(L('Nombre: minúsculas, números y guiones, hasta 50; es la dirección /mcp/nombre.'))
     }
     out.name = body.name
   }
   if (body.description !== undefined) {
-    if (typeof body.description !== 'string' || body.description.length > 300) throw badRequest('Descripción inválida.')
+    if (typeof body.description !== 'string' || body.description.length > 300) throw badRequest(L('Descripción inválida.'))
     out.description = body.description.trim()
   }
   if (create || body.url !== undefined) {
     let u
-    try { u = new URL(body.url) } catch { throw badRequest('URL inválida.') }
+    try { u = new URL(body.url) } catch { throw badRequest(L('URL inválida.')) }
     // Gateways reach it from the customer's network: an internal http
     // address is normal. The console never calls it.
-    if (!['https:', 'http:'].includes(u.protocol)) throw badRequest('La URL tiene que ser http(s).')
-    if (u.username || u.password || u.hash) throw badRequest('La URL no puede llevar credenciales ni fragmento (#…): la credencial va aparte.')
+    if (!['https:', 'http:'].includes(u.protocol)) throw badRequest(L('La URL tiene que ser http(s).'))
+    if (u.username || u.password || u.hash) throw badRequest(L('La URL no puede llevar credenciales ni fragmento (#…): la credencial va aparte.'))
     out.url = body.url.trim()
   }
   if (body.authHeader !== undefined) {
     if (body.authHeader === null || body.authHeader === '') {
       out.authHeader = null
     } else if (typeof body.authHeader !== 'string' || !HEADER_RE.test(body.authHeader) || RESERVED.has(body.authHeader.toLowerCase())) {
-      throw badRequest('Encabezado inválido: por ejemplo Authorization o X-API-Key.')
+      throw badRequest(L('Encabezado inválido: por ejemplo Authorization o X-API-Key.'))
     } else {
       out.authHeader = body.authHeader
     }
@@ -55,13 +56,13 @@ export function serverFields(body, { create = false } = {}) {
     if (body.secret === null || body.secret === '') {
       out.secret = null
     } else if (typeof body.secret !== 'string' || body.secret.length > 4096 || /[\r\n]/.test(body.secret)) {
-      throw badRequest('Valor del encabezado inválido.')
+      throw badRequest(L('Valor del encabezado inválido.'))
     } else {
       out.secret = body.secret.trim()
     }
   }
   if (body.enabled !== undefined) {
-    if (typeof body.enabled !== 'boolean') throw badRequest('enabled tiene que ser true o false.')
+    if (typeof body.enabled !== 'boolean') throw badRequest(L('enabled tiene que ser true o false.'))
     out.enabled = body.enabled
   }
   return out
@@ -70,7 +71,7 @@ export function serverFields(body, { create = false } = {}) {
 /** A policy's mcpTools, validated: unique, sorted. */
 export function mcpToolsField(v) {
   if (!Array.isArray(v) || v.length > 200 || v.some(t => typeof t !== 'string' || !TOOL_RE.test(t))) {
-    throw badRequest('Herramientas MCP: una lista de servidor/* o servidor/herramienta.')
+    throw badRequest(L('Herramientas MCP: una lista de servidor/* o servidor/herramienta.'))
   }
   return [...new Set(v)].sort()
 }

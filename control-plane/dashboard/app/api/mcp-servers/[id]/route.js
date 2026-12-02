@@ -11,21 +11,22 @@ import { audit } from '../../../../lib/audit.js'
 import { secretHint } from '../../../../lib/secrets.js'
 import { serverFields } from '../../../../lib/mcp.js'
 import { COLUMNS, encrypt } from '../route.js'
+import { L } from '../../../../lib/i18n.js'
 
 const idOf = (params) => {
-  if (typeof params?.id !== 'string' || !/^mcp_[0-9a-f]{16}$/.test(params.id)) throw notFound('Servidor MCP no encontrado.')
+  if (typeof params?.id !== 'string' || !/^mcp_[0-9a-f]{16}$/.test(params.id)) throw notFound(L('Servidor MCP no encontrado.'))
   return params.id
 }
 
 export const PATCH = route('providers.manage', async (req, { session, db, params }) => {
   const id = idOf(await params)
   const body = await readJson(req)
-  if (body.name !== undefined) throw badRequest('El nombre no cambia: lo usan los agentes y las políticas. Creá otro servidor.')
+  if (body.name !== undefined) throw badRequest(L('El nombre no cambia: lo usan los agentes y las políticas. Crea otro servidor.'))
   const f = serverFields(body)
   const { rows: [now] } = await db.query('SELECT auth_header, secret_hint FROM mcp_servers WHERE id = $1 AND org_id = $2', [id, session.orgId])
-  if (!now) throw notFound('Servidor MCP no encontrado.')
+  if (!now) throw notFound(L('Servidor MCP no encontrado.'))
   const header = 'authHeader' in f ? f.authHeader : now.auth_header
-  if ((f.secret || ('secret' in f ? false : now.secret_hint)) && !header) throw badRequest('Indicá en qué encabezado va la credencial.')
+  if ((f.secret || ('secret' in f ? false : now.secret_hint)) && !header) throw badRequest(L('Indica en qué encabezado va la credencial.'))
 
   const sets = ['updated_by = $3', 'updated_at = now()']
   const values = [id, session.orgId, session.email]
@@ -46,12 +47,12 @@ export const PATCH = route('providers.manage', async (req, { session, db, params
 export const DELETE = route('providers.manage', async (req, { session, db, params }) => {
   const id = idOf(await params)
   const { rows: [s] } = await db.query('SELECT name FROM mcp_servers WHERE id = $1 AND org_id = $2', [id, session.orgId])
-  if (!s) throw notFound('Servidor MCP no encontrado.')
+  if (!s) throw notFound(L('Servidor MCP no encontrado.'))
   const { rows: using } = await db.query(`
     SELECT name FROM policies
      WHERE org_id = $1 AND EXISTS (SELECT 1 FROM unnest(mcp_tools) t WHERE t LIKE $2 || '/%')
      ORDER BY name`, [session.orgId, s.name])
-  if (using.length) throw conflict(`Lo permiten las políticas ${using.map(p => p.name).join(', ')}. Quitalo de ellas primero.`)
+  if (using.length) throw conflict(L('Lo permiten las políticas {v1}. Quítalo de ellas primero.', { v1: using.map(p => p.name).join(', ') }))
   await db.query('DELETE FROM mcp_servers WHERE id = $1 AND org_id = $2', [id, session.orgId])
   await audit(db, { req, session, action: 'mcp_server.delete', targetType: 'mcp_server', targetId: s.name })
   return json({ ok: true })

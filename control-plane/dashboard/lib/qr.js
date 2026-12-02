@@ -4,10 +4,11 @@
  */
 
 import qrcode from 'qrcode-generator'
+import { L } from './i18n.js'
 
 export function qrSvg(text) {
   const qr = qrcode(0, 'M') // smallest version that fits; medium error correction
   qr.addData(text)
   qr.make()
-  return qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true, title: 'Código QR para la aplicación de autenticación' })
+  return qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true, title: L('Código QR para la aplicación de autenticación') })
 }

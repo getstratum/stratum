@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { route, readJson, json, badRequest, assertTeamInScope } from '../../../lib/route.js'
 import { audit } from '../../../lib/audit.js'
 import { alertFields, checkDestination } from '../../../lib/alerts.js'
+import { L } from '../../../lib/i18n.js'
 
 export const GET = route('alerts.read', async (req, { session, db }) => {
   const team = session.scope === 'team'
@@ -20,7 +21,7 @@ export const GET = route('alerts.read', async (req, { session, db }) => {
 
 export const POST = route('alerts.manage', async (req, { session, db }) => {
   const body = await readJson(req)
-  if (!body.teamId) throw badRequest('El equipo es obligatorio.')
+  if (!body.teamId) throw badRequest(L('El equipo es obligatorio.'))
   await assertTeamInScope(db, session, body.teamId)
   const f = alertFields(body, { create: true })
   checkDestination(f.channel, f.destination)

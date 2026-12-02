@@ -1,6 +1,10 @@
 export const dynamic = 'force-dynamic'
 import { route, json, badRequest, isUuid } from '../../../lib/route.js'
 import { parseDateRange, logsScope } from '../../../lib/usage.js'
+import { L } from '../../../lib/i18n.js'
+
+// Each row's time to the microsecond, for the API v1's cursor.
+const CURSOR_AT = `, to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at`
 
 export const GET = route('logs.read', async (req, { session, db }) => {
   const sp = new URL(req.url).searchParams
@@ -15,13 +19,23 @@ export const GET = route('logs.read', async (req, { session, db }) => {
   }
   const team = sp.get('team')
   if (team) {
-    if (!isUuid(team)) throw badRequest('Equipo inválido.')
+    if (!isUuid(team)) throw badRequest(L('Equipo inválido.'))
     add('r.team_id = ?', team)
   }
   if (sp.get('provider')) add('r.provider = ?', sp.get('provider'))
   if (sp.get('model')) add('r.model_id ILIKE ?', `%${sp.get('model').replace(/[\\%_]/g, '\\$&')}%`)
   if (sp.get('status') === 'success') conditions.push('r.status_code < 400')
   if (sp.get('status') === 'error') conditions.push('r.status_code >= 400')
+  // The page after one that ended at (before_at, before_id): the API v1's
+  // cursor (lib/api-v1/routes.js), which asks with cursor=1 for each row's
+  // time to the microsecond (a Date keeps milliseconds). Both, or neither.
+  const beforeAt = sp.get('before_at')
+  const beforeId = sp.get('before_id')
+  if (beforeAt || beforeId) {
+    if (!beforeAt || !isUuid(beforeId) || Number.isNaN(Date.parse(beforeAt))) throw badRequest(L('Cursor inválido.'))
+    params.push(beforeAt, beforeId)
+    conditions.push(`(r.created_at, r.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`)
+  }
 
   const limit = Math.min(Math.max(parseInt(sp.get('limit') ?? '100', 10) || 100, 1), 1000)
   params.push(limit)
@@ -29,17 +43,18 @@ export const GET = route('logs.read', async (req, { session, db }) => {
   const { rows } = await db.query(`
     SELECT r.id, r.created_at, r.provider, r.model_id,
            r.tokens_input, r.tokens_output, r.tokens_cache_write, r.tokens_cache_read, r.cost_usd,
+           host(r.client_ip) AS client_ip, r.user_agent,
            r.latency_ms, r.auth_ms, r.policy_ms, r.provider_ms,
            r.trace_id, r.status_code, r.error_message, r.labels, r.pii_types, r.images, r.audio_seconds, r.is_stream,
            t.name  AS team_name,
            u.email AS user_email,
-           a.name  AS agent_name
+           a.name  AS agent_name${sp.get('cursor') === '1' ? CURSOR_AT : ''}
       FROM request_logs r
       LEFT JOIN teams  t ON t.id = r.team_id  AND t.org_id = r.org_id
       LEFT JOIN users  u ON u.id = r.user_id  AND u.org_id = r.org_id
       LEFT JOIN agents a ON a.id = r.agent_id AND a.org_id = r.org_id
      WHERE ${conditions.join(' AND ')}
-     ORDER BY r.created_at DESC
+     ORDER BY r.created_at DESC, r.id DESC
      LIMIT $${params.length}
   `, params)
   return json(rows)

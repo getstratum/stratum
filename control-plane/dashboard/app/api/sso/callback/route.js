@@ -8,10 +8,13 @@ import { NextResponse } from 'next/server'
 import { getDb } from '../../../../lib/db.js'
 import { publicRoute } from '../../../../lib/route.js'
 import { COOKIE, createSession, cookieOptions } from '../../../../lib/session.js'
+import { startSignIn } from '../../../../lib/signin.js'
+import { localeOfUser, setLangCookie } from '../../../../lib/locale-server.js'
 import { CONSOLE_ROLES } from '../../../../lib/authz.js'
 import { audit, clientIp } from '../../../../lib/audit.js'
 import { appUser, finishInteraction, issuer, loadInteraction } from '../../../../lib/oidc.js'
 import { AMR, BROWSER_COOKIE, SsoError, finishSso } from '../../../../lib/sso.js'
+import { L } from '../../../../lib/i18n.js'
 
 // What the sign-in page says, by reason (the page has the words).
 const SHOWN = {
@@ -60,7 +63,7 @@ export const GET = publicRoute(async (req) => {
     const interaction = await loadInteraction(db, login.interaction)
     if (!interaction) return failed(login, 'expired', 'the application sign-in expired', user.email)
     if (String(interaction.org_id) !== user.org_id || !await appUser(db, user.id, user.org_id)) {
-      return failed(login, 'no_app_access', 'no access to applications', user.email)
+      return failed(login, 'no_app_access', L('no access to applications'), user.email)
     }
     const redirect = await finishInteraction(db, interaction, user.id, AMR)
     if (!redirect) return failed(login, 'expired', 'the application sign-in expired', user.email)
@@ -70,6 +73,7 @@ export const GET = publicRoute(async (req) => {
     })
     const res = NextResponse.redirect(redirect, 303)
     res.cookies.set(BROWSER_COOKIE, '', { ...cookieOptions(), path: '/api/sso', maxAge: 0 })
+    await startSignIn(db, req, res, { userId: user.id, orgId: user.org_id, amr: AMR, ip: clientIp(req) })
     return res
   }
 
@@ -84,6 +88,8 @@ export const GET = publicRoute(async (req) => {
   })
   const res = NextResponse.redirect(`${base}/`, 303)
   res.cookies.set(COOKIE, token, cookieOptions())
+  await startSignIn(db, req, res, { userId: user.id, orgId: user.org_id, amr: AMR, ip: clientIp(req) })
+  setLangCookie(res, await localeOfUser(db, user.id))
   res.cookies.set(BROWSER_COOKIE, '', { ...cookieOptions(), path: '/api/sso', maxAge: 0 })
   return res
 })

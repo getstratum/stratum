@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { formatCost, formatDateTime, formatMs, nf } from '../lib/format'
 import { useNarrow } from './useNarrow'
 import { typeLabel } from '../lib/sensitive'
+import { L, tr, M } from '../lib/i18n.js'
 
 function StatusBadge({ code }) {
   if (!code) return <span className="text-subtle text-xs">—</span>
@@ -40,10 +41,10 @@ function TraceBar({ label, ms, total, color }) {
 
 // Labels that say something went differently from usual, for whoever reads
 // the row (the gateway sets them; the application's own go as they came).
-const NOTED_LABELS = {
-  decision_skipped: 'Los servicios de decisión no contestaron a tiempo: el pedido siguió sin su decisión.',
-  tool_approved: 'Una persona aprobó esta llamada en el portal.',
-}
+const NOTED_LABELS = tr({
+  decision_skipped: M('Los servicios de decisión no contestaron a tiempo: el pedido siguió sin su decisión.'),
+  tool_approved: M('Una persona aprobó esta llamada en el portal.'),
+})
 
 function RequestFacts({ log }) {
   const labels = Array.isArray(log.labels) ? log.labels : []
@@ -51,34 +52,43 @@ function RequestFacts({ log }) {
   const sensitive = Array.isArray(log.pii_types) ? log.pii_types : []
   const cacheW = Number(log.tokens_cache_write ?? 0)
   const cacheR = Number(log.tokens_cache_read ?? 0)
-  if (!log.error_message && !labels.length && !log.images && !secs && !sensitive.length && !cacheW && !cacheR) return null
+  const origin = log.client_ip || log.user_agent
+  if (!log.error_message && !labels.length && !log.images && !secs && !sensitive.length && !cacheW && !cacheR && !origin) return null
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs mb-3" data-testid="request-facts">
       {log.error_message && (
         <span className="text-muted">
-          Motivo <code className="font-mono text-strong">{log.error_message}</code>
+          {L('Motivo')} <code className="font-mono text-strong">{log.error_message}</code>
+        </span>
+      )}
+      {origin && (
+        <span className="text-muted min-w-0 break-all" data-testid="request-origin"
+              title={L('De dónde vino el pedido: la dirección del cliente y el programa que dijo ser (User-Agent), según el gateway.')}>
+          {L('Origen')} {log.client_ip && <code className="font-mono text-strong">{log.client_ip}</code>}
+          {log.client_ip && log.user_agent && ' · '}
+          {log.user_agent && <span className="text-strong">{log.user_agent}</span>}
         </span>
       )}
       {(cacheW > 0 || cacheR > 0) && (
         <span className="text-muted" data-testid="request-cache"
-              title="Parte de la entrada que el proveedor guardó o leyó de su caché de prompts; cada parte se cobra a su precio (Modelos).">
-          De la entrada, caché: <span className="text-strong tabular">{nf(cacheW)}</span> escritos · <span className="text-strong tabular">{nf(cacheR)}</span> leídos
+              title={L('Parte de la entrada que el proveedor guardó o leyó de su caché de prompts; cada parte se cobra a su precio (Modelos).')}>
+          {L('De la entrada, caché:')} <span className="text-strong tabular">{nf(cacheW)}</span> {L('escritos ·')} <span className="text-strong tabular">{nf(cacheR)}</span> {L('leídos')}
         </span>
       )}
-      {log.images > 0 && <span className="text-muted">Imágenes <span className="text-strong tabular">{log.images}</span></span>}
+      {log.images > 0 && <span className="text-muted">{L('Imágenes')} <span className="text-strong tabular">{log.images}</span></span>}
       {secs > 0 && (
-        <span className="text-muted">Audio <span className="text-strong tabular">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}</span></span>
+        <span className="text-muted">{L('Audio')} <span className="text-strong tabular">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}</span></span>
       )}
       {sensitive.length > 0 && (
         <span className="flex flex-wrap items-center gap-1.5 text-muted" data-testid="request-sensitive"
-              title="Lo que la política de PII y DLP encontró en el pedido: según la política, quedó registrado, se ocultó o frenó el pedido.">
-          Datos sensibles
+              title={L('Lo que la política de PII y DLP encontró en el pedido: según la política, quedó registrado, se ocultó o frenó el pedido.')}>
+          {L('Datos sensibles')}
           {sensitive.map(t => <span key={t} className="rounded px-1.5 py-0.5 bg-warn-light text-warn">{typeLabel(t)}</span>)}
         </span>
       )}
       {labels.length > 0 && (
         <span className="flex flex-wrap items-center gap-1.5 text-muted">
-          Etiquetas
+          {L('Etiquetas')}
           {labels.map(l => (
             <span key={l} title={NOTED_LABELS[l]}
                   className={`font-mono rounded px-1.5 py-0.5 ${l === 'decision_skipped' ? 'bg-warn-light text-warn' : 'bg-app text-default'}`}>
@@ -105,17 +115,17 @@ function TraceBody({ log }) {
         {hasTrace ? (
           <div className="max-w-lg space-y-2.5">
             <div className="text-xs text-muted mb-3">
-              Traza <span className="font-mono text-subtle">{log.trace_id?.slice(0, 8) ?? '—'}</span>
-              {' · '}total <span className="font-semibold text-strong tabular">{formatMs(total)}</span>
+              {L('Traza')} <span className="font-mono text-subtle">{log.trace_id?.slice(0, 8) ?? '—'}</span>
+              {' · '}{L('total')} <span className="font-semibold text-strong tabular">{formatMs(total)}</span>
             </div>
-            <TraceBar label="Auth"     ms={auth}     total={total} color="bg-accent" />
-            <TraceBar label="Política"   ms={policy}   total={total} color="bg-accent/60" />
-            <TraceBar label="Proveedor" ms={provider} total={total} color="bg-accent/30" />
-            {other > 2 && <TraceBar label="Otro" ms={other} total={total} color="bg-border" />}
+            <TraceBar label={L('Auth')}     ms={auth}     total={total} color="bg-accent" />
+            <TraceBar label={L('Política')}   ms={policy}   total={total} color="bg-accent/60" />
+            <TraceBar label={L('Proveedor')} ms={provider} total={total} color="bg-accent/30" />
+            {other > 2 && <TraceBar label={L('Otro')} ms={other} total={total} color="bg-border" />}
           </div>
         ) : (
           <div className="text-xs text-subtle">
-            Este pedido no tiene los tiempos por etapa.
+            {L('Este pedido no tiene los tiempos por etapa.')}
           </div>
         )}
     </>
@@ -133,19 +143,19 @@ function TraceDetail({ log }) {
 }
 
 function Who({ log }) {
-  if (!log.agent_name) return <span className="text-muted" title="Persona">{log.user_email ?? 'persona'}</span>
-  if (!log.user_email) return <span className="text-default" title="Agente">{log.agent_name}</span>
+  if (!log.agent_name) return <span className="text-muted" title={L('Persona')}>{log.user_email ?? L('persona')}</span>
+  if (!log.user_email) return <span className="text-default" title={L('Agente')}>{log.agent_name}</span>
   return (
-    <span title={`El agente ${log.agent_name}, en nombre de ${log.user_email}`}>
+    <span title={L('El agente {agent_name}, en nombre de {user_email}', { agent_name: log.agent_name, user_email: log.user_email })}>
       <span className="text-default">{log.agent_name}</span>
-      <span className="text-muted"> · por {log.user_email}</span>
+      <span className="text-muted">{' '}{L('· por {user_email}', { user_email: log.user_email })}</span>
     </span>
   )
 }
 
 function Cost({ log }) {
   return log.cost_usd == null
-    ? <span className="text-muted" title="El modelo no tiene precio: poné uno en Modelos para que cuente.">Sin precio</span>
+    ? <span className="text-muted" title={L('El modelo no tiene precio: asigna uno en Modelos para que cuente.')}>{L('Sin precio')}</span>
     : formatCost(log.cost_usd)
 }
 
@@ -169,7 +179,7 @@ function RequestCards({ logs, expanded, setExpanded }) {
               </span>
               <span className="text-xs truncate"><Who log={log} />{log.team_name ? <span className="text-subtle"> · {log.team_name}</span> : null}</span>
               <span className="flex flex-wrap gap-x-3 text-xs text-muted tabular">
-                <span>{nf(log.tokens_input)} ent. · {nf(log.tokens_output)} sal.</span>
+                <span>{L('{tokens_input} ent. · {tokens_output} sal.', { tokens_input: nf(log.tokens_input), tokens_output: nf(log.tokens_output) })}</span>
                 <span className="text-strong"><Cost log={log} /></span>
                 {log.latency_ms ? <span className={log.latency_ms > 3000 ? 'text-warn font-semibold' : ''}>{formatMs(log.latency_ms)}</span> : null}
               </span>
@@ -189,7 +199,7 @@ export default function RequestsLog({ logs }) {
   if (!logs?.length) {
     return (
       <div className="bg-card border border-border rounded-[10px] px-5 py-10 text-center text-muted text-sm">
-        Todavía no hay requests. Cuando un cliente llame al gateway, aparecen acá.
+        {L('Todavía no hay requests. Cuando un cliente llame al gateway, aparecen aquí.')}
       </div>
     )
   }
@@ -197,21 +207,21 @@ export default function RequestsLog({ logs }) {
   if (narrow) return <RequestCards logs={logs} expanded={expanded} setExpanded={setExpanded} />
 
   return (
-    <div className="relative bg-card border border-border rounded-[10px] overflow-x-auto" tabIndex={0} role="region" aria-label="Requests">
+    <div className="relative bg-card border border-border rounded-[10px] overflow-x-auto" tabIndex={0} role="region" aria-label={L('Requests')}>
       <table className="w-full min-w-[640px] text-sm">
         <thead>
           <tr className="text-xs text-muted uppercase tracking-wider bg-raised border-b border-border">
             <th className="px-4 py-3 text-left w-6" />
-            <th className="px-4 py-3 text-left font-semibold">Fecha</th>
-            <th className="px-4 py-3 text-left font-semibold">Proveedor</th>
-            <th className="px-4 py-3 text-left font-semibold">Modelo</th>
-            <th className="px-4 py-3 text-left font-semibold">Equipo</th>
-            <th className="px-4 py-3 text-left font-semibold">Quién</th>
-            <th className="px-4 py-3 text-right font-semibold">Ent.</th>
-            <th className="px-4 py-3 text-right font-semibold">Sal.</th>
-            <th className="px-4 py-3 text-right font-semibold">Costo</th>
-            <th className="px-4 py-3 text-right font-semibold">Latencia</th>
-            <th className="px-4 py-3 text-center font-semibold">Estado</th>
+            <th className="px-4 py-3 text-left font-semibold">{L('Fecha')}</th>
+            <th className="px-4 py-3 text-left font-semibold">{L('Proveedor')}</th>
+            <th className="px-4 py-3 text-left font-semibold">{L('Modelo')}</th>
+            <th className="px-4 py-3 text-left font-semibold">{L('Equipo')}</th>
+            <th className="px-4 py-3 text-left font-semibold">{L('Quién')}</th>
+            <th className="px-4 py-3 text-right font-semibold">{L('Ent.')}</th>
+            <th className="px-4 py-3 text-right font-semibold">{L('Sal.')}</th>
+            <th className="px-4 py-3 text-right font-semibold">{L('Costo')}</th>
+            <th className="px-4 py-3 text-right font-semibold">{L('Latencia')}</th>
+            <th className="px-4 py-3 text-center font-semibold">{L('Estado')}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
