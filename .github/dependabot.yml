@@ -1,20 +1,27 @@
 version: 2
-# Major version upgrades (Next.js, React, Tailwind, Node...) need a planned
-# migration and are done by hand in their own PR; Dependabot only proposes
-# minor and patch updates, plus security fixes.
+# Dependabot opens security updates only (from GitHub's advisory database,
+# transitive dependencies included). Version updates are off
+# (open-pull-requests-limit: 0): Matech's update agents propose them, every
+# day, for everything pinned here (npm, Go's toolchain, images by digest,
+# Actions by commit, PyPI), with the same rules: minor and patch only, two
+# weeks after a release (cooldown), so a compromised or broken one has time
+# to be noticed. Two PRs a week for the same change helped nobody.
 #
-# A release must be two weeks old before it is proposed (cooldown), so a
-# compromised or broken release has time to be noticed. Security updates
-# are not held back by it.
+# Major version upgrades (Next.js, React, Tailwind, Node...) need a planned
+# migration and are done by hand in their own PR. What is below is kept
+# for the security updates (their directories) and to turn version updates
+# back on by removing the 0.
 updates:
   - package-ecosystem: gomod
     directory: /gateway
     schedule: { interval: weekly }
+    open-pull-requests-limit: 0
   # Base images are pinned by tag and digest (scripts/pin-images.sh); these
   # propose new digests as well as new versions.
   - package-ecosystem: docker
     directories: [/gateway, /control-plane/dashboard, /control-plane/migrations, /deploy/gcp/mock-llm]
     schedule: { interval: weekly }
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 14
     ignore:
@@ -28,6 +35,7 @@ updates:
   - package-ecosystem: docker-compose
     directory: /deploy/compose
     schedule: { interval: weekly }
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 14
     ignore:
@@ -36,6 +44,7 @@ updates:
   - package-ecosystem: npm
     directory: /control-plane/dashboard
     schedule: { interval: weekly }
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 14
     ignore:
@@ -47,6 +56,7 @@ updates:
   - package-ecosystem: npm
     directory: /control-plane/e2e
     schedule: { interval: weekly }
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 14
     ignore:
@@ -57,6 +67,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 14
     groups:
