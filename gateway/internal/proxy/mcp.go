@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -37,7 +38,11 @@ import (
 //     allow. That is a courtesy: what is enforced is the call;
 //   - with decision services (ADR-0014), each call the policy allows is
 //     checked by them first (ADR-0017); one they refuse is answered like a
-//     call the policy does not allow, with their message.
+//     call the policy does not allow, with their message;
+//   - the headers that say what a request is (Mcp-Method, Mcp-Name) must
+//     say what its body says, and from MCP 2026-07-28 they must be there
+//     (ADR-0023): the gateway decides by the body, and nothing after it may
+//     act on another tool than the one it allowed.
 //
 // Each tools/call is a usage record (provider "mcp", model
 // "server/tool"), refused ones too, so the console shows them in Requests;
@@ -142,7 +147,27 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 			fail(&policy.Violation{Status: http.StatusBadRequest, Code: "invalid_json", Message: "an MCP request is a JSON-RPC message"})
 			return
 		}
+		if why := mcpHeaderMismatch(r.Header, msgs, batch); why != "" {
+			// Recorded when it is a tool call: a request whose headers name
+			// another tool than its body is what an audit looks for.
+			var id json.RawMessage
+			if !batch {
+				id = msgs[0].ID
+				if msgs[0].Method == "tools/call" {
+					report(name+"/"+msgs[0].Params.Name, http.StatusBadRequest, "mcp_header_mismatch")
+				}
+			}
+			status, reason = http.StatusBadRequest, "mcp_header_mismatch"
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": id,
+				"error": map[string]any{"code": -32020, "message": "Header mismatch: " + why}})
+			return
+		}
 	}
+	// From MCP 2026-07-28 a result says it is complete (resultType); the
+	// gateway's own answers too.
+	stateless := statelessMCP(r.Header.Get("Mcp-Protocol-Version"))
 	var calls []mcpMessage
 	lists := map[string]bool{}
 	var refused []mcpMessage
@@ -167,7 +192,7 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 		if !batch {
 			// A tool result, not a protocol error: the agent's model reads
 			// it and can do something else.
-			json.NewEncoder(w).Encode(refusal(refused[0], policyRefusal(refused[0].Params.Name)))
+			json.NewEncoder(w).Encode(refusal(refused[0], policyRefusal(refused[0].Params.Name), stateless))
 			return
 		}
 		// A batch (MCP before 2025-06-18) with a refused call is refused whole.
@@ -226,7 +251,7 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 				RequestID: requestID, Time: start.UTC().Format(time.RFC3339Nano),
 				KeyID: key.ID, KeyLabel: key.Label, TeamID: teamID, UserID: userID, Task: task,
 				Provider: "mcp", Model: name + "/" + m.Params.Name, Operation: decision.OperationToolCall,
-				Labels: mergeLabels([]string{"mcp"}, appLabels), ContentSHA256: sum, ContentBytes: len(canon), Tool: tool,
+				Labels: mergeLabels(mergeLabels([]string{"mcp"}, appLabels), callLabels(m)), ContentSHA256: sum, ContentBytes: len(canon), Tool: tool,
 			})
 			checks[i] = checked{sum: sum, labels: d.Labels}
 			if d.Skipped {
@@ -238,12 +263,12 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 			if d.Allow {
 				continue
 			}
-			report(name+"/"+m.Params.Name, d.Status, d.Code)
+			report(name+"/"+m.Params.Name, d.Status, d.Code, callLabels(m)...)
 			rep(m, checks[i], d.Status, d.Code)
 			status, reason, denied = d.Status, d.Code, true
 			w.Header().Set("Content-Type", "application/json")
 			if !batch {
-				json.NewEncoder(w).Encode(refusal(m, "Stratum: "+d.Message))
+				json.NewEncoder(w).Encode(refusal(m, "Stratum: "+d.Message, stateless))
 				return
 			}
 			out := make([]any, 0, len(msgs))
@@ -272,9 +297,18 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 		fail(&policy.Violation{Status: http.StatusBadGateway, Code: "mcp_misconfigured", Message: "the MCP server's address is not valid"})
 		return
 	}
-	for _, k := range []string{"Content-Type", "Accept", "Mcp-Session-Id", "Mcp-Protocol-Version", "Last-Event-Id"} {
+	for _, k := range []string{"Content-Type", "Accept", "Mcp-Session-Id", "Mcp-Protocol-Version", "Last-Event-Id", "Mcp-Method", "Mcp-Name"} {
 		if v := r.Header.Get(k); v != "" {
 			req.Header.Set(k, v)
+		}
+	}
+	// A tool's arguments in headers (Mcp-Param-*, from 2026-07-28), for
+	// what sits in front of the server: passed as they come. The server
+	// checks them against its tools' schemas, which the gateway does not
+	// keep.
+	for k, vs := range r.Header {
+		if strings.HasPrefix(k, "Mcp-Param-") {
+			req.Header[k] = append([]string(nil), vs...)
 		}
 	}
 	for k, v := range srv.Headers {
@@ -286,7 +320,7 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 	res, err := h.Client.Do(req)
 	if err != nil {
 		for i, m := range calls {
-			report(name+"/"+m.Params.Name, http.StatusBadGateway, "upstream_error", checks[i].labels...)
+			report(name+"/"+m.Params.Name, http.StatusBadGateway, "upstream_error", append(callLabels(m), checks[i].labels...)...)
 		}
 		code := "upstream_error"
 		if errors.Is(r.Context().Err(), context.Canceled) {
@@ -302,7 +336,7 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 		reason = "upstream_status"
 	}
 	for i, m := range calls {
-		report(name+"/"+m.Params.Name, status, reason, checks[i].labels...)
+		report(name+"/"+m.Params.Name, status, reason, append(callLabels(m), checks[i].labels...)...)
 	}
 
 	for _, k := range []string{"Content-Type", "Mcp-Session-Id", "Mcp-Protocol-Version", "Cache-Control", "Www-Authenticate"} {
@@ -341,8 +375,117 @@ type mcpMessage struct {
 	Method string          `json:"method"`
 	Params struct {
 		Name      string          `json:"name"`
+		URI       string          `json:"uri"`
 		Arguments json.RawMessage `json:"arguments"`
+		// The answers to what a server asked before it could finish
+		// (2026-07-28, resultType "input_required"): the call again.
+		InputResponses json.RawMessage `json:"inputResponses"`
+		Meta           struct {
+			Version string `json:"io.modelcontextprotocol/protocolVersion"`
+		} `json:"_meta"`
 	} `json:"params"`
+}
+
+// mcpStateless is the first MCP version without sessions, in which every
+// request says its version and, in headers, its method and what it names.
+const mcpStateless = "2026-07-28"
+
+// statelessMCP: v is a version (YYYY-MM-DD) of 2026-07-28 or later.
+func statelessMCP(v string) bool {
+	if len(v) != 10 || v[4] != '-' || v[7] != '-' {
+		return false
+	}
+	for i, c := range v {
+		if i != 4 && i != 7 && (c < '0' || c > '9') {
+			return false
+		}
+	}
+	return v >= mcpStateless
+}
+
+// mcpNamed: what Mcp-Name must say for m, if its method names something.
+func mcpNamed(m mcpMessage) (string, bool) {
+	switch m.Method {
+	case "tools/call", "prompts/get":
+		return m.Params.Name, true
+	case "resources/read":
+		return m.Params.URI, true
+	}
+	return "", false
+}
+
+// headerValue: a header's value, with the encoding MCP uses for what is
+// not ASCII (=?base64?...?=) undone.
+func headerValue(h http.Header, k string) (string, bool) {
+	vs := h.Values(k)
+	if len(vs) == 0 {
+		return "", false
+	}
+	v := strings.TrimSpace(vs[0])
+	if inner, ok := strings.CutPrefix(v, "=?base64?"); ok {
+		if inner, ok = strings.CutSuffix(inner, "?="); ok {
+			if b, err := base64.StdEncoding.DecodeString(inner); err == nil {
+				return string(b), true
+			}
+		}
+	}
+	return v, true
+}
+
+// mcpHeaderMismatch says why the headers of a request do not say what its
+// body says, or "". Mcp-Method and Mcp-Name, when sent, must match the body
+// in any version; from 2026-07-28 they must be sent, the body's version
+// must be the header's, and a request is one message, not a batch.
+func mcpHeaderMismatch(h http.Header, msgs []mcpMessage, batch bool) string {
+	version := h.Get("Mcp-Protocol-Version")
+	if batch {
+		switch {
+		case statelessMCP(version):
+			return "a request of MCP " + version + " is one JSON-RPC message, not a batch"
+		case len(h.Values("Mcp-Method")) > 0 || len(h.Values("Mcp-Name")) > 0:
+			return "Mcp-Method and Mcp-Name describe one message, not a batch"
+		}
+		return ""
+	}
+	m := msgs[0]
+	if v := m.Params.Meta.Version; v != "" && v != version {
+		return "MCP-Protocol-Version is " + quoted(version) + " and the body says " + quoted(v)
+	}
+	stateless := statelessMCP(version)
+	if m.Method == "" {
+		return ""
+	}
+	if method, ok := headerValue(h, "Mcp-Method"); ok && method != m.Method {
+		return "Mcp-Method is " + quoted(method) + " and the body's method is " + quoted(m.Method)
+	} else if !ok && stateless {
+		return "Mcp-Method is missing"
+	}
+	want, named := mcpNamed(m)
+	got, ok := headerValue(h, "Mcp-Name")
+	switch {
+	case named && ok && got != want:
+		return "Mcp-Name is " + quoted(got) + " and the body names " + quoted(want)
+	case named && !ok && stateless:
+		return "Mcp-Name is missing"
+	}
+	return ""
+}
+
+func quoted(s string) string {
+	if r := []rune(s); len(r) > 100 {
+		s = string(r[:100]) + "…"
+	}
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
+// callLabels: a call that answers what the server asked (2026-07-28) is
+// recorded as a call again, with this label.
+func callLabels(m mcpMessage) []string {
+	if t := bytes.TrimSpace(m.Params.InputResponses); len(t) > 0 && !bytes.Equal(t, []byte("null")) {
+		return []string{"mcp_input_response"}
+	}
+	return nil
 }
 
 // toolArguments: a call's arguments, re-encoded with sorted keys and their
@@ -381,11 +524,15 @@ func parseMCP(raw []byte) ([]mcpMessage, bool, error) {
 
 // refusal answers a call the gateway did not send, as a tool result with
 // isError: the agent's model reads why and can do something else.
-func refusal(m mcpMessage, text string) map[string]any {
-	return map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": map[string]any{
+func refusal(m mcpMessage, text string, stateless bool) map[string]any {
+	result := map[string]any{
 		"isError": true,
 		"content": []any{map[string]any{"type": "text", "text": text}},
-	}}
+	}
+	if stateless {
+		result["resultType"] = "complete"
+	}
+	return map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": result}
 }
 
 func policyRefusal(tool string) string {
@@ -439,6 +586,11 @@ func filterTools(body []byte, lists map[string]bool, pol snapshot.Policy, server
 		}
 	}
 	result["tools"], _ = json.Marshal(kept)
+	// The list now depends on who asked: whatever caches it (2026-07-28,
+	// ttlMs and cacheScope) must not give it to another policy.
+	if result["cacheScope"] != nil || result["ttlMs"] != nil {
+		result["cacheScope"] = json.RawMessage(`"private"`)
+	}
 	msg["result"], _ = json.Marshal(result)
 	out, err := json.Marshal(msg)
 	if err != nil {

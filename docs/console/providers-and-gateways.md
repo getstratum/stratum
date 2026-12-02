@@ -141,6 +141,14 @@ console's own changes mean for an organization:
   `GET /v1/stratum/mcp` (name, the description written here, and whether
   every tool is allowed), and their tools with `tools/list`: the Enterprise
   portal offers them in its chat. Gateways 0.8 or later.
+- MCP 2026-07-28, without sessions, as well as the versions before it
+  ([ADR-0023](../adr/0023-mcp-2026-07-28.md)). A request whose
+  `Mcp-Method` or `Mcp-Name` headers do not say what its body says is
+  refused (400) and, for a tool call, recorded with
+  `mcp_header_mismatch`. A tool list filtered by a policy is marked
+  `cacheScope: "private"`. A call sent again with what the server asked
+  for (`inputResponses`) is a new call, labeled `mcp_input_response`.
+  Gateways 1.1 or later.
 - Owners and Admins manage servers; Auditors see them. Gateways 0.7 or later.
 
 ## Policies: providers and models

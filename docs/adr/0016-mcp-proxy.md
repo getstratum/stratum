@@ -26,7 +26,8 @@ console (*Herramientas MCP*):
 1. **Where.** `<gateway>/mcp/<name>`, MCP's Streamable HTTP transport: JSON-
    RPC messages POSTed to one endpoint, answered with JSON or server-sent
    events; GET opens a stream for the server's own messages; DELETE ends a
-   session. Session and protocol headers pass through.
+   session. Session and protocol headers pass through. MCP 2026-07-28,
+   without sessions, from 1.1: [ADR-0023](0023-mcp-2026-07-28.md).
 2. **Who.** The agent uses its Stratum key (`Authorization: Bearer`), with
    `X-Stratum-User` when its key acts for people, as for a model request.
    The server's credential (one header, kept encrypted in the console)
@@ -56,8 +57,9 @@ Whoever administers the servers needs to see their tools, whatever their own
 team's policy lets them use: to write a policy, or to mark in Enterprise
 which tools only read. The console never calls the servers: they are in the
 gateways' network, and an address an administrator types is not one the
-console should reach. So each gateway lists them (`initialize`,
-`tools/list`, never a `tools/call`), with the server's credential, when its
+console should reach. So each gateway lists them (`tools/list`, after
+`initialize` with a server that has sessions, never a `tools/call`;
+ADR-0023 says which version first), with the server's credential, when its
 list of servers changes and every `STRATUM_MCP_CATALOG_INTERVAL` (10 minutes),
 and reports the result to `POST /api/internal/mcp-catalog` with its sync
 token: each server's tools (name, description, what the server says with
