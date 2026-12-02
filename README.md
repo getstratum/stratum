@@ -280,8 +280,8 @@ as each team's policy says: Azure AI Content Safety (Prompt Shields and
 harm categories), Amazon Bedrock Guardrails, Lakera Guard, the OpenAI
 moderation API, or Llama Guard on your own servers. The gateway asks them
 after PII and DLP, blocks (403 `guardrail_blocked`) or only marks what they
-flag, and records which one did, never the text; answers that are not
-streamed are checked too. Configured in the console (Guardrails); why:
+flag, and records which one did, never the text. Answers are checked too:
+a streamed one in parts as it comes, each part held until it is checked. Configured in the console (Guardrails); why:
 [ADR-0024](docs/adr/0024-external-guardrails.md).
 
 **An agent reports a problem.** `POST /v1/stratum/incidents` with its key and
@@ -331,6 +331,7 @@ See [Traces](docs/architecture/traces.md) and [ADR-0013](docs/adr/0013-traces.md
 | `STRATUM_UPSTREAM_CONNECT_TIMEOUT` | `5s` | Max wait to connect to a provider, DNS included (100ms to 1m). With a route (`stratum/<name>`), it is what an unreachable first model costs each request until its breaker opens. |
 | `STRATUM_UPSTREAM_HEADER_TIMEOUT` | `120s` | Max wait for the provider's first response byte. |
 | `STRATUM_STREAM_IDLE_TIMEOUT` | `60s` | Max silence between streamed chunks. |
+| `STRATUM_GUARDRAIL_STREAM_CHARS` | `500` | With a guardrail that blocks answers: the characters of a streamed answer held and checked at a time (50 to 20000; the first part is 120 or less). Smaller arrives smoother and costs more questions to the guardrail (ADR-0024). |
 | `STRATUM_UPSTREAM_RETRIES` / `STRATUM_UPSTREAM_RETRY_MAX_WAIT` | `2` / `5s` | Retries before the first byte reaches the client, after an error connecting to the provider or a 429/502/503/504 from it, and the most time spent waiting between them (ADR-0010). `0` turns retries off. |
 | `STRATUM_RETRY_BUDGET_RATIO` | `0.2` | Retries allowed per request on average, so a provider that is down does not get the traffic multiplied. |
 | `STRATUM_BREAKER_THRESHOLD` / `STRATUM_BREAKER_COOLDOWN` | `5` / `30s` | Provider failures in a row after which requests to it are answered at once with 503 `provider_unavailable`, and for how long before a probe. `0` turns the breaker off. |

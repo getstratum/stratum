@@ -1,16 +1,22 @@
 package proxy
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
+	"unicode/utf8"
 
 	"github.com/getstratum/stratum/gateway/internal/guardrail"
 	"github.com/getstratum/stratum/gateway/internal/policy"
+	"github.com/getstratum/stratum/gateway/internal/provider"
 	"github.com/getstratum/stratum/gateway/internal/snapshot"
 )
 
@@ -23,8 +29,8 @@ import (
 // A flagged request a guardrail only logs goes on with the label
 // guardrail_flagged and, in its content flags, guardrail_<name>. One that
 // did not answer: refused (503 guardrail_unavailable) if it fails closed,
-// otherwise on with guardrail_skipped. A streamed answer is not checked
-// (guardrail_output_unchecked): it reaches the client as it comes.
+// otherwise on with guardrail_skipped. A streamed answer is checked in
+// parts as it comes (guardStream, below).
 
 // guardrailOp: the operations whose text guardrails read.
 func guardrailOp(op string) bool {
@@ -152,4 +158,236 @@ func (h *Handler) guardOutput(w http.ResponseWriter, r *http.Request, rec *recor
 	rec.status, rec.reason = res.StatusCode, "ok"
 	w.Write(raw)
 	return usage, nil, true
+}
+
+// ── A streamed answer, checked in parts ────────────────────────────────
+//
+// With a guardrail that blocks answers, the gateway holds the events of a
+// streamed answer until the text they carry reaches a window
+// (GuardStreamChars, 500 characters; the first one smaller, 120, so the
+// answer starts sooner), asks the output guardrails about it, and releases
+// them. The question carries the end of the text checked before (200
+// characters), so what is split between two windows is still read
+// together. A flagged window is never released: the client gets an error
+// event in its API's format instead, and the stream ends. Events without
+// text (a role, a tool call, usage) wait in order with the rest.
+//
+// With guardrails that only log, nothing is held: the stream goes as it
+// comes and the whole answer is checked once at its end.
+
+const (
+	firstStreamWindow = 120
+	streamOverlap     = 200
+	maxStreamEvent    = 4 << 20
+)
+
+// watchedReader resets the idle watchdog on each read.
+type watchedReader struct {
+	r     io.Reader
+	reset func()
+}
+
+func (w *watchedReader) Read(p []byte) (int, error) {
+	n, err := w.r.Read(p)
+	if n > 0 {
+		w.reset()
+	}
+	return n, err
+}
+
+func userMessages(asked []guardrail.Message) []guardrail.Message {
+	var out []guardrail.Message
+	for _, m := range asked {
+		if m.Role == "user" {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func tail(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[len(r)-n:])
+	}
+	return s
+}
+
+// guardStream passes a streamed answer on as the output guardrails allow
+// (see above). v: the guardrail that stopped it.
+func (h *Handler) guardStream(r *http.Request, w http.ResponseWriter, rec *record, body io.Reader, cancel func(), rt *route,
+	snap *snapshot.Snapshot, uses []snapshot.GuardrailUse, asked []guardrail.Message) (usage Usage, v *policy.Violation, err error) {
+	held := false
+	for _, u := range uses {
+		held = held || u.Block
+	}
+	window := h.GuardStreamChars
+	if window <= 0 {
+		window = 500
+	}
+	var idleFired atomic.Bool
+	watchdog := time.AfterFunc(h.StreamIdleTimeout, func() {
+		idleFired.Store(true)
+		cancel()
+	})
+	defer watchdog.Stop()
+	br := bufio.NewReaderSize(&watchedReader{r: body, reset: func() { watchdog.Reset(h.StreamIdleTimeout) }}, 64<<10)
+	flusher, _ := w.(http.Flusher)
+
+	users := userMessages(asked)
+	var labels, flags []string
+	defer func() {
+		rec.labels = mergeLabels(rec.labels, labels)
+		for _, f := range flags {
+			if !slices.Contains(rec.piiTypes, f) {
+				rec.piiTypes = append(rec.piiTypes, f)
+			}
+		}
+	}()
+	check := func(text string) *policy.Violation {
+		msgs := append(slices.Clone(users), guardrail.Message{Role: "assistant", Text: text})
+		l, f, v := h.guard(r.Context(), snap, uses, guardrail.StageOutput, msgs)
+		labels, flags = append(labels, l...), append(flags, f...)
+		return v
+	}
+	write := func(b []byte) error {
+		if len(b) == 0 {
+			return nil
+		}
+		if _, err := w.Write(b); err != nil {
+			return err
+		}
+		if flusher != nil {
+			flusher.Flush()
+		}
+		return nil
+	}
+
+	var (
+		pending, event bytes.Buffer
+		data           [][]byte
+		text, all      strings.Builder
+		prev           string
+		checked        int
+	)
+	// One event read: held, or written.
+	handle := func() (*policy.Violation, error) {
+		delta := guardrail.FromStreamEvent(bytes.Join(data, []byte("\n")))
+		defer func() { event.Reset(); data = nil }()
+		if !held {
+			all.WriteString(delta)
+			return nil, write(event.Bytes())
+		}
+		pending.Write(event.Bytes())
+		text.WriteString(delta)
+		limit := window
+		if checked == 0 {
+			limit = min(firstStreamWindow, window)
+		}
+		if utf8.RuneCountInString(text.String()) < limit {
+			return nil, nil
+		}
+		part := prev + text.String()
+		checked++
+		if v := check(part); v != nil {
+			return v, nil
+		}
+		prev = tail(part, streamOverlap)
+		text.Reset()
+		err := write(pending.Bytes())
+		pending.Reset()
+		return nil, err
+	}
+	stop := func(v *policy.Violation) (Usage, *policy.Violation, error) {
+		write(streamError(rt, v))
+		cancel()
+		return usage, v, nil
+	}
+
+	for {
+		line, rerr := br.ReadBytes('\n')
+		if len(line) > 0 {
+			event.Write(line)
+			trimmed := bytes.TrimRight(line, "\r\n")
+			if d, ok := bytes.CutPrefix(trimmed, []byte("data:")); ok {
+				data = append(data, bytes.TrimPrefix(d, []byte(" ")))
+				parseSSELine(trimmed, rt.kind, &usage)
+			}
+			switch {
+			case len(trimmed) == 0:
+				v, werr := handle()
+				if v != nil {
+					return stop(v)
+				}
+				if werr != nil {
+					return usage, nil, werr
+				}
+			case event.Len() > maxStreamEvent:
+				// Not server-sent events as expected: let the rest go as
+				// it comes, unchecked.
+				labels = append(labels, "guardrail_output_unchecked")
+				if err := write(append(pending.Bytes(), event.Bytes()...)); err != nil {
+					return usage, nil, err
+				}
+				pending.Reset()
+				event.Reset()
+				_, err := io.Copy(w, br)
+				return usage, nil, err
+			}
+		}
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			if idleFired.Load() {
+				return usage, nil, errIdle
+			}
+			return usage, nil, rerr
+		}
+	}
+	if event.Len() > 0 { // the last event, without its blank line
+		if v, werr := handle(); v != nil {
+			return stop(v)
+		} else if werr != nil {
+			return usage, nil, werr
+		}
+	}
+	if held {
+		if strings.TrimSpace(text.String()) != "" {
+			if v := check(prev + text.String()); v != nil {
+				return stop(v)
+			}
+		}
+		return usage, nil, write(pending.Bytes())
+	}
+	// Only logged: the whole answer, once it went. A guardrail that did
+	// not answer cannot refuse what already reached the client.
+	if strings.TrimSpace(all.String()) != "" {
+		check(all.String())
+	}
+	return usage, nil, nil
+}
+
+// streamError is what ends a stream a guardrail stopped, in the format the
+// client's SDK reads as an error.
+func streamError(rt *route, v *policy.Violation) []byte {
+	var event string
+	var body any
+	switch {
+	case rt.kind == provider.KindAnthropic:
+		event = "error"
+		body = map[string]any{"type": "error", "error": map[string]any{"type": "stratum_error", "message": v.Message}}
+	case strings.HasSuffix(strings.TrimSuffix(rt.path, "/"), "responses"):
+		event = "error"
+		body = map[string]any{"type": "error", "code": v.Code, "message": v.Message, "param": nil}
+	case strings.Contains(rt.path, ":streamGenerateContent"):
+		body = map[string]any{"error": map[string]any{"code": v.Status, "message": v.Message, "status": "PERMISSION_DENIED"}}
+	default:
+		body = map[string]any{"error": map[string]any{"message": v.Message, "type": "stratum_error", "code": v.Code}}
+	}
+	b, _ := json.Marshal(body)
+	out := "data: " + string(b) + "\n\n"
+	if event != "" {
+		out = "event: " + event + "\n" + out
+	}
+	return []byte(out)
 }

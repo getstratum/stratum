@@ -92,6 +92,11 @@ Back up the database before you upgrade.
   `guardrails` in policies. Gateway metrics:
   `stratum_guardrail_checks_total`, `stratum_guardrail_flagged_total`,
   `stratum_guardrail_errors_total`.
+  Streamed answers are checked in parts
+  (`STRATUM_GUARDRAIL_STREAM_CHARS`, 500): a client stopped midway gets an
+  error event in its API's format. Stratum Enterprise's portal says so in
+  the chat from its matching release; other applications should show the
+  error their SDK raises.
 
 - **MCP 2026-07-28** ([ADR-0023](adr/0023-mcp-2026-07-28.md)): gateways
   serve agents and servers of that version (no sessions) as well as the

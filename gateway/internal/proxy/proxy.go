@@ -51,13 +51,17 @@ type UsageSink interface {
 }
 
 type Handler struct {
-	Holder            *snapshot.Holder
-	Quota             quota.Enforcer
-	Metrics           *metrics.Metrics
-	Log               *slog.Logger
-	Client            *http.Client
-	MaxRequestBytes   int64
-	MaxAudioBytes     int64 // a transcription's body (ADR-0018); at least MaxRequestBytes
+	Holder          *snapshot.Holder
+	Quota           quota.Enforcer
+	Metrics         *metrics.Metrics
+	Log             *slog.Logger
+	Client          *http.Client
+	MaxRequestBytes int64
+	MaxAudioBytes   int64 // a transcription's body (ADR-0018); at least MaxRequestBytes
+	// GuardStreamChars: the characters of a streamed answer held and
+	// checked at a time by guardrails that block answers (ADR-0024); 500
+	// when 0.
+	GuardStreamChars  int
 	StreamIdleTimeout time.Duration
 	PIIEnabled        bool
 	UserAgent         string
@@ -541,13 +545,20 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		done  bool
 	)
 	upBody := io.Reader(res.Body)
+	guardStream := false
 	if len(outUses) > 0 && res.StatusCode == http.StatusOK {
-		if rec.stream {
-			rec.labels = mergeLabels(rec.labels, []string{"guardrail_output_unchecked"})
-		} else {
+		switch {
+		case !rec.stream:
 			usage, upBody, done = h.guardOutput(w, r, rec, res, rt, snap, outUses, asked)
+		case strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream"):
+			guardStream = true
+		default:
+			// A stream that is not server-sent events (Gemini without
+			// alt=sse): it goes as it comes.
+			rec.labels = mergeLabels(rec.labels, []string{"guardrail_output_unchecked"})
 		}
 	}
+	var stopped *policy.Violation
 	if !done {
 		copyResponseHeaders(w.Header(), res.Header)
 		w.WriteHeader(res.StatusCode)
@@ -555,7 +566,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if res.StatusCode >= 400 {
 			rec.reason = "upstream_status"
 		}
-		usage, perr = pump(w, upBody, cancel, h.StreamIdleTimeout, rec.stream && res.StatusCode == http.StatusOK, rt.kind)
+		if guardStream {
+			usage, stopped, perr = h.guardStream(r, w, rec, upBody, cancel, rt, snap, outUses, asked)
+		} else {
+			usage, perr = pump(w, upBody, cancel, h.StreamIdleTimeout, rec.stream && res.StatusCode == http.StatusOK, rt.kind)
+		}
 	}
 	// Images and seconds of audio count only on their own paths (an
 	// embeddings answer has a "data" list too).
@@ -577,6 +592,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	h.outcome(rt.prov.ID, att, rec.reason == "stream_idle_timeout" || rec.reason == "upstream_aborted",
 		rec.reason == "client_closed")
+	if stopped != nil {
+		// The client got 200 and an error event; the record says it was
+		// refused, as an audit needs.
+		rec.status, rec.reason = stopped.Status, stopped.Code
+	}
 
 	if total := usage.Input + usage.Output; total > 0 {
 		h.Quota.Add(teamID, total)

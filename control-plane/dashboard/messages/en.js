@@ -1789,7 +1789,7 @@ export default {
   // Guardrails (ADR-0024)
   " los usa, después de ocultar los datos sensibles. Es el único lugar donde el texto sale hacia un tercero: cada uno dice adónde va. Llama Guard en tus servidores lo mantiene adentro.": " uses them, after sensitive data is hidden. It is the only place where the text goes to a third party: each one says where. Llama Guard on your own servers keeps it inside.",
   "(apagado)": "(off)",
-  "); registrar lo deja pasar y Requests lo marca. Las respuestas que llegan en streaming no se revisan. El texto va al servicio de cada guardrail.": "); log lets it through and Requests marks it. Streamed answers are not checked. The text goes to each guardrail's service.",
+  "); registrar lo deja pasar y Requests lo marca. Una respuesta en streaming se revisa por partes: con bloquear, cada parte espera su revisión y llega a saltos. El texto va al servicio de cada guardrail.": "); log lets it through and Requests marks it. A streamed answer is checked in parts: with block, each part waits for its check and arrives in jumps. The text goes to each guardrail's service.",
   "+ Nuevo guardrail": "+ New guardrail",
   "Acoso, odio, autolesiones, contenido sexual, violencia y actividades ilícitas.": "Harassment, hate, self-harm, sexual content, violence and illicit activities.",
   "Adónde va el texto": "Where the text goes",

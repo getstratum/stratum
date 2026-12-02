@@ -54,9 +54,12 @@ both: *Registrar* lets a flagged one go and marks it in Requests
 (`guardrail_flagged`, and `guardrail_<name>` among its sensitive data);
 *Bloquear* refuses it (403 `guardrail_blocked`, or
 `guardrail_blocked_output` for an answer, whose tokens still count). The
-request is checked after its sensitive data is hidden. Answers that are
-streamed are not checked (`guardrail_output_unchecked`). The text goes to
-each guardrail's service: the console says where.
+request is checked after its sensitive data is hidden. A streamed answer is
+checked in parts as it comes: with *Bloquear*, each part waits for its check
+(the answer shows in jumps of about 500 characters), and a flagged one
+ends the stream with an error the application shows; with *Registrar*,
+nothing waits. The text goes to each guardrail's service: the console says
+where.
 
 A team's own budget, when set, takes the place of its policy's. When the
 policy cuts at the budget, a team manager may lower the team's budget but

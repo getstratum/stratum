@@ -201,3 +201,55 @@ func FromResponse(raw []byte) string {
 	}
 	return strings.Join(parts, "\n")
 }
+
+// FromStreamEvent is the text a model adds in one server-sent event (its
+// "data:" joined): OpenAI chat completions' and completions' deltas, the
+// Responses API's output_text deltas, Anthropic's text deltas, Gemini's
+// parts. "" for any other event: a role, a tool call, usage, the end.
+func FromStreamEvent(data []byte) string {
+	var e struct {
+		Type    string          `json:"type"`
+		Delta   json.RawMessage `json:"delta"`
+		Choices []struct {
+			Delta struct {
+				Content any `json:"content"`
+			} `json:"delta"`
+			Text string `json:"text"`
+		} `json:"choices"`
+		Candidates []struct {
+			Content struct {
+				Parts []map[string]any `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
+	}
+	if json.Unmarshal(data, &e) != nil {
+		return ""
+	}
+	switch e.Type {
+	case "content_block_delta": // Anthropic
+		var d struct {
+			Type, Text string
+		}
+		if json.Unmarshal(e.Delta, &d) == nil && d.Type == "text_delta" {
+			return d.Text
+		}
+		return ""
+	case "response.output_text.delta": // OpenAI Responses
+		var s string
+		json.Unmarshal(e.Delta, &s)
+		return s
+	}
+	var b strings.Builder
+	for _, c := range e.Choices {
+		b.WriteString(textOf(c.Delta.Content))
+		b.WriteString(c.Text)
+	}
+	for _, c := range e.Candidates {
+		for _, p := range c.Content.Parts {
+			if s, ok := p["text"].(string); ok {
+				b.WriteString(s)
+			}
+		}
+	}
+	return b.String()
+}
