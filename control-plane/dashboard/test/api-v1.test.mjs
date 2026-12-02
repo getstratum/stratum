@@ -213,7 +213,9 @@ async function v1(method, path, { token, body, headers = {}, raw } = {}) {
     assert.equal(json.status, res.status)
     assert.equal(json.type, `https://github.com/getstratum/stratum/blob/main/docs/console/api-v1.md#${json.code}`)
   } else if (m?.op && !isJson && text) {
-    assert.ok(spec.paths[m.op.path][method.toLowerCase()].responses[res.status].content['text/plain'], `${method} ${m.op.path}`)
+    // Not JSON (Prometheus text, FOCUS CSV): the media type the contract names.
+    const type = (res.headers.get('content-type') ?? '').split(';')[0].trim()
+    assert.ok(spec.paths[m.op.path][method.toLowerCase()].responses[res.status].content[type], `${method} ${m.op.path}: ${type}`)
     checked.add(m.op.id)
   } else if (m?.op && ![204, 304].includes(res.status)) {
     const schema = answerSchema(spec, m.op.path, method, res.status)

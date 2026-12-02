@@ -50,6 +50,8 @@ import * as webhook from '../../app/api/webhooks/[id]/route.js'
 import * as webhookTest from '../../app/api/webhooks/[id]/test/route.js'
 import * as webhookDeliveries from '../../app/api/webhooks/[id]/deliveries/route.js'
 import * as webhookDelivery from '../../app/api/webhooks/[id]/deliveries/[deliveryId]/route.js'
+import * as focus from '../../app/api/consumption/focus/route.js'
+import * as focusSchema from '../../app/api/consumption/focus/schema/route.js'
 import * as metrics from '../../app/api/metrics/route.js'
 import * as mcpServers from '../../app/api/mcp-servers/route.js'
 import * as guardrails from '../../app/api/guardrails/route.js'
@@ -181,6 +183,9 @@ export const OPERATIONS = [
   { id: 'getUsage', method: 'GET', path: '/usage', run: [consumption, 'GET'] },
   // The same figures for Prometheus, Grafana, Datadog (lib/org-metrics.js).
   { id: 'getMetrics', method: 'GET', path: '/metrics', run: [metrics, 'GET'], raw: true },
+  // The cost in FOCUS 1.4 for FinOps tools (lib/focus.js): CSV, and its schema apart.
+  { id: 'getUsageFocus', method: 'GET', path: '/usage/focus', run: [focus, 'GET'], raw: true },
+  { id: 'getUsageFocusSchema', method: 'GET', path: '/usage/focus/schema', run: [focusSchema, 'GET'] },
 
   // People
   { id: 'listUsers', method: 'GET', path: '/users', run: [users, 'GET'], list: {} },

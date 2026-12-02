@@ -96,3 +96,9 @@ output and no estimate), and `co2` (the middle, in g) per day.
 - **Versioned:** `impact_method` (e.g. `ecologits-0.11.3`) says which
   method and data made each estimate. An update applies from its date;
   stored rows are not recomputed.
+
+## FinOps tools
+
+*Exportar FOCUS* gives the period's cost in FOCUS 1.4, the format of the
+cloud bills, for Vantage, CloudZero, Cloudability, Finout or a data
+warehouse: [focus.md](focus.md).

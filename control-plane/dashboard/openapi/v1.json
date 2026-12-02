@@ -3548,6 +3548,141 @@
         }
       }
     },
+    "/usage/focus": {
+      "get": {
+        "operationId": "getUsageFocus",
+        "tags": [
+          "Usage"
+        ],
+        "summary": "The AI cost in FOCUS 1.4, for FinOps tools",
+        "description": "The FinOps Open Cost and Usage Specification 1.4, Cost and Usage dataset, as CSV: one row per UTC day, team, agent or application, provider, model and meter (input, cached input read and written, output tokens, images, audio). Costs in USD are Stratum's estimate, as Consumo shows them. A team manager's token-less session gets its team's. Its Schema metadata is GET /usage/focus/schema. docs/console/focus.md describes the columns.",
+        "security": [
+          {
+            "serviceToken": [
+              "usage.read"
+            ]
+          },
+          {
+            "oauth2": [
+              "usage.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "usage.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "usage.read",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$"
+            },
+            "description": "A month (YYYY-MM). Default: this month."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "First day (YYYY-MM-DD), with to; up to 93 days."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Last day (YYYY-MM-DD), with from."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              }
+            },
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "description": "CSV (RFC 4180) with a header row."
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/usage/focus/schema": {
+      "get": {
+        "operationId": "getUsageFocusSchema",
+        "tags": [
+          "Usage"
+        ],
+        "summary": "The Schema metadata of the FOCUS export",
+        "description": "FOCUS §5.4: SchemaId, FocusVersion, CreationDate, DataGenerator, DataGeneratorVersion, DatasetInstanceId and ColumnDefinition (name and data type of each column, custom x_ columns described).",
+        "security": [
+          {
+            "serviceToken": [
+              "usage.read"
+            ]
+          },
+          {
+            "oauth2": [
+              "usage.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "usage.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "usage.read",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FocusSchema"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/users": {
       "get": {
         "operationId": "listUsers",
@@ -8754,6 +8889,66 @@
         "required": [
           "data",
           "next_cursor"
+        ]
+      },
+      "FocusSchema": {
+        "type": "object",
+        "properties": {
+          "SchemaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "FocusVersion": {
+            "type": "string"
+          },
+          "CreationDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "DataGenerator": {
+            "type": "string"
+          },
+          "DataGeneratorVersion": {
+            "type": "string"
+          },
+          "DatasetInstanceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ColumnDefinition": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ColumnName": {
+                  "type": "string"
+                },
+                "DataType": {
+                  "type": "string"
+                },
+                "NumericPrecision": {
+                  "type": "integer"
+                },
+                "NumberScale": {
+                  "type": "integer"
+                },
+                "Description": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ColumnName",
+                "DataType"
+              ]
+            }
+          }
+        },
+        "required": [
+          "SchemaId",
+          "FocusVersion",
+          "CreationDate",
+          "DatasetInstanceId",
+          "ColumnDefinition"
         ]
       }
     },

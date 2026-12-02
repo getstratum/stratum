@@ -94,6 +94,10 @@ Details and the demo accounts: [deploy/demo](deploy/demo/README.md).
   operations as an MCP server at `/api/v1/mcp`, for agents that administer
   Stratum, with the token's permissions and none of its secrets
   ([docs/console/mcp.md](docs/console/mcp.md)).
+- The AI cost in FOCUS 1.4, the FinOps format of the cloud bills, for
+  Vantage, CloudZero, Cloudability, Finout or a data warehouse: from
+  Consumo or `GET /api/v1/usage/focus`
+  ([docs/console/focus.md](docs/console/focus.md)).
 
 The console speaks English and Spanish (each person chooses); the API, the
 docs and the code are in English.

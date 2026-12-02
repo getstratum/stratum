@@ -208,12 +208,20 @@ export default function UsagePage() {
             <p className="text-sm text-muted">{L('Por equipo, agente, aplicación, persona, modelo, proveedor o etiqueta. Haz clic en una fila para ver su detalle.')}</p>
           )}
         </div>
-        <div className="flex flex-col gap-1">
-          <label htmlFor="period" className="text-xs text-muted">{L('Período')}</label>
-          <select id="period" value={period} onChange={e => setPeriod(e.target.value)}
-            className="h-10 px-2.5 rounded-md border border-border-strong bg-card text-sm text-strong">
-            {PERIODS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
-          </select>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="period" className="text-xs text-muted">{L('Período')}</label>
+            <select id="period" value={period} onChange={e => setPeriod(e.target.value)}
+              className="h-10 px-2.5 rounded-md border border-border-strong bg-card text-sm text-strong">
+              {PERIODS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+            </select>
+          </div>
+          {/* The period's cost for FinOps tools (lib/focus.js). */}
+          <a href={`/api/consumption/focus?${new URLSearchParams(range(period))}`} download data-testid="focus-export"
+             title={L('El costo del período en FOCUS 1.4, el formato de FinOps: para Vantage, CloudZero, Cloudability, Finout o tu data warehouse.')}
+             className="h-10 inline-flex items-center px-3 rounded-md border border-border-strong bg-card text-sm text-strong hover:bg-raised">
+            {L('Exportar FOCUS')}
+          </a>
         </div>
       </header>
 
