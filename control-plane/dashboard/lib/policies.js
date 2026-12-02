@@ -6,6 +6,7 @@ import { badRequest } from './route.js'
 import { describe } from './providers.js'
 import { defaultModelField } from './default-model.js'
 import { mcpToolsField } from './mcp.js'
+import { policyGuardrailsField } from './guardrails.js'
 import { CONTENT_ACTIONS } from './sensitive.js'
 import { L } from './i18n.js'
 
@@ -94,6 +95,9 @@ export function policyFields(body) {
   if (body.dlpAction !== undefined) out.dlpAction = contentAction(body.dlpAction, L('Credenciales'))
   // MCP tools its teams may call, "server/*" or "server/tool" (ADR-0016).
   if (body.mcpTools !== undefined) out.mcpTools = mcpToolsField(body.mcpTools)
+  // External guardrails it uses, in order (ADR-0024); that each exists is
+  // checked where the policy is saved (checkPolicyGuardrails).
+  if (body.guardrails !== undefined) out.guardrails = policyGuardrailsField(body.guardrails)
   out.monthlyTokenQuota   = optionalNumber(body.monthlyTokenQuota, L('Cuota mensual de tokens'), { integer: true })
   out.monthlyBudgetUsd    = optionalNumber(body.monthlyBudgetUsd, L('Presupuesto mensual'))
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k]  // null stays: it means "all"

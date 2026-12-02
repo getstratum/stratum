@@ -52,6 +52,7 @@ import * as webhookDeliveries from '../../app/api/webhooks/[id]/deliveries/route
 import * as webhookDelivery from '../../app/api/webhooks/[id]/deliveries/[deliveryId]/route.js'
 import * as metrics from '../../app/api/metrics/route.js'
 import * as mcpServers from '../../app/api/mcp-servers/route.js'
+import * as guardrails from '../../app/api/guardrails/route.js'
 import * as aliases from '../../app/api/model-aliases/route.js'
 import * as alias from '../../app/api/model-aliases/[name]/route.js'
 import * as models from '../../app/api/models/route.js'
@@ -101,6 +102,10 @@ export const OPERATIONS = [
   { id: 'listGateways', method: 'GET', path: '/gateways', run: [instances, 'GET'], list: { key: 'instances' } },
   { id: 'getGateway', method: 'GET', path: '/gateways/{id}', item: 'listGateways',
     volatile: ['seconds_since_sync', 'seconds_since_usage', 'status', 'last_seen_at', 'versions', 'last_version'] },
+
+  // External guardrails (ADR-0024): read only
+  { id: 'listGuardrails', method: 'GET', path: '/guardrails', run: [guardrails, 'GET'], list: { key: 'guardrails' } },
+  { id: 'getGuardrail', method: 'GET', path: '/guardrails/{id}', item: 'listGuardrails', volatile: ['policies'] },
 
   // Invitations: read only
   { id: 'listInvitations', method: 'GET', path: '/invitations', run: [invitations, 'GET'], list: {} },

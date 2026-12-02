@@ -38,6 +38,10 @@
       "description": "The organization's gateways (data plane instances)."
     },
     {
+      "name": "Guardrails",
+      "description": "External guardrails the gateway asks about requests and answers (ADR-0024). Read only: they are created in the console."
+    },
+    {
       "name": "Invitations",
       "description": "Open invitations to join the organization."
     },
@@ -1305,6 +1309,142 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Gateway"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/guardrails": {
+      "get": {
+        "operationId": "listGuardrails",
+        "tags": [
+          "Guardrails"
+        ],
+        "summary": "List external guardrails",
+        "security": [
+          {
+            "serviceToken": [
+              "providers.read"
+            ]
+          },
+          {
+            "oauth2": [
+              "providers.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "providers.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "providers.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardrailPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/guardrails/{id}": {
+      "get": {
+        "operationId": "getGuardrail",
+        "tags": [
+          "Guardrails"
+        ],
+        "summary": "Read an external guardrail",
+        "security": [
+          {
+            "serviceToken": [
+              "providers.read"
+            ]
+          },
+          {
+            "oauth2": [
+              "providers.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "providers.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "providers.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Guardrail"
                 }
               }
             }
@@ -6041,6 +6181,40 @@
           "default_state": {
             "type": "object",
             "description": "Whether its default model can be used now (only in reads)."
+          },
+          "guardrails": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "stage": {
+                  "type": "string",
+                  "enum": [
+                    "input",
+                    "output"
+                  ]
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "block",
+                    "log"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "stage",
+                "action"
+              ]
+            },
+            "description": "External guardrails the policy uses, in order (ADR-0024)."
           }
         },
         "required": [
@@ -6113,6 +6287,37 @@
           },
           "dlp_action": {
             "type": "string"
+          },
+          "guardrails": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "stage": {
+                  "type": "string",
+                  "enum": [
+                    "input",
+                    "output"
+                  ]
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "block",
+                    "log"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "stage",
+                "action"
+              ]
+            },
+            "description": "External guardrails it uses, in order: each one by name, on the request (input) or the model's answer (output), blocking or only logging what it flags."
           }
         },
         "description": "Creating one requires name. Updating changes only the fields sent."
@@ -8441,7 +8646,9 @@
                     "model_not_allowed",
                     "sensitive_data_detected",
                     "agent_model_mismatch",
-                    "model_disabled"
+                    "model_disabled",
+                    "guardrail_blocked",
+                    "guardrail_blocked_output"
                   ]
                 },
                 "count": {
@@ -8451,6 +8658,103 @@
             }
           }
         }
+      },
+      "Guardrail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "azure_prompt_shields",
+              "azure_content_safety",
+              "aws_bedrock",
+              "lakera",
+              "openai_moderation",
+              "llama_guard"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "settings": {
+            "type": "object",
+            "description": "What its kind needs: region, guardrail_id, guardrail_version, severity, project_id or model."
+          },
+          "secret_hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timeout_ms": {
+            "type": "integer"
+          },
+          "fail_closed": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "updated_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "enabled"
+        ]
+      },
+      "GuardrailPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Guardrail"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
       }
     },
     "securitySchemes": {

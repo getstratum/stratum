@@ -82,6 +82,17 @@ Back up the database before you upgrade.
   that signs people out should send them there; Stratum Enterprise's portal
   and app do from their matching release.
 
+- **External guardrails** (migration 061, additive;
+  [ADR-0024](adr/0024-external-guardrails.md)): Conexiones → Guardrails, and
+  a *Guardrails* section in each policy. Nothing changes until a policy uses
+  one. Gateways before 1.1 ignore a policy's guardrails: upgrade them before
+  relying on one. Refusals by a guardrail (`guardrail_blocked`,
+  `guardrail_blocked_output`) count as policy refusals in Consumo and in
+  the `stratum.policy.violation` webhook. API v1: `GET /guardrails`, and
+  `guardrails` in policies. Gateway metrics:
+  `stratum_guardrail_checks_total`, `stratum_guardrail_flagged_total`,
+  `stratum_guardrail_errors_total`.
+
 - **MCP 2026-07-28** ([ADR-0023](adr/0023-mcp-2026-07-28.md)): gateways
   serve agents and servers of that version (no sessions) as well as the
   ones before. A request whose `Mcp-Method` or `Mcp-Name` header says

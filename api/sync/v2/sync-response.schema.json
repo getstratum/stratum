@@ -42,6 +42,11 @@
       "type": "array",
       "items": { "$ref": "#/$defs/mcpServer" }
     },
+    "guardrails": {
+      "description": "The organization's external guardrails that are turned on (ADR-0024), with their credentials; each policy's guardrails says which it uses. Not versioned: sent with every sync; a response that carries it replaces the list. Control planes before 1.1 do not send it.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/guardrail" }
+    },
     "people": {
       "description": "The people directory: who a key with delegates = true may act for (X-Stratum-User), and under which team. Ids only. A full sync sends every person of the organization; a delta, the ones that changed. Control planes before 0.4 do not send it, and then no person can be acted for.",
       "type": "array",
@@ -119,6 +124,19 @@
           "type": "string",
           "maxLength": 2000
         },
+        "guardrails": {
+          "description": "The external guardrails the policy uses, in order (ADR-0024): on what goes to the model (input) or what comes back (output), refusing what one flags (block) or only recording it (log). Gateways before 1.1 ignore it. Empty or absent: none.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "stage", "action"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_]{0,29}$" },
+              "stage": { "enum": ["input", "output"] },
+              "action": { "enum": ["block", "log"] }
+            }
+          }
+        },
         "mcp_tools": {
           "description": "MCP tools the policy's teams may call through gateways from 0.7 (ADR-0016): \"server/*\" or \"server/tool\". Empty or absent: none.",
           "type": "array",
@@ -182,6 +200,19 @@
         "url": { "type": "string", "minLength": 1, "description": "The server's Streamable HTTP endpoint." },
         "headers": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Added to every request to the server, its credential among them. Agents never see them." },
         "description": { "type": "string", "description": "What it is for, as the console has it. Gateways say it in GET /v1/stratum/mcp. Control planes before 0.8 do not send it." }
+      }
+    },
+    "guardrail": {
+      "type": "object",
+      "required": ["name", "kind"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_]{0,29}$" },
+        "kind": { "enum": ["azure_prompt_shields", "azure_content_safety", "aws_bedrock", "lakera", "openai_moderation", "llama_guard"] },
+        "url": { "type": "string", "description": "Its address: the Azure resource's endpoint, an OpenAI-compatible base URL for llama_guard; absent for the services' own defaults." },
+        "secret": { "type": "string", "description": "Its credential: a key or token; for aws_bedrock, \"access key id:secret access key[:session token]\"." },
+        "settings": { "type": "object", "additionalProperties": { "type": "string" }, "description": "What each kind needs: region, guardrail_id and guardrail_version (aws_bedrock), project_id (lakera), severity (azure_content_safety), model (openai_moderation, llama_guard)." },
+        "timeout_ms": { "type": "integer", "minimum": 100, "maximum": 30000, "description": "How long gateways wait for it; 2000 when absent." },
+        "fail_closed": { "type": "boolean", "description": "A request it did not answer about is refused (503 guardrail_unavailable); otherwise it goes, labeled guardrail_skipped." }
       }
     },
     "alias": {

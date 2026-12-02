@@ -267,6 +267,8 @@ before(async () => {
              VALUES ($1, $2, 'openai', 'OpenAI', '', true)`, [`pc_${randomBytes(8).toString('hex')}`, A.id])
   await sql(`INSERT INTO mcp_servers (id, org_id, name, url) VALUES ($1, $2, 'demo', 'http://mock:8080/mcp')`,
     [`mcp_${randomBytes(8).toString('hex')}`, A.id])
+  await sql(`INSERT INTO guardrails (id, org_id, name, kind, url, settings) VALUES ($1, $2, 'propio', 'llama_guard', 'http://lg:8000/v1', '{"model":"llama-guard"}')`,
+    [`grd_${randomBytes(8).toString('hex')}`, A.id])
   await sql(`INSERT INTO oidc_clients (id, org_id, name, secret_hash, redirect_uris) VALUES ($1, $2, 'Portal', 'x', $3)`,
     [`app_${randomBytes(8).toString('hex')}`, A.id, ['https://portal.example.com/cb']])
   await legacy('invitations', 'POST', { as: A.owner, body: { email: `inv-${A.id.slice(0, 8)}@example.com`, role: 'member', teamId: A.team } })

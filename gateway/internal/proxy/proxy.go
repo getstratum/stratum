@@ -26,6 +26,7 @@ import (
 
 	"github.com/getstratum/stratum/gateway/internal/auth"
 	"github.com/getstratum/stratum/gateway/internal/decision"
+	"github.com/getstratum/stratum/gateway/internal/guardrail"
 	"github.com/getstratum/stratum/gateway/internal/metrics"
 	"github.com/getstratum/stratum/gateway/internal/pii"
 	"github.com/getstratum/stratum/gateway/internal/policy"
@@ -385,6 +386,22 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	final := first.final
 
+	// ── External guardrails (ADR-0024), on the text as it goes ──────────
+	var asked []guardrail.Message
+	inUses, outUses := usesFor(pol, guardrail.StageInput), usesFor(pol, guardrail.StageOutput)
+	if (len(inUses) > 0 || len(outUses) > 0) && rec.form == nil && guardrailOp(operationName(first.path, kind)) {
+		asked = requestMessages(final)
+		labels, flags, v := h.guard(r.Context(), snap, inUses, guardrail.StageInput, asked)
+		rec.labels = mergeLabels(rec.labels, labels)
+		rec.piiTypes = append(rec.piiTypes, flags...)
+		if v != nil {
+			h.fail(w, rec, v)
+			return
+		}
+	} else {
+		outUses = nil
+	}
+
 	// ── External decision services (ADR-0014) ───────────────────────────
 	if h.Decision != nil {
 		rec.checked = true
@@ -517,14 +534,29 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer res.Body.Close()
 
-	copyResponseHeaders(w.Header(), res.Header)
-	w.WriteHeader(res.StatusCode)
-	rec.status, rec.reason, rec.upStatus = res.StatusCode, "ok", res.StatusCode
-	if res.StatusCode >= 400 {
-		rec.reason = "upstream_status"
+	// The answer, for the output guardrails, when it is not streamed.
+	var (
+		usage Usage
+		perr  error
+		done  bool
+	)
+	upBody := io.Reader(res.Body)
+	if len(outUses) > 0 && res.StatusCode == http.StatusOK {
+		if rec.stream {
+			rec.labels = mergeLabels(rec.labels, []string{"guardrail_output_unchecked"})
+		} else {
+			usage, upBody, done = h.guardOutput(w, r, rec, res, rt, snap, outUses, asked)
+		}
 	}
-
-	usage, perr := pump(w, res.Body, cancel, h.StreamIdleTimeout, rec.stream && res.StatusCode == http.StatusOK, rt.kind)
+	if !done {
+		copyResponseHeaders(w.Header(), res.Header)
+		w.WriteHeader(res.StatusCode)
+		rec.status, rec.reason, rec.upStatus = res.StatusCode, "ok", res.StatusCode
+		if res.StatusCode >= 400 {
+			rec.reason = "upstream_status"
+		}
+		usage, perr = pump(w, upBody, cancel, h.StreamIdleTimeout, rec.stream && res.StatusCode == http.StatusOK, rt.kind)
+	}
 	// Images and seconds of audio count only on their own paths (an
 	// embeddings answer has a "data" list too).
 	if !isImagePath(rt.path) {
