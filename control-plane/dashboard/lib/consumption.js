@@ -37,6 +37,7 @@ export const DIMENSIONS = ['team', 'agent', 'app', 'user', 'model', 'provider', 
 export const POLICY_REASONS = [
   'no_policy', 'team_disabled', 'provider_not_allowed', 'model_not_allowed',
   'quota_exceeded', 'budget_exceeded', 'sensitive_data_detected', 'agent_model_mismatch', 'model_disabled',
+  'guardrail_blocked', 'guardrail_blocked_output',
   'org_suspended', 'org_quota_exceeded', 'org_budget_exceeded',
 ]
 

@@ -275,6 +275,15 @@ approval before a sensitive tool, rules on what it may be called with.
 Protocol: [Decision services](docs/architecture/decision-services.md);
 why: [ADR-0014](docs/adr/0014-decision-services.md).
 
+**External guardrails** check what goes to a model and what comes back,
+as each team's policy says: Azure AI Content Safety (Prompt Shields and
+harm categories), Amazon Bedrock Guardrails, Lakera Guard, the OpenAI
+moderation API, or Llama Guard on your own servers. The gateway asks them
+after PII and DLP, blocks (403 `guardrail_blocked`) or only marks what they
+flag, and records which one did, never the text; answers that are not
+streamed are checked too. Configured in the console (Guardrails); why:
+[ADR-0024](docs/adr/0024-external-guardrails.md).
+
 **An agent reports a problem.** `POST /v1/stratum/incidents` with its key and
 `{ "what": "<what happened, 20 to 4000 characters>", "about": "agent" |
 "chat" | "other", "task": "<task>" }`: the gateway passes it on, with the

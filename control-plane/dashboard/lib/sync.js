@@ -52,7 +52,7 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
   const q = async (sql, params) => (await client.query(sql, params)).rows
 
   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
-  let version, policies, apiKeys, people, providerConfigs, tombstones, usage, usageMonth, models, aliases, mcpServers, org
+  let version, policies, apiKeys, people, providerConfigs, tombstones, usage, usageMonth, models, aliases, mcpServers, guardrails, org
   try {
     ;[{ v: version }] = await q('SELECT stratum_sync_version($1)::bigint AS v', [orgId])
 
@@ -88,6 +88,8 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
         COALESCE(p.default_model, '')                    AS default_model,
         -- MCP tools its teams may call (migration 040; ADR-0016).
         COALESCE(p.mcp_tools, '{}')                      AS mcp_tools,
+        -- External guardrails it uses (migration 061; ADR-0024).
+        COALESCE(p.guardrails, '[]'::jsonb)              AS guardrails,
         COALESCE(p.pii_action, 'off')                    AS pii_action,
         COALESCE(p.dlp_action, 'off')                    AS dlp_action,
         p.allowed_providers,
@@ -236,6 +238,13 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
        WHERE org_id = $1 AND enabled ORDER BY name
     `, [orgId])
 
+    // External guardrails (migration 061, ADR-0024): every sync, the whole
+    // list of the ones turned on, with their credential.
+    guardrails = await q(`
+      SELECT name, kind, url, settings, secret_encrypted, timeout_ms, fail_closed FROM guardrails
+       WHERE org_id = $1 AND enabled ORDER BY name
+    `, [orgId])
+
     await client.query('COMMIT')
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {})
@@ -305,6 +314,27 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
         }
       }
       return [{ name: s.name, url: s.url, headers, ...(s.description ? { description: s.description } : {}) }]
+    }),
+    guardrails: guardrails.flatMap(g => {
+      let secret = null
+      if (g.secret_encrypted) {
+        try {
+          secret = decrypt(g.secret_encrypted)
+        } catch (e) {
+          // Sent without it, not left out: left out, the policies that use
+          // it would go unchecked without saying so. Without its credential
+          // the guardrail does not answer, and the gateway does what it
+          // says for that (guardrail_skipped, or 503 when it fails closed).
+          warn(`[sync] cannot decrypt the credential of guardrail ${g.name}: ${e.message}`)
+        }
+      }
+      return [{
+        name: g.name, kind: g.kind,
+        ...(g.url ? { url: g.url } : {}),
+        ...(secret ? { secret } : {}),
+        ...(g.settings && Object.keys(g.settings).length ? { settings: g.settings } : {}),
+        timeout_ms: g.timeout_ms, fail_closed: g.fail_closed,
+      }]
     }),
     organization: {
       status: org?.status === 'suspended' ? 'suspended' : 'active',

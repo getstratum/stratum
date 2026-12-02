@@ -87,6 +87,11 @@ type SyncResponse struct {
 	// (ADR-0016), served at /mcp/<name>. Not versioned: a response that
 	// carries the list replaces it. Absent from control planes before 0.7.
 	MCPServers []WireMCPServer `json:"mcp_servers,omitempty"`
+	// Guardrails are the organization's external guardrails that are turned
+	// on (ADR-0024), with their credentials; each policy says which it uses.
+	// Not versioned: a response that carries the list replaces it. Absent
+	// from control planes before 1.1.
+	Guardrails []WireGuardrail `json:"guardrails,omitempty"`
 	// Organization is the organization's state: a suspended one is refused
 	// everything (403 org_suspended). Not versioned: sent with every sync,
 	// full or delta. Absent from control planes before 1.0, and then the
@@ -119,6 +124,32 @@ type WireMCPServer struct {
 	Headers map[string]string `json:"headers,omitempty"`
 	// Description: what it is for, as the console has it (from 0.8).
 	Description string `json:"description,omitempty"`
+}
+
+// WireGuardrail is an external guardrail (ADR-0024): a service the gateway
+// asks about what goes to a model or comes back from it.
+type WireGuardrail struct {
+	Name string `json:"name"`
+	// Kind: azure_prompt_shields, azure_content_safety, aws_bedrock,
+	// lakera, openai_moderation or llama_guard.
+	Kind     string            `json:"kind"`
+	URL      string            `json:"url,omitempty"`
+	Secret   string            `json:"secret,omitempty"`
+	Settings map[string]string `json:"settings,omitempty"`
+	// TimeoutMs: how long the gateway waits for it (default 2000).
+	TimeoutMs int `json:"timeout_ms,omitempty"`
+	// FailClosed: a request it did not answer about is refused (503);
+	// otherwise it goes, labeled guardrail_skipped.
+	FailClosed bool `json:"fail_closed,omitempty"`
+}
+
+// WireGuardrailUse is a guardrail a policy uses: on what goes to the model
+// (stage "input") or what comes back ("output"), and whether a flagged one
+// is refused ("block") or only recorded ("log").
+type WireGuardrailUse struct {
+	Name   string `json:"name"`
+	Stage  string `json:"stage"`
+	Action string `json:"action"`
 }
 
 // WireAliasTarget is one model an alias may go to.
@@ -191,10 +222,12 @@ type WirePolicy struct {
 	DefaultModel string `json:"default_model,omitempty"`
 	// MCPTools are the MCP tools the policy's teams may call: "server/*" or
 	// "server/tool" (ADR-0016). Empty: none.
-	MCPTools  []string `json:"mcp_tools,omitempty"`
-	PIIAction string   `json:"pii_action,omitempty"`
-	DLPAction string   `json:"dlp_action,omitempty"`
-	Revoked   bool     `json:"revoked"`
+	MCPTools []string `json:"mcp_tools,omitempty"`
+	// Guardrails the policy uses (ADR-0024), in order. Absent before 1.1.
+	Guardrails []WireGuardrailUse `json:"guardrails,omitempty"`
+	PIIAction  string             `json:"pii_action,omitempty"`
+	DLPAction  string             `json:"dlp_action,omitempty"`
+	Revoked    bool               `json:"revoked"`
 }
 
 // WireAPIKey is a developer API key. Only the SHA-256 hex digest travels;

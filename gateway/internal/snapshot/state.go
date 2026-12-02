@@ -20,6 +20,7 @@ type State struct {
 	Models    []WireModel                   `json:"models"`        // the last list received (from 0.4)
 	Aliases   []WireAlias                   `json:"aliases"`       // the last list received (from 0.5)
 	MCP       []WireMCPServer               `json:"mcp"`           // the last list received (from 0.7)
+	Guard     []WireGuardrail               `json:"guardrails"`    // the last list received (from 1.1)
 	Org       *WireOrganization             `json:"org,omitempty"` // the last state received (from 1.0)
 }
 
@@ -43,6 +44,7 @@ func (s *State) clone() *State {
 		Models:    s.Models,
 		Aliases:   s.Aliases,
 		MCP:       s.MCP,
+		Guard:     s.Guard,
 		Org:       s.Org,
 	}
 	if c.People == nil { // a state saved by a gateway before 0.4
@@ -111,6 +113,9 @@ func (s *State) Apply(resp *SyncResponse, full bool) (*State, error) {
 	}
 	if resp.MCPServers != nil {
 		next.MCP = slices.Clone(resp.MCPServers)
+	}
+	if resp.Guardrails != nil {
+		next.Guard = slices.Clone(resp.Guardrails)
 	}
 	if resp.Organization != nil {
 		o := *resp.Organization

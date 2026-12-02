@@ -78,6 +78,8 @@ const REASON = tr({
   sensitive_data_detected: M('datos sensibles'),
   agent_model_mismatch: M('modelo distinto al del agente'),
   model_disabled: M('modelo apagado'),
+  guardrail_blocked: M('bloqueado por un guardrail'),
+  guardrail_blocked_output: M('respuesta retenida por un guardrail'),
 })
 
 /**
