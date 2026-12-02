@@ -116,5 +116,5 @@ each guardrail says which supplier gets the text).
   in larger jumps.
 - What a part released said stays said: a guardrail judges each part with
   the end of the one before, not with the whole answer.
-- Gateways before 1.1 ignore a policy's guardrails: upgrade them before
+- Gateways before 1.0 ignore a policy's guardrails: upgrade them before
   relying on one.

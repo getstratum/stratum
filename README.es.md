@@ -122,8 +122,8 @@ Dos planos:
 Arquitectura: [docs/architecture](docs/architecture/overview.md) (en
 inglés).
 
-> **Estado: pre-release (0.x).** La API y la configuración todavía pueden
-> cambiar. Ver la [lista para el release](docs/release-checklist.md) y, si
+> **Estable desde 1.0.** Qué no se rompe dentro de 1.x y qué no se promete
+> está en [docs/compatibility.md](docs/compatibility.md) (en inglés). Si
 > venís de una versión anterior, [docs/upgrading.md](docs/upgrading.md).
 
 ## Para seguir

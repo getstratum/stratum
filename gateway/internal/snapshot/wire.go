@@ -90,7 +90,7 @@ type SyncResponse struct {
 	// Guardrails are the organization's external guardrails that are turned
 	// on (ADR-0024), with their credentials; each policy says which it uses.
 	// Not versioned: a response that carries the list replaces it. Absent
-	// from control planes before 1.1.
+	// from control planes before 1.0.
 	Guardrails []WireGuardrail `json:"guardrails,omitempty"`
 	// Organization is the organization's state: a suspended one is refused
 	// everything (403 org_suspended). Not versioned: sent with every sync,
@@ -223,7 +223,7 @@ type WirePolicy struct {
 	// MCPTools are the MCP tools the policy's teams may call: "server/*" or
 	// "server/tool" (ADR-0016). Empty: none.
 	MCPTools []string `json:"mcp_tools,omitempty"`
-	// Guardrails the policy uses (ADR-0024), in order. Absent before 1.1.
+	// Guardrails the policy uses (ADR-0024), in order. Absent before 1.0.
 	Guardrails []WireGuardrailUse `json:"guardrails,omitempty"`
 	PIIAction  string             `json:"pii_action,omitempty"`
 	DLPAction  string             `json:"dlp_action,omitempty"`
