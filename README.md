@@ -121,9 +121,9 @@ Two planes:
 
 See [docs/architecture](docs/architecture/overview.md).
 
-> **Status: pre-release (0.x).** APIs and configuration may still change.
-> See the [release checklist](docs/release-checklist.md). Upgrading from an
-> earlier release: [docs/upgrading.md](docs/upgrading.md).
+> **Stable from 1.0.** What does not break within 1.x, and what is not
+> promised, is in [docs/compatibility.md](docs/compatibility.md). Upgrading
+> from an earlier release: [docs/upgrading.md](docs/upgrading.md).
 
 ## Quick start: standalone gateway
 

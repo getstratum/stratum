@@ -20,7 +20,7 @@ type State struct {
 	Models    []WireModel                   `json:"models"`        // the last list received (from 0.4)
 	Aliases   []WireAlias                   `json:"aliases"`       // the last list received (from 0.5)
 	MCP       []WireMCPServer               `json:"mcp"`           // the last list received (from 0.7)
-	Guard     []WireGuardrail               `json:"guardrails"`    // the last list received (from 1.1)
+	Guard     []WireGuardrail               `json:"guardrails"`    // the last list received (from 1.0)
 	Org       *WireOrganization             `json:"org,omitempty"` // the last state received (from 1.0)
 }
 

@@ -27,7 +27,7 @@ console (*Herramientas MCP*):
    RPC messages POSTed to one endpoint, answered with JSON or server-sent
    events; GET opens a stream for the server's own messages; DELETE ends a
    session. Session and protocol headers pass through. MCP 2026-07-28,
-   without sessions, from 1.1: [ADR-0023](0023-mcp-2026-07-28.md).
+   without sessions, from 1.0: [ADR-0023](0023-mcp-2026-07-28.md).
 2. **Who.** The agent uses its Stratum key (`Authorization: Bearer`), with
    `X-Stratum-User` when its key acts for people, as for a model request.
    The server's credential (one header, kept encrypted in the console)

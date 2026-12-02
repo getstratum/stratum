@@ -148,7 +148,7 @@ console's own changes mean for an organization:
   `mcp_header_mismatch`. A tool list filtered by a policy is marked
   `cacheScope: "private"`. A call sent again with what the server asked
   for (`inputResponses`) is a new call, labeled `mcp_input_response`.
-  Gateways 1.1 or later.
+  Gateways 1.0 or later.
 - Owners and Admins manage servers; Auditors see them. Gateways 0.7 or later.
 
 ## Guardrails (ADR-0024)
@@ -178,7 +178,7 @@ uses is in its policy.
 - The console never calls a guardrail. Gateways do, from your network.
 - Turned off, it stops applying in every policy with the next sync. One a
   policy uses cannot be deleted.
-- Owners and Admins manage them; Auditors see them. Gateways 1.1 or later.
+- Owners and Admins manage them; Auditors see them. Gateways 1.0 or later.
 
 ## Policies: providers and models
 
