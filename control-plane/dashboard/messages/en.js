@@ -1883,4 +1883,8 @@ export default {
   "{name}: {stage}": "{name}: {stage}",
   "bloqueado por un guardrail": "blocked by a guardrail",
   "respuesta retenida por un guardrail": "answer withheld by a guardrail",
+  // FOCUS export (lib/focus.js)
+  "El costo del período en FOCUS 1.4, el formato de FinOps: para Vantage, CloudZero, Cloudability, Finout o tu data warehouse.": "The period's cost in FOCUS 1.4, the FinOps format: for Vantage, CloudZero, Cloudability, Finout or your data warehouse.",
+  "Exportar FOCUS": "Export FOCUS",
+  "El período es de hasta {MAX_DAYS} días.": "The period is up to {MAX_DAYS} days.",
 }

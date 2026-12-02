@@ -82,6 +82,11 @@ Back up the database before you upgrade.
   that signs people out should send them there; Stratum Enterprise's portal
   and app do from their matching release.
 
+- **The AI cost in FOCUS 1.4**: Consumo → Exportar FOCUS, and
+  `GET /api/v1/usage/focus` with its schema at `/usage/focus/schema`
+  (`usage.read`), for FinOps tools ([console/focus.md](console/focus.md)).
+  Nothing to migrate.
+
 - **The console as an MCP server**: `POST /api/v1/mcp`, the API v1's
   operations as tools for agents that administer Stratum, with a service
   token or an OAuth client and its permissions; the operations that hand
