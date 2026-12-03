@@ -1,5 +1,67 @@
 # Changelog
 
+## [1.0.0](https://github.com/getstratum/stratum/compare/v0.9.0...v1.0.0) (2026-12-03)
+
+
+### Features
+
+* "Mi organización", and what the plan fixes, in the organization's console ([#154](https://github.com/getstratum/stratum/issues/154)) ([65b572a](https://github.com/getstratum/stratum/commit/65b572a9f0dd5b12183e73a2f23271ef35a4bd53))
+* a suspended organization is refused by its gateways too ([#148](https://github.com/getstratum/stratum/issues/148)) ([673e13a](https://github.com/getstratum/stratum/commit/673e13a2554f5c1e5f36e88ce1a133048e3929bd))
+* an agent reports a problem through the gateway ([#171](https://github.com/getstratum/stratum/issues/171)) ([e7a10a7](https://github.com/getstratum/stratum/commit/e7a10a765485cdaedf53d33088344ba4962b5d1a))
+* **console:** a language for each person and organization, for the applications ([#175](https://github.com/getstratum/stratum/issues/175)) ([4b46d87](https://github.com/getstratum/stratum/commit/4b46d8763a7e4beb1e3e9351cd4b609b59fbeaea))
+* **console:** API v1 for integrations, with its OpenAPI 3.1 contract ([#178](https://github.com/getstratum/stratum/issues/178)) ([d82a94f](https://github.com/getstratum/stratum/commit/d82a94f656b3a71a157e35c27d435888b9bf347a))
+* **console:** bootstrap declares what applications next to the console need ([#173](https://github.com/getstratum/stratum/issues/173)) ([b0012b0](https://github.com/getstratum/stratum/commit/b0012b04a496be92829e38a244a4d8076ceb6121))
+* **console:** neutral Spanish; integrations and agents read English ([#177](https://github.com/getstratum/stratum/issues/177)) ([f73c175](https://github.com/getstratum/stratum/commit/f73c175764b3009f4fbaf9d691a393d30a1a171c))
+* **console:** OAuth 2.0 client credentials for the API v1 ([#186](https://github.com/getstratum/stratum/issues/186)) ([b877dd1](https://github.com/getstratum/stratum/commit/b877dd110d0f7e7e79e4409d3451f31ef04ff6c6))
+* **console:** one sign-in for the console and its applications ([#190](https://github.com/getstratum/stratum/issues/190)) ([6412af5](https://github.com/getstratum/stratum/commit/6412af5c3b1886ab8afc21ac0ddf4e38b3358478))
+* **console:** personal data and credentials in each policy ([#159](https://github.com/getstratum/stratum/issues/159)) ([cd44ab3](https://github.com/getstratum/stratum/commit/cd44ab36642e1fac2f71bf6b6960031184e465da))
+* **console:** personal data and credentials in each policy ([#160](https://github.com/getstratum/stratum/issues/160)) ([362c5c8](https://github.com/getstratum/stratum/commit/362c5c87a0f1002e4d2ffb6aac07e8a861e57f0d))
+* **console:** service tokens only through /api/v1; its rate limit shared through Valkey ([#179](https://github.com/getstratum/stratum/issues/179)) ([f91952e](https://github.com/getstratum/stratum/commit/f91952e7ef175e53a374a5bb93c14a408d7a9d86))
+* **console:** signed webhooks of the organization's events ([#182](https://github.com/getstratum/stratum/issues/182)) ([179f258](https://github.com/getstratum/stratum/commit/179f2584d0d94fe68fd3f98ed5f9121f45023daa))
+* **console:** the AI cost in FOCUS 1.4, for FinOps tools ([#197](https://github.com/getstratum/stratum/issues/197)) ([11bb5a7](https://github.com/getstratum/stratum/commit/11bb5a7981c7fa86cb970e9642ec68eb18c58e7c))
+* **console:** the API v1 as an MCP server, for agents that administer Stratum ([#196](https://github.com/getstratum/stratum/issues/196)) ([2cd46fb](https://github.com/getstratum/stratum/commit/2cd46fb6e0dd2ec93b51e45e3aac0d17080e09e8))
+* **console:** the audit log records OAuth clients' tokens only when asked ([#187](https://github.com/getstratum/stratum/issues/187)) ([c0c28de](https://github.com/getstratum/stratum/commit/c0c28de6e5820e8b651279930cd4054878fd256a))
+* **console:** the console in English ([#176](https://github.com/getstratum/stratum/issues/176)) ([d80839b](https://github.com/getstratum/stratum/commit/d80839bfce0f944046dce60264c8f56aab66de46))
+* **console:** the organization's figures for Prometheus, with Grafana dashboards and alerting rules ([#180](https://github.com/getstratum/stratum/issues/180)) ([ba4341e](https://github.com/getstratum/stratum/commit/ba4341e5017299bd52f4a5201b6d69227db6ab05))
+* **console:** usable on a phone ([#158](https://github.com/getstratum/stratum/issues/158)) ([3e49b04](https://github.com/getstratum/stratum/commit/3e49b046f978bbad6a7379c9dbae0dbcc1bf9cbb))
+* **console:** webhooks to PagerDuty, Opsgenie and Teams; limits and refusals as events ([#185](https://github.com/getstratum/stratum/issues/185)) ([13efac4](https://github.com/getstratum/stratum/commit/13efac4313177cc86cc23e9fca799db57918f6c1))
+* delete an organization in two steps, with a platform audit log ([#151](https://github.com/getstratum/stratum/issues/151)) ([293bc9e](https://github.com/getstratum/stratum/commit/293bc9efa65fae00feb83a556b328395fd860512))
+* **deploy:** one chart for demo, non-production and production ([#172](https://github.com/getstratum/stratum/issues/172)) ([7f0e22d](https://github.com/getstratum/stratum/commit/7f0e22d1ff6d28639d8521514351632b32609094))
+* **deploy:** what a chart on top of this one needs from it ([#201](https://github.com/getstratum/stratum/issues/201)) ([e75e489](https://github.com/getstratum/stratum/commit/e75e489c8d7dcbf5ed553d87489033352ec03645))
+* external guardrails on what goes to a model and what comes back (ADR-0024) ([#194](https://github.com/getstratum/stratum/issues/194)) ([e301b3c](https://github.com/getstratum/stratum/commit/e301b3cfce25287ad162d075544b009e8b95e489))
+* **gateway:** a streamed answer is checked by the guardrails in parts (ADR-0024) ([#195](https://github.com/getstratum/stratum/issues/195)) ([76e287d](https://github.com/getstratum/stratum/commit/76e287d069e20e8729b15776bdcfbaf3ae1a13c5))
+* **gateway:** MCP 2026-07-28, without sessions, in the proxy and the catalog (ADR-0023) ([#193](https://github.com/getstratum/stratum/issues/193)) ([c17fa84](https://github.com/getstratum/stratum/commit/c17fa84ca01c90063999697c1c26436f0639667f))
+* **gateway:** push the metrics over OTLP, with the GenAI conventions' names ([#181](https://github.com/getstratum/stratum/issues/181)) ([d84775e](https://github.com/getstratum/stratum/commit/d84775ebe4530240ada62df34ebccf9c75eef65b))
+* invitations, for an organization's first Owner and for its people ([#153](https://github.com/getstratum/stratum/issues/153)) ([6bff7e9](https://github.com/getstratum/stratum/commit/6bff7e9b5cc1915b067e703ff6fa2ce8c3c7eb06))
+* plan limits per organization ([#150](https://github.com/getstratum/stratum/issues/150)) ([0e12e26](https://github.com/getstratum/stratum/commit/0e12e26461d22d718c4715e3857087aef2e771a4))
+* platform API to manage organizations from outside them ([#152](https://github.com/getstratum/stratum/issues/152)) ([f647367](https://github.com/getstratum/stratum/commit/f647367069df041f7c565d16a1deb2d5c978c77d))
+* the catalog kept current — providers listed daily, models that retire are told ([#166](https://github.com/getstratum/stratum/issues/166)) ([661f031](https://github.com/getstratum/stratum/commit/661f03145e72d94aaabbe7cf10f30031077c7e1a))
+* the paid functions each organization's plan includes, for Enterprise to read ([#155](https://github.com/getstratum/stratum/issues/155)) ([b913642](https://github.com/getstratum/stratum/commit/b91364270feb9c9efc7da29ef59a21646161743e))
+* where each request came from — the client's address and User-Agent in Requests ([#170](https://github.com/getstratum/stratum/issues/170)) ([aa22595](https://github.com/getstratum/stratum/commit/aa22595f0b7c9e489cbb2a7796463eb9781217f4))
+
+
+### Bug Fixes
+
+* **ci:** a catalog change skips the jobs instead of not running them ([#169](https://github.com/getstratum/stratum/issues/169)) ([4d6bad9](https://github.com/getstratum/stratum/commit/4d6bad92b5dd2dd1d58722e8f3f63d5b1e596d17))
+* **console:** modals close only when asked; Owners and Auditors without a team sign in to applications ([#162](https://github.com/getstratum/stratum/issues/162)) ([0d42605](https://github.com/getstratum/stratum/commit/0d426052d1b9e8a2f291115e37520f790e91e638))
+* **console:** modals close only when asked; Owners and Auditors without a team sign in to applications ([#163](https://github.com/getstratum/stratum/issues/163)) ([dee52b2](https://github.com/getstratum/stratum/commit/dee52b2e16cb80e461bfa523cba62167f9206790))
+* **console:** SSO setup says which issuer to type when the provider's differs ([#189](https://github.com/getstratum/stratum/issues/189)) ([68d36ae](https://github.com/getstratum/stratum/commit/68d36aec676e73e788f42a0b697c9760e2fe2d6c))
+* **console:** SSO with a provider whose issuer ends in a slash (Auth0) ([#188](https://github.com/getstratum/stratum/issues/188)) ([cb88d68](https://github.com/getstratum/stratum/commit/cb88d68a26deb54d04e9fb9a3977512fc7848ff8))
+* **console:** what axe-core found against WCAG 2.2 AA, and axe in the e2e ([#164](https://github.com/getstratum/stratum/issues/164)) ([ee4cbf8](https://github.com/getstratum/stratum/commit/ee4cbf882420818e1b8f8a25d4c25d9f80b5096c))
+* **deps:** 1 actualización de dependencias ([1d1b9ab](https://github.com/getstratum/stratum/commit/1d1b9aba421f1e69bbfccf6e998f42f55891900f))
+* **deps:** 1 actualización de dependencias ([37beb3a](https://github.com/getstratum/stratum/commit/37beb3a19fd07a32febde2c3583bdc7197b27158))
+* **deps:** 1 actualización de dependencias ([a1b9061](https://github.com/getstratum/stratum/commit/a1b9061f08910f710895ef86853757f3b553b1e2))
+* **deps:** 1 actualización de dependencias ([#167](https://github.com/getstratum/stratum/issues/167)) ([907afc6](https://github.com/getstratum/stratum/commit/907afc65bcb74bcdf0b935317de9ea7f1dee6c4b))
+* **deps:** 1 actualización de dependencias ([#192](https://github.com/getstratum/stratum/issues/192)) ([23eb75c](https://github.com/getstratum/stratum/commit/23eb75c6bca0efe4f7e171b035ea6aad5a88027c))
+* **deps:** 13 actualizaciones de dependencias ([e9e00e1](https://github.com/getstratum/stratum/commit/e9e00e11d7f5657599e370906670e4d796ee3a26))
+* **deps:** 2 actualizaciones de dependencias ([b29ace7](https://github.com/getstratum/stratum/commit/b29ace7286ecf3ce9d446be25e7697b093880099))
+* **gateway,console:** the prompt cache is counted and priced ([#165](https://github.com/getstratum/stratum/issues/165)) ([3df4dd4](https://github.com/getstratum/stratum/commit/3df4dd412ed899ee4b31f9699b03218bdbb6ad03))
+
+
+### Documentation
+
+* release 1.0, with what it promises to keep stable ([7ae992d](https://github.com/getstratum/stratum/commit/7ae992deb0af3aa5f74b778596ffe8b47934d56d))
+
 ## [0.9.0](https://github.com/getstratum/stratum/compare/v0.8.0...v0.9.0) (2026-11-19)
 
 
