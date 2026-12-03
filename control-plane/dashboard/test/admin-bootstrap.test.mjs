@@ -63,12 +63,13 @@ test('bootstrap --spec: a team with no models, an agent that acts for people, an
   const env = {
     PORTAL_KEY: `aig_agt_${randomBytes(24).toString('hex')}`,
     PORTAL_SECRET: `stsec_${randomBytes(32).toString('hex')}`,
+    PORTAL_ID: app,
     CONSOLE_TOKEN: `stsvc_${randomBytes(24).toString('hex')}`,
   }
   const spec = (uris) => JSON.stringify({
     teams: [{ name: 'Aplicaciones' }],
     agents: [{ id, name: 'portal', team: 'Aplicaciones', keyEnv: 'PORTAL_KEY', delegates: true }],
-    apps: [{ id: app, name: 'Portal', secretEnv: 'PORTAL_SECRET', redirectUris: uris, usageReports: true }],
+    apps: [{ idEnv: 'PORTAL_ID', name: 'Portal', secretEnv: 'PORTAL_SECRET', redirectUris: uris, usageReports: true }],
     serviceTokens: [{ name: 'Stratum Enterprise', tokenEnv: 'CONSOLE_TOKEN', scopes: ['users.read', 'providers.read'] }],
   })
   const first = await admin(['--org-name', name], { ...env, STRATUM_BOOTSTRAP_SPEC: spec(['https://portal.example.com/api/auth/callback']) })

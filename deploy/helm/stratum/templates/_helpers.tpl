@@ -185,3 +185,22 @@ capabilities: { drop: [ALL] }
 {{- printf "%s://%s" .Values.global.scheme $host -}}
 {{- end -}}
 {{- end -}}
+
+{{/* A public address: <scheme>://<host>, the host as stratum.host finds it.
+     dict "key" "portal" "prefix" "portal" "root" $ */}}
+{{- define "stratum.url" -}}
+{{- with include "stratum.host" . -}}
+{{- printf "%s://%s" $.root.Values.global.scheme . -}}
+{{- end -}}
+{{- end -}}
+
+{{/* bootstrap.spec as JSON; with bootstrap.specTemplate, the JSON that
+     named template renders from this chart's context, where the hosts are
+     known: Stratum Enterprise's chart defines one. */}}
+{{- define "stratum.bootstrapSpec" -}}
+{{- if .Values.bootstrap.specTemplate -}}
+{{- include .Values.bootstrap.specTemplate . | trim -}}
+{{- else -}}
+{{- toJson .Values.bootstrap.spec -}}
+{{- end -}}
+{{- end -}}

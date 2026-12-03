@@ -98,9 +98,9 @@
  * person's), agents, applications that sign people in (OIDC) and service
  * tokens, each with its secret in an environment variable the spec names:
  *   { "teams": [{ "name": "Aplicaciones" }],
- *     "agents": [{ "id": "<uuid>", "name": "portal", "team": "Aplicaciones",
+ *     "agents": [{ "id": "<uuid>" (or "idEnv"), "name": "portal", "team": "Aplicaciones",
  *                  "keyEnv": "PORTAL_KEY", "delegates": true }],
- *     "apps": [{ "id": "app_<24 hex>", "name": "Portal", "secretEnv": "PORTAL_SECRET",
+ *     "apps": [{ "id": "app_<24 hex>" (or "idEnv"), "name": "Portal", "secretEnv": "PORTAL_SECRET",
  *                "redirectUris": ["https://portal.example.com/api/auth/callback"],
  *                "requireMfa": true, "usageReports": true, "historyAudit": false, "consoleLink": false }],
  *     "serviceTokens": [{ "name": "Stratum Enterprise", "tokenEnv": "CONSOLE_TOKEN",
@@ -609,13 +609,18 @@ async function readSpec(opts) {
     if (typeof t.name !== 'string' || !t.name.trim() || t.name.length > 100) throw new Error('--spec: a team needs a name')
     out.teams.push({ name: t.name.trim() })
   }
+  // An id can come from the environment too (idEnv): an installation that
+  // generates them keeps them in a Secret, with the secret itself.
+  const idOf = (x, what) => (x.idEnv ? process.env[x.idEnv]?.trim() ?? '' : x.id) ?? ''
   for (const a of spec.agents ?? []) {
+    a.id = idOf(a)
     if (!UUID_RE.test(a.id ?? '')) throw new Error(`--spec: agent ${a.name}: id must be a UUID`)
     if (typeof a.name !== 'string' || !a.name.trim() || typeof a.team !== 'string') throw new Error(`--spec: agent ${a.id}: name and team`)
     out.agents.push({ id: a.id, name: a.name.trim().slice(0, 255), team: a.team, description: a.description ?? null,
       delegates: a.delegates === true, key: secret(a.keyEnv, /^aig_agt_[A-Za-z0-9_]{24,}$/, `agent ${a.name}'s key (aig_agt_...)`) })
   }
   for (const p of spec.apps ?? []) {
+    p.id = idOf(p)
     if (!/^app_[0-9a-f]{24}$/.test(p.id ?? '')) throw new Error(`--spec: application ${p.name}: id is app_ and 24 hex characters`)
     if (typeof p.name !== 'string' || !p.name.trim() || p.name.length > 100) throw new Error(`--spec: application ${p.id}: a name`)
     const uris = [...new Set(p.redirectUris ?? [])]

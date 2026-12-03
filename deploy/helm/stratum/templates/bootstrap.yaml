@@ -48,8 +48,8 @@ spec:
             - --gateway-name
             - {{ $b.gatewayName | quote }}
           env:
-            {{- if $b.spec }}
-            - { name: STRATUM_BOOTSTRAP_SPEC, value: {{ toJson $b.spec | quote }} }
+            {{- if or $b.spec $b.specTemplate }}
+            - { name: STRATUM_BOOTSTRAP_SPEC, value: {{ include "stratum.bootstrapSpec" . | quote }} }
             {{- end }}
             {{- with $b.env }}
             {{- toYaml . | nindent 12 }}
