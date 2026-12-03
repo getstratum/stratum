@@ -148,6 +148,19 @@ func TestPeopleInstructionsFromContract(t *testing.T) {
 		p.MCPAllowed("wiki", "editar") || !p.MCPAllowed("wiki", "") {
 		t.Errorf("engineering's MCP tools: %v", p.MCPTools)
 	}
+	// Guardrails: the organization's, and the ones engineering's policy uses.
+	if g, ok := snap.Guardrail("escudo"); !ok || g.Kind != "azure_prompt_shields" || g.Secret != "azure_key_example" ||
+		g.Timeout != 1500*time.Millisecond || !g.FailClosed {
+		t.Errorf("guardrail escudo: %+v %v", g, ok)
+	}
+	if g, _ := snap.Guardrail("moderacion"); g.Settings["model"] != "meta-llama/Llama-Guard-4-12B" || g.Timeout != 2*time.Second {
+		t.Errorf("guardrail moderacion: %+v", g)
+	}
+	if p, _ := snap.PolicyForTeam("team_engineering"); len(p.Guardrails) != 2 ||
+		p.Guardrails[0] != (GuardrailUse{Name: "escudo", Stage: "input", Block: true}) ||
+		p.Guardrails[1] != (GuardrailUse{Name: "moderacion", Stage: "output"}) {
+		t.Errorf("engineering's guardrails: %+v", p.Guardrails)
+	}
 	if p, _ := snap.PolicyForTeam("team_marketing"); p.MCPAllowed("tickets", "") {
 		t.Error("marketing has MCP tools it was never given")
 	}

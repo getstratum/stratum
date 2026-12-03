@@ -397,6 +397,7 @@ export const LIMIT_REASONS = {
 export const VIOLATION_REASONS = [
   'no_policy', 'team_disabled', 'provider_not_allowed', 'model_not_allowed',
   'sensitive_data_detected', 'agent_model_mismatch', 'model_disabled',
+  'guardrail_blocked', 'guardrail_blocked_output',
 ]
 export const REFUSAL_REASONS = [...Object.keys(LIMIT_REASONS), ...VIOLATION_REASONS]
 

@@ -26,6 +26,7 @@ import (
 
 	"github.com/getstratum/stratum/gateway/internal/auth"
 	"github.com/getstratum/stratum/gateway/internal/decision"
+	"github.com/getstratum/stratum/gateway/internal/guardrail"
 	"github.com/getstratum/stratum/gateway/internal/metrics"
 	"github.com/getstratum/stratum/gateway/internal/pii"
 	"github.com/getstratum/stratum/gateway/internal/policy"
@@ -50,13 +51,17 @@ type UsageSink interface {
 }
 
 type Handler struct {
-	Holder            *snapshot.Holder
-	Quota             quota.Enforcer
-	Metrics           *metrics.Metrics
-	Log               *slog.Logger
-	Client            *http.Client
-	MaxRequestBytes   int64
-	MaxAudioBytes     int64 // a transcription's body (ADR-0018); at least MaxRequestBytes
+	Holder          *snapshot.Holder
+	Quota           quota.Enforcer
+	Metrics         *metrics.Metrics
+	Log             *slog.Logger
+	Client          *http.Client
+	MaxRequestBytes int64
+	MaxAudioBytes   int64 // a transcription's body (ADR-0018); at least MaxRequestBytes
+	// GuardStreamChars: the characters of a streamed answer held and
+	// checked at a time by guardrails that block answers (ADR-0024); 500
+	// when 0.
+	GuardStreamChars  int
 	StreamIdleTimeout time.Duration
 	PIIEnabled        bool
 	UserAgent         string
@@ -385,6 +390,22 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	final := first.final
 
+	// ── External guardrails (ADR-0024), on the text as it goes ──────────
+	var asked []guardrail.Message
+	inUses, outUses := usesFor(pol, guardrail.StageInput), usesFor(pol, guardrail.StageOutput)
+	if (len(inUses) > 0 || len(outUses) > 0) && rec.form == nil && guardrailOp(operationName(first.path, kind)) {
+		asked = requestMessages(final)
+		labels, flags, v := h.guard(r.Context(), snap, inUses, guardrail.StageInput, asked)
+		rec.labels = mergeLabels(rec.labels, labels)
+		rec.piiTypes = append(rec.piiTypes, flags...)
+		if v != nil {
+			h.fail(w, rec, v)
+			return
+		}
+	} else {
+		outUses = nil
+	}
+
 	// ── External decision services (ADR-0014) ───────────────────────────
 	if h.Decision != nil {
 		rec.checked = true
@@ -517,14 +538,40 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer res.Body.Close()
 
-	copyResponseHeaders(w.Header(), res.Header)
-	w.WriteHeader(res.StatusCode)
-	rec.status, rec.reason, rec.upStatus = res.StatusCode, "ok", res.StatusCode
-	if res.StatusCode >= 400 {
-		rec.reason = "upstream_status"
+	// The answer, for the output guardrails, when it is not streamed.
+	var (
+		usage Usage
+		perr  error
+		done  bool
+	)
+	upBody := io.Reader(res.Body)
+	guardStream := false
+	if len(outUses) > 0 && res.StatusCode == http.StatusOK {
+		switch {
+		case !rec.stream:
+			usage, upBody, done = h.guardOutput(w, r, rec, res, rt, snap, outUses, asked)
+		case strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream"):
+			guardStream = true
+		default:
+			// A stream that is not server-sent events (Gemini without
+			// alt=sse): it goes as it comes.
+			rec.labels = mergeLabels(rec.labels, []string{"guardrail_output_unchecked"})
+		}
 	}
-
-	usage, perr := pump(w, res.Body, cancel, h.StreamIdleTimeout, rec.stream && res.StatusCode == http.StatusOK, rt.kind)
+	var stopped *policy.Violation
+	if !done {
+		copyResponseHeaders(w.Header(), res.Header)
+		w.WriteHeader(res.StatusCode)
+		rec.status, rec.reason, rec.upStatus = res.StatusCode, "ok", res.StatusCode
+		if res.StatusCode >= 400 {
+			rec.reason = "upstream_status"
+		}
+		if guardStream {
+			usage, stopped, perr = h.guardStream(r, w, rec, upBody, cancel, rt, snap, outUses, asked)
+		} else {
+			usage, perr = pump(w, upBody, cancel, h.StreamIdleTimeout, rec.stream && res.StatusCode == http.StatusOK, rt.kind)
+		}
+	}
 	// Images and seconds of audio count only on their own paths (an
 	// embeddings answer has a "data" list too).
 	if !isImagePath(rt.path) {
@@ -545,6 +592,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	h.outcome(rt.prov.ID, att, rec.reason == "stream_idle_timeout" || rec.reason == "upstream_aborted",
 		rec.reason == "client_closed")
+	if stopped != nil {
+		// The client got 200 and an error event; the record says it was
+		// refused, as an audit needs.
+		rec.status, rec.reason = stopped.Status, stopped.Code
+	}
 
 	if total := usage.Input + usage.Output; total > 0 {
 		h.Quota.Add(teamID, total)

@@ -38,6 +38,10 @@
       "description": "The organization's gateways (data plane instances)."
     },
     {
+      "name": "Guardrails",
+      "description": "External guardrails the gateway asks about requests and answers (ADR-0024). Read only: they are created in the console."
+    },
+    {
       "name": "Invitations",
       "description": "Open invitations to join the organization."
     },
@@ -1305,6 +1309,142 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Gateway"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/guardrails": {
+      "get": {
+        "operationId": "listGuardrails",
+        "tags": [
+          "Guardrails"
+        ],
+        "summary": "List external guardrails",
+        "security": [
+          {
+            "serviceToken": [
+              "providers.read"
+            ]
+          },
+          {
+            "oauth2": [
+              "providers.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "providers.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "providers.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardrailPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/guardrails/{id}": {
+      "get": {
+        "operationId": "getGuardrail",
+        "tags": [
+          "Guardrails"
+        ],
+        "summary": "Read an external guardrail",
+        "security": [
+          {
+            "serviceToken": [
+              "providers.read"
+            ]
+          },
+          {
+            "oauth2": [
+              "providers.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "providers.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "providers.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Guardrail"
                 }
               }
             }
@@ -3401,6 +3541,141 @@
           },
           "304": {
             "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/usage/focus": {
+      "get": {
+        "operationId": "getUsageFocus",
+        "tags": [
+          "Usage"
+        ],
+        "summary": "The AI cost in FOCUS 1.4, for FinOps tools",
+        "description": "The FinOps Open Cost and Usage Specification 1.4, Cost and Usage dataset, as CSV: one row per UTC day, team, agent or application, provider, model and meter (input, cached input read and written, output tokens, images, audio). Costs in USD are Stratum's estimate, as Consumo shows them. A team manager's token-less session gets its team's. Its Schema metadata is GET /usage/focus/schema. docs/console/focus.md describes the columns.",
+        "security": [
+          {
+            "serviceToken": [
+              "usage.read"
+            ]
+          },
+          {
+            "oauth2": [
+              "usage.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "usage.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "usage.read",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$"
+            },
+            "description": "A month (YYYY-MM). Default: this month."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "First day (YYYY-MM-DD), with to; up to 93 days."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Last day (YYYY-MM-DD), with from."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              }
+            },
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "description": "CSV (RFC 4180) with a header row."
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/usage/focus/schema": {
+      "get": {
+        "operationId": "getUsageFocusSchema",
+        "tags": [
+          "Usage"
+        ],
+        "summary": "The Schema metadata of the FOCUS export",
+        "description": "FOCUS §5.4: SchemaId, FocusVersion, CreationDate, DataGenerator, DataGeneratorVersion, DatasetInstanceId and ColumnDefinition (name and data type of each column, custom x_ columns described).",
+        "security": [
+          {
+            "serviceToken": [
+              "usage.read"
+            ]
+          },
+          {
+            "oauth2": [
+              "usage.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "usage.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "usage.read",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FocusSchema"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -6041,6 +6316,40 @@
           "default_state": {
             "type": "object",
             "description": "Whether its default model can be used now (only in reads)."
+          },
+          "guardrails": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "stage": {
+                  "type": "string",
+                  "enum": [
+                    "input",
+                    "output"
+                  ]
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "block",
+                    "log"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "stage",
+                "action"
+              ]
+            },
+            "description": "External guardrails the policy uses, in order (ADR-0024)."
           }
         },
         "required": [
@@ -6113,6 +6422,37 @@
           },
           "dlp_action": {
             "type": "string"
+          },
+          "guardrails": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "stage": {
+                  "type": "string",
+                  "enum": [
+                    "input",
+                    "output"
+                  ]
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "block",
+                    "log"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "stage",
+                "action"
+              ]
+            },
+            "description": "External guardrails it uses, in order: each one by name, on the request (input) or the model's answer (output), blocking or only logging what it flags."
           }
         },
         "description": "Creating one requires name. Updating changes only the fields sent."
@@ -8441,7 +8781,9 @@
                     "model_not_allowed",
                     "sensitive_data_detected",
                     "agent_model_mismatch",
-                    "model_disabled"
+                    "model_disabled",
+                    "guardrail_blocked",
+                    "guardrail_blocked_output"
                   ]
                 },
                 "count": {
@@ -8451,6 +8793,163 @@
             }
           }
         }
+      },
+      "Guardrail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "azure_prompt_shields",
+              "azure_content_safety",
+              "aws_bedrock",
+              "lakera",
+              "openai_moderation",
+              "llama_guard"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "settings": {
+            "type": "object",
+            "description": "What its kind needs: region, guardrail_id, guardrail_version, severity, project_id or model."
+          },
+          "secret_hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timeout_ms": {
+            "type": "integer"
+          },
+          "fail_closed": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "updated_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "enabled"
+        ]
+      },
+      "GuardrailPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Guardrail"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "FocusSchema": {
+        "type": "object",
+        "properties": {
+          "SchemaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "FocusVersion": {
+            "type": "string"
+          },
+          "CreationDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "DataGenerator": {
+            "type": "string"
+          },
+          "DataGeneratorVersion": {
+            "type": "string"
+          },
+          "DatasetInstanceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ColumnDefinition": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ColumnName": {
+                  "type": "string"
+                },
+                "DataType": {
+                  "type": "string"
+                },
+                "NumericPrecision": {
+                  "type": "integer"
+                },
+                "NumberScale": {
+                  "type": "integer"
+                },
+                "Description": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ColumnName",
+                "DataType"
+              ]
+            }
+          }
+        },
+        "required": [
+          "SchemaId",
+          "FocusVersion",
+          "CreationDate",
+          "DatasetInstanceId",
+          "ColumnDefinition"
+        ]
       }
     },
     "securitySchemes": {

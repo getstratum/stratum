@@ -1,6 +1,16 @@
 # Release checklist
 
-Tracks what is done and what still blocks the first public release.
+Tracks what is done and what still blocks a release.
+
+## 1.0 — the first release with a compatibility promise
+
+- [x] What is stable and what is not, how a change is deprecated, and which releases get fixes ([compatibility.md](compatibility.md), SECURITY.md)
+- [x] Everything since 0.9 upgrades as one release: one section in [upgrading.md](upgrading.md), migrations 046–061, all additive
+- [ ] Upgrade tested from 0.9.0 with data: the 1.0 migrations on a 0.9.0 database while the 0.9.0 console serves, then the 1.0 console with 0.9.0 gateways still running, then the 1.0 gateways
+- [ ] The functional test of the console and Stratum Enterprise's e2e, on the release candidate
+- [ ] The strict run on the GCP reference deployment, as for 0.1 (docs/testing)
+- [ ] GitHub private vulnerability reporting on (SECURITY.md sends reports there)
+- [ ] Stratum Enterprise 1.0 released after this one: its chart needs the `stratum` 1.0.0 chart published
 
 ## Phase 0 — foundations
 
@@ -13,9 +23,8 @@ Tracks what is done and what still blocks the first public release.
 - [x] Pin every GitHub Action to a commit SHA, kept up to date with a 14-day cooldown
 - [x] Pin base images by tag and digest (`scripts/pin-images.sh`, checked in CI), kept up to date
 - [x] Pin every npm dependency to a version (`^X.Y.Z`), not a bare range, so it is kept up to date
-- [ ] Enable branch protection on `main` (required checks, signed-off commits, linear history)
+- [x] Protect `main` with a ruleset: squash only, linear history, signed commits, required checks
 - [x] OpenSSF Scorecard workflow (`.github/workflows/scorecard.yml`); it publishes once the repository is public
-- [ ] Enable GitHub private vulnerability reporting (repository settings, by an admin)
 - [x] Decide ADR-0006: high availability is part of the open-source edition
 
 ## Blocking the public release

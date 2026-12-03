@@ -14,6 +14,10 @@
       "people_instructions": "Si falta contexto para responder bien, preguntá antes de responder.",
       "default_model": "openai/gpt-4o-mini",
       "mcp_tools": ["tickets/*", "wiki/buscar"],
+      "guardrails": [
+        { "name": "escudo", "stage": "input", "action": "block" },
+        { "name": "moderacion", "stage": "output", "action": "log" }
+      ],
       "pii_action": "redact",
       "dlp_action": "block",
       "revoked": false
@@ -125,6 +129,10 @@
   "mcp_servers": [
     { "name": "tickets", "url": "https://mcp.tickets.internal/mcp", "headers": { "Authorization": "Bearer tk_live_example" } },
     { "name": "wiki", "url": "http://wiki-mcp.tools.svc:8080/mcp" }
+  ],
+  "guardrails": [
+    { "name": "escudo", "kind": "azure_prompt_shields", "url": "https://ejemplo.cognitiveservices.azure.com", "secret": "azure_key_example", "timeout_ms": 1500, "fail_closed": true },
+    { "name": "moderacion", "kind": "llama_guard", "url": "http://llama-guard.ia.svc:8000/v1", "settings": { "model": "meta-llama/Llama-Guard-4-12B" } }
   ],
   "organization": { "status": "active", "monthly_token_quota": 50000000, "monthly_budget_usd": 1500 }
 }

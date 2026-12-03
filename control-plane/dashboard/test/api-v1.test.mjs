@@ -213,7 +213,9 @@ async function v1(method, path, { token, body, headers = {}, raw } = {}) {
     assert.equal(json.status, res.status)
     assert.equal(json.type, `https://github.com/getstratum/stratum/blob/main/docs/console/api-v1.md#${json.code}`)
   } else if (m?.op && !isJson && text) {
-    assert.ok(spec.paths[m.op.path][method.toLowerCase()].responses[res.status].content['text/plain'], `${method} ${m.op.path}`)
+    // Not JSON (Prometheus text, FOCUS CSV): the media type the contract names.
+    const type = (res.headers.get('content-type') ?? '').split(';')[0].trim()
+    assert.ok(spec.paths[m.op.path][method.toLowerCase()].responses[res.status].content[type], `${method} ${m.op.path}: ${type}`)
     checked.add(m.op.id)
   } else if (m?.op && ![204, 304].includes(res.status)) {
     const schema = answerSchema(spec, m.op.path, method, res.status)
@@ -267,6 +269,8 @@ before(async () => {
              VALUES ($1, $2, 'openai', 'OpenAI', '', true)`, [`pc_${randomBytes(8).toString('hex')}`, A.id])
   await sql(`INSERT INTO mcp_servers (id, org_id, name, url) VALUES ($1, $2, 'demo', 'http://mock:8080/mcp')`,
     [`mcp_${randomBytes(8).toString('hex')}`, A.id])
+  await sql(`INSERT INTO guardrails (id, org_id, name, kind, url, settings) VALUES ($1, $2, 'propio', 'llama_guard', 'http://lg:8000/v1', '{"model":"llama-guard"}')`,
+    [`grd_${randomBytes(8).toString('hex')}`, A.id])
   await sql(`INSERT INTO oidc_clients (id, org_id, name, secret_hash, redirect_uris) VALUES ($1, $2, 'Portal', 'x', $3)`,
     [`app_${randomBytes(8).toString('hex')}`, A.id, ['https://portal.example.com/cb']])
   await legacy('invitations', 'POST', { as: A.owner, body: { email: `inv-${A.id.slice(0, 8)}@example.com`, role: 'member', teamId: A.team } })

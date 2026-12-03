@@ -11,78 +11,16 @@ every pod), by `make up` with Docker Compose, or by you with the
 ([chart README](../deploy/helm/stratum-control-plane/README.md#migrations)).
 Back up the database before you upgrade.
 
-## From 1.0 to 1.1
-
-- **A language for each person and organization** (migration 055,
-  additive): Mi cuenta → Idioma, Mi organización → Idioma (Owner and
-  Admin), and Usuarios → Editar for people who only use applications. The
-  applications next to the console get it in the OpenID Connect claim
-  `locale` (scope `profile`); Spanish when nobody chose. The console
-  speaks it too, English or Spanish. API: `PUT /api/session/locale`, `PATCH /api/org`,
-  `locale` in `PATCH /api/users/:id` (null: the organization's).
-- **Console API v1** (migration 056, additive): `/api/v1`, the API for
-  integrations, with its contract at `/api/v1/openapi.json` and a reference
-  at `/api/v1/docs` ([console/api-v1.md](console/api-v1.md)). **Service
-  tokens work only there now**: a token sent to the console's own routes
-  (`/api/users`, ...) gets 404 `use_api_v1`. Stratum Enterprise uses
-  `/api/v1` from its matching release: upgrade the console and Stratum
-  Enterprise together, the console first. The API's rate limit is 600
-  requests a minute per credential (`STRATUM_API_RATE_PER_MIN`), shared by
-  the console's replicas through Valkey when `STRATUM_VALKEY_URL` is set
-  (the chart: `control-plane.valkey.url`), and per replica without it. A
-  service token with `teams.manage` can now also rename a team and change
-  its policy; before, only its budget.
-- **The organization's figures for Prometheus**: `GET /api/v1/metrics`
-  with a service token (`usage.read`; `gateways.read`, `alerts.read`,
-  `users.read` add more): the month per team and model, budgets, quotas,
-  gateways and alerts ([console/metrics.md](console/metrics.md)). Grafana
-  dashboards and alerting rules in `deploy/observability/`; the console's
-  chart makes a ServiceMonitor with `metrics.serviceMonitor.enabled`.
-- **The gateways push their metrics over OTLP** when asked
-  (`OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`; the chart's
-  `metrics.otlp.endpoint`), for backends without a Prometheus. Off unless
-  set: the traces' endpoint alone does not turn it on.
-
-- **Signed webhooks** (migration 057, additive): Webhooks, under
-  Conexiones, and `/api/v1/webhooks`. The console POSTs an organization's
-  events (alerts, a policy's default model, models retiring, gateways that
-  stop syncing, people created or deactivated, every audit entry) to the
-  URLs it subscribes, signed as Standard Webhooks says, with retries for
-  about a day ([console/webhooks.md](console/webhooks.md)). Only to public
-  addresses over https: a receiver inside your network needs
-  `STRATUM_WEBHOOK_ALLOW_NETWORKS` (the chart's
-  `control-plane.console.webhooks.allowNetworks`). Service tokens gain
-  `webhooks.read` and `webhooks.manage`. Alerts' Slack and email
-  destinations do not change.
-
-- **Webhooks to PagerDuty, Opsgenie and Microsoft Teams** (migration 058,
-  additive): a subscription's *Destino*, with the tool's key; and two more
-  events, `stratum.limit.exhausted` (a team ran out of its budget or quota
-  and the gateways refuse it) and `stratum.policy.violation` (refusals by
-  policy, each minute) ([console/webhooks.md](console/webhooks.md#destinations)).
-  API v1: `POST /webhook-destinations`.
-
-- **OAuth 2.0 client credentials for the API v1** (migration 059,
-  additive): **Clientes OAuth**, under Acceso, next to service tokens. A
-  client authenticates with a secret or with its own key (private_key_jwt)
-  at `/api/oidc/token` (`grant_type=client_credentials`) and gets a
-  15-minute access token for `/api/v1` with its scopes; revoking it stops
-  its tokens at once ([console/api-v1.md](console/api-v1.md#oauth-20-client-credentials)).
-  Needs `STRATUM_CONSOLE_URL`. Discovery also at
-  `/.well-known/oauth-authorization-server`. The audit log records the
-  refused token requests; every token too with
-  `STRATUM_AUDIT_CLIENT_TOKENS=all` (`console.oauth.auditTokens`).
-
-- **One sign-in for the console and its applications** (migration 060,
-  additive): signing in at the console or at an application's sign-in page
-  is enough for the others in that browser, with the console session's
-  limits; an application that asks for a second factor still gets one, and
-  signing out of one signs out of all ([console/applications.md](console/applications.md#one-sign-in)).
-  Discovery has `end_session_endpoint` (`/api/oidc/logout`): an application
-  that signs people out should send them there; Stratum Enterprise's portal
-  and app do from their matching release.
-
 ## From 0.9 to 1.0
+
+1.0 is the first release with a compatibility promise: what stays stable
+from here on, and how a change is announced before it breaks anything, is
+in [compatibility.md](compatibility.md). Every migration in it (046 to
+061) is additive. Upgrade the console first, then the gateways, then
+Stratum Enterprise 1.0 if you use it: from 1.0 it reads the console
+through `/api/v1`.
+
+### Installation and organizations
 
 - **One chart for demo, non-production and production**
   ([ADR-0022](adr/0022-deployment-profiles.md)): `stratum`, with the
@@ -179,6 +117,114 @@ Back up the database before you upgrade.
 - **Refusals for a spent budget count as policy refusals** in Consumo and
   in usage reports, like a spent token quota (`budget_exceeded` was missing
   from that list).
+
+### Integrations, observability and security
+
+- **A language for each person and organization** (migration 055,
+  additive): Mi cuenta → Idioma, Mi organización → Idioma (Owner and
+  Admin), and Usuarios → Editar for people who only use applications. The
+  applications next to the console get it in the OpenID Connect claim
+  `locale` (scope `profile`); Spanish when nobody chose. The console
+  speaks it too, English or Spanish. API: `PUT /api/session/locale`, `PATCH /api/org`,
+  `locale` in `PATCH /api/users/:id` (null: the organization's).
+- **Console API v1** (migration 056, additive): `/api/v1`, the API for
+  integrations, with its contract at `/api/v1/openapi.json` and a reference
+  at `/api/v1/docs` ([console/api-v1.md](console/api-v1.md)). **Service
+  tokens work only there now**: a token sent to the console's own routes
+  (`/api/users`, ...) gets 404 `use_api_v1`. Stratum Enterprise uses
+  `/api/v1` from its matching release: upgrade the console and Stratum
+  Enterprise together, the console first. The API's rate limit is 600
+  requests a minute per credential (`STRATUM_API_RATE_PER_MIN`), shared by
+  the console's replicas through Valkey when `STRATUM_VALKEY_URL` is set
+  (the chart: `control-plane.valkey.url`), and per replica without it. A
+  service token with `teams.manage` can now also rename a team and change
+  its policy; before, only its budget.
+- **The organization's figures for Prometheus**: `GET /api/v1/metrics`
+  with a service token (`usage.read`; `gateways.read`, `alerts.read`,
+  `users.read` add more): the month per team and model, budgets, quotas,
+  gateways and alerts ([console/metrics.md](console/metrics.md)). Grafana
+  dashboards and alerting rules in `deploy/observability/`; the console's
+  chart makes a ServiceMonitor with `metrics.serviceMonitor.enabled`.
+- **The gateways push their metrics over OTLP** when asked
+  (`OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`; the chart's
+  `metrics.otlp.endpoint`), for backends without a Prometheus. Off unless
+  set: the traces' endpoint alone does not turn it on.
+
+- **Signed webhooks** (migration 057, additive): Webhooks, under
+  Conexiones, and `/api/v1/webhooks`. The console POSTs an organization's
+  events (alerts, a policy's default model, models retiring, gateways that
+  stop syncing, people created or deactivated, every audit entry) to the
+  URLs it subscribes, signed as Standard Webhooks says, with retries for
+  about a day ([console/webhooks.md](console/webhooks.md)). Only to public
+  addresses over https: a receiver inside your network needs
+  `STRATUM_WEBHOOK_ALLOW_NETWORKS` (the chart's
+  `control-plane.console.webhooks.allowNetworks`). Service tokens gain
+  `webhooks.read` and `webhooks.manage`. Alerts' Slack and email
+  destinations do not change.
+
+- **Webhooks to PagerDuty, Opsgenie and Microsoft Teams** (migration 058,
+  additive): a subscription's *Destino*, with the tool's key; and two more
+  events, `stratum.limit.exhausted` (a team ran out of its budget or quota
+  and the gateways refuse it) and `stratum.policy.violation` (refusals by
+  policy, each minute) ([console/webhooks.md](console/webhooks.md#destinations)).
+  API v1: `POST /webhook-destinations`.
+
+- **OAuth 2.0 client credentials for the API v1** (migration 059,
+  additive): **Clientes OAuth**, under Acceso, next to service tokens. A
+  client authenticates with a secret or with its own key (private_key_jwt)
+  at `/api/oidc/token` (`grant_type=client_credentials`) and gets a
+  15-minute access token for `/api/v1` with its scopes; revoking it stops
+  its tokens at once ([console/api-v1.md](console/api-v1.md#oauth-20-client-credentials)).
+  Needs `STRATUM_CONSOLE_URL`. Discovery also at
+  `/.well-known/oauth-authorization-server`. The audit log records the
+  refused token requests; every token too with
+  `STRATUM_AUDIT_CLIENT_TOKENS=all` (`console.oauth.auditTokens`).
+
+- **One sign-in for the console and its applications** (migration 060,
+  additive): signing in at the console or at an application's sign-in page
+  is enough for the others in that browser, with the console session's
+  limits; an application that asks for a second factor still gets one, and
+  signing out of one signs out of all ([console/applications.md](console/applications.md#one-sign-in)).
+  Discovery has `end_session_endpoint` (`/api/oidc/logout`): an application
+  that signs people out should send them there; Stratum Enterprise's portal
+  and app do from their matching release.
+
+- **The AI cost in FOCUS 1.4**: Consumo → Exportar FOCUS, and
+  `GET /api/v1/usage/focus` with its schema at `/usage/focus/schema`
+  (`usage.read`), for FinOps tools ([console/focus.md](console/focus.md)).
+  Nothing to migrate.
+
+- **The console as an MCP server**: `POST /api/v1/mcp`, the API v1's
+  operations as tools for agents that administer Stratum, with a service
+  token or an OAuth client and its permissions; the operations that hand
+  out a secret are left out ([console/mcp.md](console/mcp.md)). Nothing to
+  migrate. Behind a proxy or an ingress, let `/api/v1/mcp` through as the
+  rest of `/api/v1`.
+
+- **External guardrails** (migration 061, additive;
+  [ADR-0024](adr/0024-external-guardrails.md)): Conexiones → Guardrails, and
+  a *Guardrails* section in each policy. Nothing changes until a policy uses
+  one. Gateways before 1.0 ignore a policy's guardrails: upgrade them before
+  relying on one. Refusals by a guardrail (`guardrail_blocked`,
+  `guardrail_blocked_output`) count as policy refusals in Consumo and in
+  the `stratum.policy.violation` webhook. API v1: `GET /guardrails`, and
+  `guardrails` in policies. Gateway metrics:
+  `stratum_guardrail_checks_total`, `stratum_guardrail_flagged_total`,
+  `stratum_guardrail_errors_total`.
+  Streamed answers are checked in parts
+  (`STRATUM_GUARDRAIL_STREAM_CHARS`, 500): a client stopped midway gets an
+  error event in its API's format. Stratum Enterprise's portal says so in
+  the chat from its matching release; other applications should show the
+  error their SDK raises.
+
+- **MCP 2026-07-28** ([ADR-0023](adr/0023-mcp-2026-07-28.md)): gateways
+  serve agents and servers of that version (no sessions) as well as the
+  ones before. A request whose `Mcp-Method` or `Mcp-Name` header says
+  something other than its body is now refused with 400 (JSON-RPC
+  `-32020`), in any version: an agent that sends those headers wrong
+  stops working. The MCP catalog tries each server without a session
+  first; a server with sessions sees one more `tools/list`, refused, before
+  `initialize`, only the first time each gateway lists it.
 
 ## From 0.8 to 0.9
 

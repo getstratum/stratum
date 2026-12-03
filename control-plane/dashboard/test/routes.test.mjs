@@ -50,7 +50,7 @@ const PUBLIC = {
 
 // The API v1 (lib/api-v1/dispatch.js) runs each operation through the
 // console route that does it: test/api-v1.test.mjs checks those.
-const API_V1 = ['v1/[...path]/route.js']
+const API_V1 = ['v1/[...path]/route.js', 'v1/mcp/route.js']
 // Routes a session that must set up the second factor first may use.
 const DURING_ENROLLMENT = new Set([
   'session/route.js:GET',

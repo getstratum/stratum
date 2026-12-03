@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { route, readJson, json, badRequest } from '../../../lib/route.js'
 import { audit } from '../../../lib/audit.js'
 import { policyFields } from '../../../lib/policies.js'
+import { checkPolicyGuardrails } from '../../../lib/guardrails.js'
 import { loadContext, defaultState } from '../../../lib/default-model.js'
 import { L } from '../../../lib/i18n.js'
 
@@ -32,6 +33,7 @@ export const POST = route('policies.manage', async (req, { session, db }) => {
   const body = await readJson(req)
   const f = policyFields(body)
   if (!f.name) throw badRequest(L('El nombre es obligatorio.'))
+  await checkPolicyGuardrails(db, session.orgId, f.guardrails)
   if (f.defaultModel) {
     const st = defaultState({ default_model: f.defaultModel, allowed_models: f.allowedModels ?? [],
       allow_all_models: f.allowAllModels ?? false, allowed_providers: f.allowedProviders ?? null }, await loadContext(db, session.orgId))
@@ -41,14 +43,14 @@ export const POST = route('policies.manage', async (req, { session, db }) => {
     INSERT INTO policies
       (org_id, name, allowed_models, max_tokens_per_request, monthly_token_quota, monthly_budget_usd,
        allow_all_models, allowed_providers, budget_enforced, people_instructions, default_model, mcp_tools,
-       pii_action, dlp_action)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       pii_action, dlp_action, guardrails)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
     RETURNING *
   `, [session.orgId, f.name, f.allowedModels ?? [], f.maxTokensPerRequest ?? null,
       f.monthlyTokenQuota ?? 1000000, f.monthlyBudgetUsd ?? 100,
       f.allowAllModels ?? false, f.allowedProviders ?? null, f.budgetEnforced ?? false,
       f.peopleInstructions ?? null, f.defaultModel ?? null, f.mcpTools ?? [],
-      f.piiAction ?? 'off', f.dlpAction ?? 'off'])
+      f.piiAction ?? 'off', f.dlpAction ?? 'off', JSON.stringify(f.guardrails ?? [])])
   await audit(db, { req, session, action: 'policy.create', targetType: 'policy', targetId: rows[0].id, details: f })
   return json(rows[0], 201)
 })

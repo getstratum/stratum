@@ -14,7 +14,10 @@ advisory unless they prefer otherwise.
 
 ## Supported versions
 
-Until 1.0, only the latest minor release receives security fixes.
+The latest minor release receives security fixes. Within 1.x a minor
+release keeps everything [compatibility.md](docs/compatibility.md) lists as
+stable and upgrades without downtime, so a fix never waits on a breaking
+change.
 
 ## What we consider in scope
 

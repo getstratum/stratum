@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/getstratum/stratum/gateway/internal/guardrail"
 )
 
 // Key is an active developer API key.
@@ -46,10 +48,13 @@ type Policy struct {
 	DefaultModel string
 	// MCPTools are the MCP tools its teams may call: "server/*" or
 	// "server/tool" (ADR-0016); see MCPAllowed.
-	MCPTools  map[string]struct{}
-	PIIAction string // off | log | redact | block
-	DLPAction string // off | log | redact | block
-	Revoked   bool
+	MCPTools map[string]struct{}
+	// Guardrails it uses (ADR-0024), in the console's order: only those of
+	// the organization's guardrails that are on and check that stage.
+	Guardrails []GuardrailUse
+	PIIAction  string // off | log | redact | block
+	DLPAction  string // off | log | redact | block
+	Revoked    bool
 }
 
 // AliasTarget is one model a model alias may go to (ADR-0015).
@@ -86,10 +91,24 @@ type Snapshot struct {
 	aliases         map[string][]AliasTarget
 	aliasNames      []string // sorted
 	mcp             map[string]MCPServer
+	guardrails      map[string]guardrail.Config
 	activeKeys      int
 	suspended       bool // the organization is suspended: every request is refused
 	orgLimits       Policy
 	hasOrgLimits    bool // the organization's plan caps its monthly tokens or spend
+}
+
+// GuardrailUse is a guardrail a policy uses: on the input or the output,
+// to block or to log (ADR-0024).
+type GuardrailUse struct {
+	Name, Stage string
+	Block       bool
+}
+
+// Guardrail is one of the organization's guardrails, by name.
+func (s *Snapshot) Guardrail(name string) (guardrail.Config, bool) {
+	g, ok := s.guardrails[name]
+	return g, ok
 }
 
 // MCPServer is an MCP server agents reach at /mcp/<name> (ADR-0016).
@@ -154,6 +173,20 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 		s.mcp[name] = MCPServer{Name: name, URL: strings.TrimSpace(m.URL), Headers: maps.Clone(m.Headers), Description: m.Description}
 	}
 
+	s.guardrails = make(map[string]guardrail.Config, len(st.Guard))
+	for _, g := range st.Guard {
+		name := strings.TrimSpace(g.Name)
+		if name == "" || !guardrail.Supports(g.Kind, guardrail.StageInput) && !guardrail.Supports(g.Kind, guardrail.StageOutput) {
+			continue
+		}
+		timeout := 2 * time.Second
+		if g.TimeoutMs > 0 {
+			timeout = min(time.Duration(g.TimeoutMs)*time.Millisecond, 30*time.Second)
+		}
+		s.guardrails[name] = guardrail.Config{Name: name, Kind: g.Kind, URL: strings.TrimSpace(g.URL), Secret: g.Secret,
+			Settings: maps.Clone(g.Settings), Timeout: timeout, FailClosed: g.FailClosed}
+	}
+
 	for _, a := range st.Aliases {
 		name := strings.ToLower(strings.TrimSpace(a.Name))
 		if !aliasNameRE.MatchString(name) {
@@ -197,6 +230,7 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 			PeopleInstructions: strings.TrimSpace(p.PeopleInstructions),
 			DefaultModel:       strings.TrimSpace(p.DefaultModel),
 			MCPTools:           toSet(p.MCPTools),
+			Guardrails:         guardrailUses(p.Guardrails, s.guardrails),
 			PIIAction:          normalizeAction(p.PIIAction),
 			DLPAction:          normalizeAction(p.DLPAction),
 			Revoked:            p.Revoked,
@@ -414,4 +448,20 @@ func (h *Holder) Replace(old, st *State, snap *Snapshot) bool {
 		return false
 	}
 	return h.cur.CompareAndSwap(cur, &entry{state: st, snap: snap})
+}
+
+// guardrailUses: the policy's guardrails that exist, are on and check the
+// stage named; the first of each name and stage.
+func guardrailUses(in []WireGuardrailUse, have map[string]guardrail.Config) []GuardrailUse {
+	var out []GuardrailUse
+	seen := map[string]bool{}
+	for _, u := range in {
+		g, ok := have[strings.TrimSpace(u.Name)]
+		if !ok || !guardrail.Supports(g.Kind, u.Stage) || seen[g.Name+"/"+u.Stage] {
+			continue
+		}
+		seen[g.Name+"/"+u.Stage] = true
+		out = append(out, GuardrailUse{Name: g.Name, Stage: u.Stage, Block: u.Action == "block"})
+	}
+	return out
 }

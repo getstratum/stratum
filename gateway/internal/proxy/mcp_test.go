@@ -47,11 +47,15 @@ func (u *mcpUpstream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result = map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{"tools": map[string]any{}},
 			"serverInfo": map[string]any{"name": "demo", "version": "1"}}
 	case "tools/list":
-		result = map[string]any{"tools": []any{
+		list := map[string]any{"tools": []any{
 			map[string]any{"name": "hora", "inputSchema": map[string]any{"type": "object"}},
 			map[string]any{"name": "clima", "inputSchema": map[string]any{"type": "object"}},
 			map[string]any{"name": "borrar_todo", "inputSchema": map[string]any{"type": "object"}},
 		}}
+		if r.Header.Get("Mcp-Protocol-Version") == "2026-07-28" {
+			list["resultType"], list["ttlMs"], list["cacheScope"] = "complete", 60000, "public"
+		}
+		result = list
 	case "tools/call":
 		u.mu.Lock()
 		u.calls = append(u.calls, m.Params.Name)
@@ -339,5 +343,98 @@ func TestMCPServersListsWhatThePolicyAllows(t *testing.T) {
 	}
 	if got := list(allowAll); got != `{"servers":[]}` {
 		t.Errorf("no MCP in the policy: %s", got)
+	}
+}
+
+// stateless: the headers of an MCP 2026-07-28 request for method, and name
+// when it names something.
+func stateless(method, name string, more ...string) []string {
+	h := []string{"Mcp-Protocol-Version", "2026-07-28", "Mcp-Method", method}
+	if name != "" {
+		h = append(h, "Mcp-Name", name)
+	}
+	return append(h, more...)
+}
+
+const meta = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`
+
+func TestMCPStatelessRequestsPassWithTheirHeaders(t *testing.T) {
+	_, up, gw := mcpEnv(t, mcpPolicy)
+	res, msg := mcpCall(t, gw, "/mcp/demo", devKey, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"clima","arguments":{"ciudad":"Salto"},`+meta+`}}`,
+		stateless("tools/call", "clima", "Mcp-Param-Ciudad", "Salto")...)
+	if result, _ := msg["result"].(map[string]any); res.StatusCode != 200 || result["isError"] == true {
+		t.Fatalf("call: %d %v", res.StatusCode, msg)
+	}
+	_, h := up.seen()
+	if h.Get("Mcp-Method") != "tools/call" || h.Get("Mcp-Name") != "clima" || h.Get("Mcp-Param-Ciudad") != "Salto" ||
+		h.Get("Mcp-Protocol-Version") != "2026-07-28" || h.Get("Authorization") != "Bearer mcp-secret" {
+		t.Errorf("upstream headers %v", h)
+	}
+	// A name that is not ASCII goes in base64, as MCP says.
+	res, _ = mcpCall(t, gw, "/mcp/demo", devKey, `{"jsonrpc":"2.0","id":2,"method":"prompts/get","params":{"name":"año",`+meta+`}}`,
+		stateless("prompts/get", "=?base64?YcOxbw==?=")...)
+	if res.StatusCode != 200 {
+		t.Errorf("base64 name: %d", res.StatusCode)
+	}
+	// The list, filtered by the policy, is no longer one to share.
+	_, msg = mcpCall(t, gw, "/mcp/demo", devKey, `{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{`+meta+`}}`, stateless("tools/list", "")...)
+	result, _ := msg["result"].(map[string]any)
+	if strings.Join(toolNames(msg), ",") != "hora,clima" || result["cacheScope"] != "private" || result["ttlMs"].(float64) != 60000 || result["resultType"] != "complete" {
+		t.Errorf("list %v", msg)
+	}
+}
+
+func TestMCPHeadersThatDoNotSayWhatTheBodySaysAreRefused(t *testing.T) {
+	e, up, gw := mcpEnv(t, mcpPolicy)
+	call := `{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"hora",` + meta + `}}`
+	cases := []struct {
+		name, body string
+		headers    []string
+	}{
+		// What an attack would look like: the gateway allows hora, and
+		// something after it reads borrar_todo.
+		{"another tool", call, stateless("tools/call", "borrar_todo")},
+		{"another method", call, stateless("tools/list", "hora")},
+		{"no Mcp-Method", call, []string{"Mcp-Protocol-Version", "2026-07-28", "Mcp-Name", "hora"}},
+		{"no Mcp-Name", call, stateless("tools/call", "")},
+		{"another version", call, []string{"Mcp-Protocol-Version", "2025-11-25", "Mcp-Method", "tools/call", "Mcp-Name", "hora"}},
+		{"a batch", `[` + call + `]`, []string{"Mcp-Protocol-Version", "2026-07-28"}},
+		// Before 2026-07-28 the headers are optional, but not to lie.
+		{"older, another tool", `{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"hora"}}`,
+			[]string{"Mcp-Protocol-Version", "2025-06-18", "Mcp-Name", "borrar_todo"}},
+	}
+	for _, c := range cases {
+		res, msg := mcpCall(t, gw, "/mcp/demo", devKey, c.body, c.headers...)
+		rpcErr, _ := msg["error"].(map[string]any)
+		if res.StatusCode != 400 || rpcErr == nil || rpcErr["code"].(float64) != -32020 {
+			t.Errorf("%s: %d %v", c.name, res.StatusCode, msg)
+		}
+	}
+	if calls, _ := up.seen(); len(calls) != 0 {
+		t.Errorf("reached the server: %v", calls)
+	}
+	if got := e.usage.wait(t, 1); len(got) == 0 || got[0].Model != "demo/hora" || got[0].Status != 400 || got[0].Reason != "mcp_header_mismatch" {
+		t.Errorf("usage %+v", got)
+	}
+	// Without the new headers, an older request passes as before.
+	if res, _ := mcpCall(t, gw, "/mcp/demo", devKey, `{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"hora"}}`); res.StatusCode != 200 {
+		t.Errorf("older request: %d", res.StatusCode)
+	}
+}
+
+func TestMCPStatelessRefusalsAndAnswers(t *testing.T) {
+	e, _, gw := mcpEnv(t, mcpPolicy)
+	_, msg := mcpCall(t, gw, "/mcp/demo", devKey, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"borrar_todo",`+meta+`}}`,
+		stateless("tools/call", "borrar_todo")...)
+	if result, _ := msg["result"].(map[string]any); result["isError"] != true || result["resultType"] != "complete" {
+		t.Errorf("refusal %v", msg)
+	}
+	// The same call again with what the server asked for: a call again,
+	// recorded as one, with its label.
+	mcpCall(t, gw, "/mcp/demo", devKey, `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"hora","inputResponses":{"ok":{"action":"accept"}},"requestState":"x",`+meta+`}}`,
+		stateless("tools/call", "hora")...)
+	got := e.usage.wait(t, 2)
+	if len(got) != 2 || got[1].Model != "demo/hora" || !strings.Contains(strings.Join(got[1].Labels, ","), "mcp_input_response") {
+		t.Errorf("usage %+v", got)
 	}
 }

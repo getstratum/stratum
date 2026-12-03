@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { route, readJson, json, notFound, conflict, idParam, badRequest } from '../../../../lib/route.js'
 import { audit } from '../../../../lib/audit.js'
 import { policyFields } from '../../../../lib/policies.js'
+import { checkPolicyGuardrails } from '../../../../lib/guardrails.js'
 import { loadContext, defaultState } from '../../../../lib/default-model.js'
 import { L } from '../../../../lib/i18n.js'
 
@@ -12,6 +13,7 @@ export const PATCH = route('policies.manage', async (req, { session, db, params 
   // policy cannot use, or makes the one it has unusable (lib/default-model.js).
   const { rows: [now] } = await db.query('SELECT * FROM policies WHERE id = $1 AND org_id = $2', [id, session.orgId])
   if (!now) throw notFound(L('Política no encontrada.'))
+  await checkPolicyGuardrails(db, session.orgId, f.guardrails)
   const after = {
     default_model: 'defaultModel' in f ? f.defaultModel : now.default_model,
     allowed_models: f.allowedModels ?? now.allowed_models,
@@ -41,7 +43,8 @@ export const PATCH = route('policies.manage', async (req, { session, db, params 
       default_model          = CASE WHEN $15 THEN $16::text ELSE default_model END,
       mcp_tools              = COALESCE($17::text[], mcp_tools),
       pii_action             = COALESCE($18, pii_action),
-      dlp_action             = COALESCE($19, dlp_action)
+      dlp_action             = COALESCE($19, dlp_action),
+      guardrails             = COALESCE($20::jsonb, guardrails)
     WHERE id = $6 AND org_id = $7
     RETURNING *
   `, [f.name ?? null, f.allowedModels ?? null, f.maxTokensPerRequest ?? null,
@@ -50,7 +53,7 @@ export const PATCH = route('policies.manage', async (req, { session, db, params 
       f.budgetEnforced ?? null, 'maxTokensPerRequest' in f,
       'peopleInstructions' in f, f.peopleInstructions ?? null,
       'defaultModel' in f, f.defaultModel ?? null, f.mcpTools ?? null,
-      f.piiAction ?? null, f.dlpAction ?? null])
+      f.piiAction ?? null, f.dlpAction ?? null, f.guardrails ? JSON.stringify(f.guardrails) : null])
   if (!rows[0]) throw notFound(L('Política no encontrada.'))
   await audit(db, { req, session, action: 'policy.update', targetType: 'policy', targetId: id, details: f })
   return json(rows[0])

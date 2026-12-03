@@ -7,7 +7,7 @@ import { namesOf, allowedBy } from '../../lib/catalog'
 import { KINDS, KIND_LABELS } from '../../lib/model-kind'
 import { usePermissions } from '../../components/usePermissions'
 import { CONTENT_ACTIONS, ACTION_LABELS } from '../../lib/sensitive'
-import { L } from '../../lib/i18n.js'
+import { L, M } from '../../lib/i18n.js'
 
 // The same limit as lib/policies.js (not imported: that module is the server's).
 const PEOPLE_INSTRUCTIONS_MAX = 2000
@@ -45,7 +45,48 @@ function McpTools({ server, tools, onChange }) {
   )
 }
 
-function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSave, onClose }) {
+// External guardrails (ADR-0024): what each one does in this policy, on what
+// goes to the model and on its answer. Prompt Shields only checks the first.
+const INPUT_ONLY = ['azure_prompt_shields']
+const GUARD_ACTIONS = [['off', M('No usar')], ['log', M('Registrar')], ['block', M('Bloquear')]]
+const useOf = (uses, name, stage) => uses.find(u => u.name === name && u.stage === stage)?.action ?? 'off'
+function setUse(uses, name, stage, action) {
+  const i = uses.findIndex(u => u.name === name && u.stage === stage)
+  if (action === 'off') return uses.filter((_, j) => j !== i)
+  if (i >= 0) return uses.map((u, j) => (j === i ? { ...u, action } : u))
+  return [...uses, { name, stage, action }]
+}
+
+function Guardrails({ guardrails, uses, onChange }) {
+  return (
+    <fieldset className="space-y-3" data-testid="policy-guardrails">
+      <legend className="block text-xs font-semibold text-muted uppercase tracking-wide">{L('Guardrails')}</legend>
+      <p className="text-xs text-subtle">
+        {L('Servicios externos que revisan lo que se envía al modelo y lo que responde, después de los datos sensibles. Bloquear rechaza el pedido (403')} <span className="font-mono">guardrail_blocked</span>{L('); registrar lo deja pasar y Requests lo marca. Una respuesta en streaming se revisa por partes: con bloquear, cada parte espera su revisión y llega a saltos. El texto va al servicio de cada guardrail.')}
+      </p>
+      <div className="space-y-2">
+        {guardrails.map(g => (
+          <div key={g.id} className="flex flex-wrap items-center gap-2" data-testid="policy-guardrail">
+            <span className="font-mono text-sm text-strong min-w-[140px]">{g.name}{!g.enabled && <span className="ml-1 text-xs text-subtle font-sans">{L('(apagado)')}</span>}</span>
+            {['input', 'output'].map(stage => (
+              <label key={stage} className="flex items-center gap-1.5 text-xs text-muted">
+                {stage === 'input' ? L('Pedido') : L('Respuesta')}
+                <select aria-label={L('{name}: {stage}', { name: g.name, stage: stage === 'input' ? L('pedido') : L('respuesta') })}
+                        value={useOf(uses, g.name, stage)} disabled={stage === 'output' && INPUT_ONLY.includes(g.kind)}
+                        onChange={e => onChange(setUse(uses, g.name, stage, e.target.value))}
+                        className="bg-card border border-border-strong rounded-md px-2 h-9 text-sm text-strong disabled:opacity-50">
+                  {GUARD_ACTIONS.map(([v, label]) => <option key={v} value={v}>{L(label)}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, configured, onSave, onClose }) {
   const isEdit = !!policy
   const [form, setForm] = useState({
     name:                policy?.name                    ?? '',
@@ -61,6 +102,7 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSav
     mcpTools:            policy?.mcp_tools               ?? [],
     piiAction:           policy?.pii_action              ?? 'off',
     dlpAction:           policy?.dlp_action              ?? 'off',
+    guardrails:          policy?.guardrails              ?? [],
   })
   const [saving, setSaving] = useState(false)
   const [error,  setError]  = useState('')
@@ -349,6 +391,8 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, configured, onSav
           </div>
         </fieldset>
 
+        {guardrails.length > 0 && <Guardrails guardrails={guardrails} uses={form.guardrails} onChange={u => set('guardrails', u)} />}
+
         <Field label={L('Instrucciones para personas')}
                hint={L('El gateway se las da al modelo primero, solo en los pedidos que una aplicación hace por una persona (como el portal de chat); nunca a agentes ni a claves propias. La aplicación puede mostrarlas. Cuentan como tokens de entrada en cada pedido. Hasta {PEOPLE_INSTRUCTIONS_MAX} caracteres; gateways 0.3 o posterior.', { PEOPLE_INSTRUCTIONS_MAX })}>
           <textarea
@@ -439,24 +483,27 @@ export default function PolicyPage() {
   const [allModels, setAllModels] = useState([])
   const [aliases,   setAliases]   = useState([])
   const [mcpServers, setMcpServers] = useState([])
+  const [guardrails, setGuardrails] = useState([])
   const [configured, setConfigured] = useState([])
   const [loading,   setLoading]   = useState(true)
   const [modal,     setModal]     = useState(null) // null | 'create' | { edit: p } | { delete: p }
 
   const load = useCallback(async () => {
     setLoading(true)
-    const [p, m, prov, al, mcp] = await Promise.all([
+    const [p, m, prov, al, mcp, grd] = await Promise.all([
       fetch('/api/policies').then(r => r.json()),
       fetch('/api/models').then(r => r.json()),
       // Roles without providers.read (team managers) get 403: the form then lists none.
       fetch('/api/internal/providers').then(r => (r.ok ? r.json() : null)).catch(() => null),
       fetch('/api/model-aliases').then(r => (r.ok ? r.json() : null)).catch(() => null),
       fetch('/api/mcp-servers').then(r => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('/api/guardrails').then(r => (r.ok ? r.json() : null)).catch(() => null),
     ])
     setPolicies(p)
     setAllModels(m)
     setAliases(al?.aliases ?? [])
     setMcpServers(mcp?.servers ?? [])
+    setGuardrails(grd?.guardrails ?? [])
     const names = new Map((prov?.providers ?? []).map(c => [c.provider, c.provider_label ?? c.provider]))
     setConfigured([...names].map(([id, label]) => ({ id, label })))
     setLoading(false)
@@ -566,6 +613,18 @@ export default function PolicyPage() {
                     </div>
                   </div>
                 )}
+                {(policy.guardrails ?? []).length > 0 && (
+                  <div data-testid="policy-guardrails-summary">
+                    <div className="text-xs text-muted mb-2">{L('Guardrails')}</div>
+                    <div className="flex flex-wrap gap-2">
+                      {policy.guardrails.map(u => (
+                        <span key={`${u.name}/${u.stage}`} className="text-xs border border-border rounded px-2 py-0.5 text-default">
+                          <span className="font-mono">{u.name}</span>: {u.stage === 'input' ? L('pedido') : L('respuesta')}, {u.action === 'block' ? L('bloquea') : L('registra')}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {policy.people_instructions && (
                   <div>
                     <div className="text-xs text-muted mb-2">{L('Instrucciones para personas')}</div>
@@ -596,10 +655,10 @@ export default function PolicyPage() {
 
       {/* Modals */}
       {modal === 'create' && (
-        <PolicyModal allModels={allModels} aliases={aliases} mcpServers={mcpServers} configured={configured} onSave={handleSave} onClose={() => setModal(null)} />
+        <PolicyModal allModels={allModels} aliases={aliases} mcpServers={mcpServers} guardrails={guardrails} configured={configured} onSave={handleSave} onClose={() => setModal(null)} />
       )}
       {modal?.edit && (
-        <PolicyModal policy={modal.edit} allModels={allModels} aliases={aliases} mcpServers={mcpServers} configured={configured} onSave={handleSave} onClose={() => setModal(null)} />
+        <PolicyModal policy={modal.edit} allModels={allModels} aliases={aliases} mcpServers={mcpServers} guardrails={guardrails} configured={configured} onSave={handleSave} onClose={() => setModal(null)} />
       )}
       {modal?.delete && (
         <DeleteConfirm policy={modal.delete} onConfirm={handleSave} onClose={() => setModal(null)} />

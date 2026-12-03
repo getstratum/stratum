@@ -42,7 +42,8 @@ read a portal's use with `agent=<id>` reads it with `app=<id>`.
 Errors are 4xx and 5xx answers, refusals included. Refused by policy:
 `no_policy`, `team_disabled`, `provider_not_allowed`, `model_not_allowed`,
 `quota_exceeded`, `budget_exceeded`, `sensitive_data_detected`,
-`agent_model_mismatch`, `model_disabled`, and for the whole organization
+`agent_model_mismatch`, `model_disabled`, `guardrail_blocked`,
+`guardrail_blocked_output`, and for the whole organization
 `org_suspended`, `org_quota_exceeded` and `org_budget_exceeded`
 ([ADR-0020](../adr/0020-organizations-and-the-operator.md)).
 
@@ -95,3 +96,9 @@ output and no estimate), and `co2` (the middle, in g) per day.
 - **Versioned:** `impact_method` (e.g. `ecologits-0.11.3`) says which
   method and data made each estimate. An update applies from its date;
   stored rows are not recomputed.
+
+## FinOps tools
+
+*Exportar FOCUS* gives the period's cost in FOCUS 1.4, the format of the
+cloud bills, for Vantage, CloudZero, Cloudability, Finout or a data
+warehouse: [focus.md](focus.md).

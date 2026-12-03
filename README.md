@@ -90,7 +90,14 @@ Details and the demo accounts: [deploy/demo](deploy/demo/README.md).
   details, cursors, entity tags, idempotency keys and rate limit fields;
   with a service token or OAuth 2.0 client credentials (a secret or
   private_key_jwt, 15-minute tokens)
-  ([docs/console/api-v1.md](docs/console/api-v1.md)).
+  ([docs/console/api-v1.md](docs/console/api-v1.md)); and the same
+  operations as an MCP server at `/api/v1/mcp`, for agents that administer
+  Stratum, with the token's permissions and none of its secrets
+  ([docs/console/mcp.md](docs/console/mcp.md)).
+- The AI cost in FOCUS 1.4, the FinOps format of the cloud bills, for
+  Vantage, CloudZero, Cloudability, Finout or a data warehouse: from
+  Consumo or `GET /api/v1/usage/focus`
+  ([docs/console/focus.md](docs/console/focus.md)).
 
 The console speaks English and Spanish (each person chooses); the API, the
 docs and the code are in English.
@@ -114,9 +121,9 @@ Two planes:
 
 See [docs/architecture](docs/architecture/overview.md).
 
-> **Status: pre-release (0.x).** APIs and configuration may still change.
-> See the [release checklist](docs/release-checklist.md). Upgrading from an
-> earlier release: [docs/upgrading.md](docs/upgrading.md).
+> **Stable from 1.0.** What does not break within 1.x, and what is not
+> promised, is in [docs/compatibility.md](docs/compatibility.md). Upgrading
+> from an earlier release: [docs/upgrading.md](docs/upgrading.md).
 
 ## Quick start: standalone gateway
 
@@ -208,7 +215,7 @@ tests against it, see [deploy/gcp](deploy/gcp/README.md).
 | `GET /v1/models` | The models the caller may use, in the OpenAI format: first the organization's routes (`stratum/<name>`) with at least one model the policy allows, then the organization's models (from the console's catalog, of the providers it configured, not turned off) that the policy allows. Each `id` is `provider/model`, which `/v1/...` accepts as is, and `kind` says what the model is for (`chat`, `embedding`, `image`, `transcription`, `speech`, `moderation`, `other`; a route, its first model's), so a chat client can offer only chat models; `capabilities` says what a chat model can do besides text, `tools` and `vision` (it reads images; a route, only what all its models can do). The policy's default model or route says `"default": true`. An agent with a fixed model sees only that one. |
 | `GET /v1/stratum/mcp` | The MCP servers the caller's policy lets it use (ADR-0016): `{ "servers": [{ "name", "description", "all_tools" }] }`. Which tools of each one it may call is what `tools/list` at `/mcp/<name>` answers, already filtered. |
 | `GET /v1/stratum/instructions` | The instructions for people the gateway adds to the caller's requests (`{"instructions": "...", "id": "..."}`, or nulls): only a key acting for a person, with `X-Stratum-User`, gets any. An application shows them to the person. |
-| `GET`, `POST`, `DELETE /mcp/{server}` | The organization's MCP servers, for agents ([ADR-0016](docs/adr/0016-mcp-proxy.md)): Streamable HTTP, with the agent's Stratum key; the server's credential is added by the gateway. Only the tools the caller's policy allows are listed and can be called. |
+| `GET`, `POST`, `DELETE /mcp/{server}` | The organization's MCP servers, for agents ([ADR-0016](docs/adr/0016-mcp-proxy.md)): Streamable HTTP, with the agent's Stratum key; the server's credential is added by the gateway. Only the tools the caller's policy allows are listed and can be called. MCP 2025-06-18 with sessions and 2026-07-28 without them; from 2026-07-28, `Mcp-Method` and `Mcp-Name` must say what the body says ([ADR-0023](docs/adr/0023-mcp-2026-07-28.md)). |
 | `GET /livez`, `GET /readyz` | Probes. Readiness depends only on having a configuration and not draining. |
 | `GET /metrics` (admin port `:9090`) | Prometheus metrics. Keep the admin port private. |
 
@@ -275,6 +282,15 @@ approval before a sensitive tool, rules on what it may be called with.
 Protocol: [Decision services](docs/architecture/decision-services.md);
 why: [ADR-0014](docs/adr/0014-decision-services.md).
 
+**External guardrails** check what goes to a model and what comes back,
+as each team's policy says: Azure AI Content Safety (Prompt Shields and
+harm categories), Amazon Bedrock Guardrails, Lakera Guard, the OpenAI
+moderation API, or Llama Guard on your own servers. The gateway asks them
+after PII and DLP, blocks (403 `guardrail_blocked`) or only marks what they
+flag, and records which one did, never the text. Answers are checked too:
+a streamed one in parts as it comes, each part held until it is checked. Configured in the console (Guardrails); why:
+[ADR-0024](docs/adr/0024-external-guardrails.md).
+
 **An agent reports a problem.** `POST /v1/stratum/incidents` with its key and
 `{ "what": "<what happened, 20 to 4000 characters>", "about": "agent" |
 "chat" | "other", "task": "<task>" }`: the gateway passes it on, with the
@@ -322,6 +338,7 @@ See [Traces](docs/architecture/traces.md) and [ADR-0013](docs/adr/0013-traces.md
 | `STRATUM_UPSTREAM_CONNECT_TIMEOUT` | `5s` | Max wait to connect to a provider, DNS included (100ms to 1m). With a route (`stratum/<name>`), it is what an unreachable first model costs each request until its breaker opens. |
 | `STRATUM_UPSTREAM_HEADER_TIMEOUT` | `120s` | Max wait for the provider's first response byte. |
 | `STRATUM_STREAM_IDLE_TIMEOUT` | `60s` | Max silence between streamed chunks. |
+| `STRATUM_GUARDRAIL_STREAM_CHARS` | `500` | With a guardrail that blocks answers: the characters of a streamed answer held and checked at a time (50 to 20000; the first part is 120 or less). Smaller arrives smoother and costs more questions to the guardrail (ADR-0024). |
 | `STRATUM_UPSTREAM_RETRIES` / `STRATUM_UPSTREAM_RETRY_MAX_WAIT` | `2` / `5s` | Retries before the first byte reaches the client, after an error connecting to the provider or a 429/502/503/504 from it, and the most time spent waiting between them (ADR-0010). `0` turns retries off. |
 | `STRATUM_RETRY_BUDGET_RATIO` | `0.2` | Retries allowed per request on average, so a provider that is down does not get the traffic multiplied. |
 | `STRATUM_BREAKER_THRESHOLD` / `STRATUM_BREAKER_COOLDOWN` | `5` / `30s` | Provider failures in a row after which requests to it are answered at once with 503 `provider_unavailable`, and for how long before a probe. `0` turns the breaker off. |

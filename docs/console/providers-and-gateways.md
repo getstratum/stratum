@@ -141,7 +141,44 @@ console's own changes mean for an organization:
   `GET /v1/stratum/mcp` (name, the description written here, and whether
   every tool is allowed), and their tools with `tools/list`: the Enterprise
   portal offers them in its chat. Gateways 0.8 or later.
+- MCP 2026-07-28, without sessions, as well as the versions before it
+  ([ADR-0023](../adr/0023-mcp-2026-07-28.md)). A request whose
+  `Mcp-Method` or `Mcp-Name` headers do not say what its body says is
+  refused (400) and, for a tool call, recorded with
+  `mcp_header_mismatch`. A tool list filtered by a policy is marked
+  `cacheScope: "private"`. A call sent again with what the server asked
+  for (`inputResponses`) is a new call, labeled `mcp_input_response`.
+  Gateways 1.0 or later.
 - Owners and Admins manage servers; Auditors see them. Gateways 0.7 or later.
+
+## Guardrails (ADR-0024)
+
+*Guardrails* lists the external services the gateway asks about what goes
+to a model and what comes back
+([ADR-0024](../adr/0024-external-guardrails.md)). Which ones each team
+uses is in its policy.
+
+| Kind | Checks | The text goes to |
+|---|---|---|
+| Azure AI Content Safety: Prompt Shields | Attacks in what a person writes and in what tools return. Requests only. | Your Azure resource |
+| Azure AI Content Safety: harm categories | Hate, sexual, violence, self-harm, from a severity (2, 4 or 6) | Your Azure resource |
+| Amazon Bedrock Guardrails | What the guardrail in AWS is set to check | Amazon Bedrock, in its region |
+| Lakera Guard | Prompt injection, jailbreaks, and the Lakera project's policy | Lakera, or your installation of it |
+| OpenAI moderation | OpenAI's moderation categories | OpenAI, or a compatible service |
+| Llama Guard | Llama Guard's categories (S1 to S14) | Your own server, OpenAI-compatible (vLLM, Ollama, TGI) |
+
+- A guardrail is a name (lowercase, digits and `_`; policies use it), its
+  kind, its address and settings, and its credential, kept encrypted and
+  shown only by its last characters. For Bedrock, the credential is
+  `access key id:secret access key` (`:session token` after them for
+  temporary credentials), with `bedrock:ApplyGuardrail`.
+- How long gateways wait for it (2 s by default), and what they do when it
+  does not answer: let the request go (`guardrail_skipped`) or refuse it
+  (503 `guardrail_unavailable`).
+- The console never calls a guardrail. Gateways do, from your network.
+- Turned off, it stops applying in every policy with the next sync. One a
+  policy uses cannot be deleted.
+- Owners and Admins manage them; Auditors see them. Gateways 1.0 or later.
 
 ## Policies: providers and models
 
