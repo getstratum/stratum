@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/getstratum/stratum/compare/v1.0.0...v1.0.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** 1 actualización de dependencias ([c37ed84](https://github.com/getstratum/stratum/commit/c37ed84071a87671fb4ee191beff0ac71ec53f22))
+
 ## [1.0.0](https://github.com/getstratum/stratum/compare/v0.9.0...v1.0.0) (2026-12-03)
 
 
