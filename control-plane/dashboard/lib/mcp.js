@@ -7,10 +7,16 @@
  * it (Authorization: Bearer ..., X-API-Key: ...), stored encrypted. Agents
  * never see that credential: they connect with their own Stratum key.
  *
+ * Or its credential is a GitHub App (ADR-0025, migration 062): the App's
+ * and the installation's ids, and its private key, encrypted as a header's
+ * value is. The gateway signs a JWT with it and asks GitHub for the
+ * installation token; the console never calls GitHub.
+ *
  * A policy's mcp_tools lists what its teams may call: "server/*" (every tool
  * of that server) or "server/tool". Empty: no server.
  */
 
+import { createHash, createPrivateKey, createPublicKey } from 'node:crypto'
 import { badRequest } from './route.js'
 import { L } from './i18n.js'
 
@@ -20,6 +26,25 @@ const HEADER_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/
 // Headers the gateway sets itself, or that would change what the request is.
 const RESERVED = new Set(['host', 'content-length', 'content-type', 'accept', 'connection', 'transfer-encoding',
   'mcp-session-id', 'mcp-protocol-version', 'last-event-id', 'cookie'])
+
+export const AUTH_KINDS = ['header', 'github_app']
+const GH_ID_RE = /^[0-9]{1,20}$/
+
+/**
+ * A GitHub App's private key, checked: PEM, RSA (GitHub's are). Returns
+ * the key as it came and a hint that is not secret: the SHA-256 of its
+ * public key, as GitHub shows it in the App's settings.
+ */
+export function githubAppKey(pem) {
+  if (typeof pem !== 'string' || pem.length > 16_384 || !/-----BEGIN (RSA )?PRIVATE KEY-----/.test(pem)) {
+    throw badRequest(L('La clave privada de la GitHub App: el archivo .pem que descargaste, completo.'))
+  }
+  let key
+  try { key = createPrivateKey({ key: pem.trim(), format: 'pem' }) } catch { throw badRequest(L('La clave privada no se pudo leer: pega el .pem completo.')) }
+  if (key.asymmetricKeyType !== 'rsa') throw badRequest(L('La clave privada de una GitHub App es RSA.'))
+  const der = createPublicKey(key).export({ type: 'spki', format: 'der' })
+  return { pem: pem.trim() + '\n', hint: `SHA256:${createHash('sha256').update(der).digest('base64').slice(0, 12)}…` }
+}
 
 /** A server as an administrator sends it; `required`: on creation. */
 export function serverFields(body, { create = false } = {}) {
@@ -65,6 +90,32 @@ export function serverFields(body, { create = false } = {}) {
     if (typeof body.enabled !== 'boolean') throw badRequest(L('enabled tiene que ser true o false.'))
     out.enabled = body.enabled
   }
+  if (body.authKind !== undefined) {
+    if (!AUTH_KINDS.includes(body.authKind)) throw badRequest(L('authKind: header o github_app.'))
+    out.authKind = body.authKind
+  }
+  for (const [k, label] of [['githubAppId', L('El ID de la GitHub App')], ['githubInstallationId', L('El ID de la instalación')]]) {
+    if (body[k] === undefined) continue
+    const v = String(body[k] ?? '').trim()
+    if (!GH_ID_RE.test(v)) throw badRequest(L('{label} es un número.', { label }))
+    out[k] = v
+  }
+  if (body.githubApiUrl !== undefined) {
+    if (body.githubApiUrl === null || body.githubApiUrl === '') {
+      out.githubApiUrl = null
+    } else {
+      let u
+      try { u = new URL(body.githubApiUrl) } catch { throw badRequest(L('La API de GitHub: una URL https, por ejemplo https://github.acme.com/api/v3.')) }
+      if (u.protocol !== 'https:' || u.username || u.password || u.hash || u.search) throw badRequest(L('La API de GitHub: una URL https, por ejemplo https://github.acme.com/api/v3.'))
+      out.githubApiUrl = body.githubApiUrl.trim().replace(/\/+$/, '')
+    }
+  }
+  if (body.privateKey !== undefined) {
+    const k = githubAppKey(body.privateKey)
+    out.privateKey = k.pem
+    out.privateKeyHint = k.hint
+  }
+  if (out.privateKey && out.secret) throw badRequest(L('Una credencial a la vez: el valor de un encabezado o la clave de una GitHub App.'))
   return out
 }
 

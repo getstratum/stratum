@@ -154,6 +154,9 @@ func fingerprint(servers []snapshot.MCPServer) string {
 		for _, k := range keys {
 			fmt.Fprintf(h, "%s=%s\x00", k, s.Headers[k])
 		}
+		if s.GitHubApp != nil {
+			fmt.Fprintf(h, "app=%s\x00", s.GitHubApp.Fingerprint())
+		}
 		h.Write([]byte{1})
 	}
 	return hex.EncodeToString(h.Sum(nil))
@@ -371,7 +374,11 @@ func (ss *session) request(ctx context.Context, method, rpcMethod string, body [
 	if ss.id != "" {
 		req.Header.Set("Mcp-Session-Id", ss.id)
 	}
-	for k, v := range ss.srv.Headers {
+	creds, err := ss.srv.Credentials(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range creds {
 		req.Header.Set(k, v)
 	}
 	if ss.r.UserAgent != "" {

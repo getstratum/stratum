@@ -179,3 +179,63 @@ test('what each server offers: a gateway reports it with its sync token; the lis
   const other = (await call('mcp-servers', 'GET', { as: B.auditor })).body.servers
   assert.equal(other.find(s => s.name === 'demo').tools, null, 'another organization\'s server is untouched')
 })
+
+// A GitHub App as an MCP server's credential (ADR-0025, migration 062).
+const { generateKeyPairSync } = await import('node:crypto')
+const appKey = () => generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' })
+
+test('serverFields: a GitHub App, its ids and its key', () => {
+  const pem = appKey()
+  const f = serverFields({ name: 'github', url: 'https://api.githubcopilot.com/mcp/', authKind: 'github_app', githubAppId: ' 123456 ', githubInstallationId: 7890123, privateKey: pem }, { create: true })
+  assert.deepEqual([f.authKind, f.githubAppId, f.githubInstallationId, f.privateKey.trim()], ['github_app', '123456', '7890123', pem.trim()])
+  assert.match(f.privateKeyHint, /^SHA256:.{12}…$/)
+  assert.throws(() => serverFields({ authKind: 'oauth' }), /authKind/)
+  assert.throws(() => serverFields({ githubAppId: 'abc' }), /número/)
+  assert.throws(() => serverFields({ privateKey: 'no es un pem' }), /\.pem/)
+  const ec = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' })
+  assert.throws(() => serverFields({ privateKey: ec }), /RSA/)
+  assert.throws(() => serverFields({ githubApiUrl: 'http://ghe.acme.com/api/v3' }), /https/)
+  assert.equal(serverFields({ githubApiUrl: 'https://ghe.acme.com/api/v3/' }).githubApiUrl, 'https://ghe.acme.com/api/v3')
+  assert.throws(() => serverFields({ privateKey: pem, secret: 'x' }), /Una credencial a la vez/)
+})
+
+test('mcp servers with a GitHub App: the key kept encrypted and never shown; gateways get the App; moving between kinds', { skip }, async () => {
+  const pem = appKey()
+  const base = { url: 'https://api.githubcopilot.com/mcp/', authKind: 'github_app', githubAppId: '123456', githubInstallationId: '7890123' }
+  assert.equal((await call('mcp-servers', 'POST', { as: A.admin, body: { name: 'gh-sin-clave', ...base } })).status, 400)
+  assert.equal((await call('mcp-servers', 'POST', { as: A.admin, body: { name: 'gh-x', url: 'https://x', privateKey: pem } })).status, 400,
+    'a key without authKind github_app')
+  const created = await call('mcp-servers', 'POST', { as: A.admin, body: { name: 'github', ...base, privateKey: pem } })
+  assert.equal(created.status, 201)
+  const s = created.body.server
+  assert.deepEqual([s.auth_kind, s.github_app_id, s.github_installation_id, s.github_api_url, s.auth_header], ['github_app', '123456', '7890123', null, null])
+  assert.match(s.secret_hint, /^SHA256:/)
+  assert.equal(JSON.stringify(created.body).includes('PRIVATE KEY'), false)
+  const [{ details }] = await sql(`SELECT details FROM audit_log WHERE org_id = $1 AND action = 'mcp_server.create' AND target_id = 'github'`, [A.id])
+  assert.equal(JSON.stringify(details).includes('PRIVATE KEY'), false)
+
+  const syncOf = async () => {
+    const client = await db.connect()
+    try {
+      return JSON.parse(JSON.stringify(await buildSyncResponse(client, { orgId: A.id, sinceVersion: 0, syncIntervalS: 30, decrypt: decryptSecret, warn: () => {} })))
+    } finally { client.release() }
+  }
+  const gh = (await syncOf()).mcp_servers.find(x => x.name === 'github')
+  assert.deepEqual(gh, { name: 'github', url: base.url, github_app: { app_id: '123456', installation_id: '7890123', private_key: pem.trim() + '\n' } })
+
+  // A new installation, the key kept; GitHub Enterprise Server's API.
+  const id = s.id
+  const ed = await call('mcp-servers/[id]', 'PATCH', { as: A.admin, params: { id }, body: { githubInstallationId: '555', githubApiUrl: 'https://ghe.acme.com/api/v3' } })
+  assert.deepEqual([ed.status, ed.body.server.github_installation_id, ed.body.server.secret_hint], [200, '555', s.secret_hint])
+  assert.equal((await syncOf()).mcp_servers.find(x => x.name === 'github').github_app.api_url, 'https://ghe.acme.com/api/v3')
+  assert.equal((await call('mcp-servers/[id]', 'PATCH', { as: A.admin, params: { id }, body: { secret: 'x', authHeader: 'Authorization' } })).status, 400)
+
+  // To a header: the App and its key go; back to an App needs the key again.
+  const toHeader = await call('mcp-servers/[id]', 'PATCH', { as: A.admin, params: { id }, body: { authKind: 'header' } })
+  assert.deepEqual([toHeader.body.server.auth_kind, toHeader.body.server.github_app_id, toHeader.body.server.secret_hint], ['header', null, null])
+  assert.deepEqual((await syncOf()).mcp_servers.find(x => x.name === 'github'), { name: 'github', url: base.url, headers: {} })
+  assert.equal((await call('mcp-servers/[id]', 'PATCH', { as: A.admin, params: { id }, body: { authKind: 'github_app', githubAppId: '1', githubInstallationId: '2' } })).status, 400)
+  const back = await call('mcp-servers/[id]', 'PATCH', { as: A.admin, params: { id }, body: { authKind: 'github_app', githubAppId: '1', githubInstallationId: '2', privateKey: pem } })
+  assert.deepEqual([back.status, back.body.server.auth_kind, back.body.server.github_app_id], [200, 'github_app', '1'])
+  assert.equal((await call('mcp-servers/[id]', 'DELETE', { as: A.admin, params: { id } })).status, 200)
+})
