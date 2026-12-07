@@ -199,7 +199,19 @@
         "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,49}$", "description": "Agents reach it at /mcp/<name>." },
         "url": { "type": "string", "minLength": 1, "description": "The server's Streamable HTTP endpoint." },
         "headers": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Added to every request to the server, its credential among them. Agents never see them." },
-        "description": { "type": "string", "description": "What it is for, as the console has it. Gateways say it in GET /v1/stratum/mcp. Control planes before 0.8 do not send it." }
+        "description": { "type": "string", "description": "What it is for, as the console has it. Gateways say it in GET /v1/stratum/mcp. Control planes before 0.8 do not send it." },
+        "github_app": {
+          "type": "object",
+          "required": ["app_id", "installation_id", "private_key"],
+          "additionalProperties": false,
+          "description": "The server's credential is a GitHub App (ADR-0025): gateways from 1.1 sign a JWT with the App's private key, ask GitHub for an installation token and send it as Authorization: Bearer, renewing it before it expires. Older gateways ignore it, and the server answers them 401. Control planes before 1.1 do not send it.",
+          "properties": {
+            "app_id": { "type": "string", "pattern": "^[0-9]{1,20}$" },
+            "installation_id": { "type": "string", "pattern": "^[0-9]{1,20}$" },
+            "private_key": { "type": "string", "minLength": 1, "description": "The App's private key, PEM (PKCS#1 as GitHub hands it, or PKCS#8)." },
+            "api_url": { "type": "string", "description": "GitHub Enterprise Server's API (https://<host>/api/v3). Absent: github.com." }
+          }
+        }
       }
     },
     "guardrail": {

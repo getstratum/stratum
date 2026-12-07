@@ -11,6 +11,17 @@ every pod), by `make up` with Docker Compose, or by you with the
 ([chart README](../deploy/helm/stratum-control-plane/README.md#migrations)).
 Back up the database before you upgrade.
 
+## From 1.0 to 1.1
+
+- **An MCP server's credential can be a GitHub App** (migration 062,
+  additive; [ADR-0025](adr/0025-mcp-server-credentials-github-app.md)):
+  *Herramientas MCP* → a server → *Credencial: GitHub App*. Nothing changes
+  for the servers you have. Gateways before 1.1 ignore it and reach the
+  server without a credential: upgrade the gateways before turning one on.
+  The gateways reach GitHub's API (`api.github.com`, or your GitHub
+  Enterprise Server) to ask for the installation token: let them out to it.
+  A refused call for want of it is recorded as `mcp_credential_unavailable`.
+
 ## From 0.9 to 1.0
 
 1.0 is the first release with a compatibility promise: what stays stable
