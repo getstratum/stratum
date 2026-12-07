@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.0](https://github.com/getstratum/stratum/compare/v1.0.0...v1.1.0) (2026-12-07)
+
+
+### Features
+
+* an MCP server's credential can be a GitHub App (ADR-0025) ([#205](https://github.com/getstratum/stratum/issues/205)) ([fc08d88](https://github.com/getstratum/stratum/commit/fc08d882151bf9e3be6a31246d10a7b5b68ec798))
+
+
+### Bug Fixes
+
+* **deps:** 1 actualización de dependencias ([c37ed84](https://github.com/getstratum/stratum/commit/c37ed84071a87671fb4ee191beff0ac71ec53f22))
+
 ## [1.0.0](https://github.com/getstratum/stratum/compare/v0.9.0...v1.0.0) (2026-12-03)
 
 

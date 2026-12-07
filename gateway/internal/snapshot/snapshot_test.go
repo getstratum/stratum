@@ -1,7 +1,12 @@
 package snapshot
 
 import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"os"
 	"path/filepath"
@@ -261,5 +266,28 @@ func TestModelAliases(t *testing.T) {
 	st3, _ := st2.Apply(&SyncResponse{CurrentVersion: 3, ModelAliases: []WireAlias{}}, false)
 	if _, ok := Build(st3, time.Now()).Alias("rapido"); ok {
 		t.Error("an empty list kept them")
+	}
+}
+
+func TestMCPServerWithAGitHubApp(t *testing.T) {
+	k, _ := rsa.GenerateKey(rand.Reader, 2048)
+	key := string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(k)}))
+	st := &State{MCP: []WireMCPServer{
+		{Name: "github", URL: "https://api.githubcopilot.com/mcp/", GitHubApp: &WireGitHubApp{AppID: "7", InstallationID: "42", PrivateKey: key}},
+		{Name: "mal", URL: "https://api.githubcopilot.com/mcp/", GitHubApp: &WireGitHubApp{AppID: "7", InstallationID: "42", PrivateKey: "no"}},
+		{Name: "tickets", URL: "https://mcp.tickets/mcp", Headers: map[string]string{"X-API-Key": "k"}},
+	}}
+	s := Build(st, time.Now())
+	gh, _ := s.MCP("github")
+	if gh.GitHubApp == nil || gh.GitHubApp.API != "https://api.github.com" || gh.AppProblem != "" {
+		t.Fatalf("github: %+v", gh)
+	}
+	bad, _ := s.MCP("mal")
+	if _, err := bad.Credentials(context.Background()); err == nil || !strings.Contains(err.Error(), "private key") {
+		t.Fatalf("mal: %v", err)
+	}
+	tk, _ := s.MCP("tickets")
+	if h, err := tk.Credentials(context.Background()); err != nil || h["X-API-Key"] != "k" {
+		t.Fatalf("tickets: %v %v", h, err)
 	}
 }

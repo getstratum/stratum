@@ -311,7 +311,19 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 			req.Header[k] = append([]string(nil), vs...)
 		}
 	}
-	for k, v := range srv.Headers {
+	creds, err := srv.Credentials(r.Context())
+	if err != nil {
+		// The server's credential could not be had (a GitHub App's token,
+		// ADR-0025): nothing goes to the server.
+		h.Log.Warn("mcp credential", "server", name, "err", err)
+		for i, m := range calls {
+			report(name+"/"+m.Params.Name, http.StatusBadGateway, "mcp_credential_unavailable", append(callLabels(m), checks[i].labels...)...)
+		}
+		fail(&policy.Violation{Status: http.StatusBadGateway, Code: "mcp_credential_unavailable", Message: "the credential of the MCP server " + name + " could not be had: " + err.Error()})
+		status, reason = http.StatusBadGateway, "mcp_credential_unavailable"
+		return
+	}
+	for k, v := range creds {
 		req.Header.Set(k, v)
 	}
 	if h.UserAgent != "" {

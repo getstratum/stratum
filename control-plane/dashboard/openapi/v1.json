@@ -5540,11 +5540,38 @@
           "url": {
             "type": "string"
           },
+          "auth_kind": {
+            "type": "string",
+            "enum": [
+              "header",
+              "github_app"
+            ],
+            "description": "header: one header and its value; github_app: a GitHub App's installation token, asked for by the gateways (ADR-0025)."
+          },
           "auth_header": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "github_app_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "github_installation_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "github_api_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "GitHub Enterprise Server's API; null, github.com."
           },
           "secret_hint": {
             "type": [

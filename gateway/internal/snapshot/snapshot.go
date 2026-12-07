@@ -1,6 +1,8 @@
 package snapshot
 
 import (
+	"context"
+	"errors"
 	"maps"
 	"regexp"
 	"slices"
@@ -8,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/getstratum/stratum/gateway/internal/ghapp"
 	"github.com/getstratum/stratum/gateway/internal/guardrail"
 )
 
@@ -117,6 +120,31 @@ type MCPServer struct {
 	URL         string
 	Headers     map[string]string
 	Description string
+	// GitHubApp, when its credential is a GitHub App (ADR-0025); AppProblem
+	// says why the App the console sent could not be used.
+	GitHubApp  *ghapp.App
+	AppProblem string
+}
+
+// Credentials are the headers that go to the server: its own, and with a
+// GitHub App the installation token as Authorization: Bearer.
+func (m MCPServer) Credentials(ctx context.Context) (map[string]string, error) {
+	if m.AppProblem != "" {
+		return nil, errors.New(m.AppProblem)
+	}
+	if m.GitHubApp == nil {
+		return m.Headers, nil
+	}
+	tok, err := m.GitHubApp.Token(ctx)
+	if err != nil {
+		return nil, err
+	}
+	h := maps.Clone(m.Headers)
+	if h == nil {
+		h = map[string]string{}
+	}
+	h["Authorization"] = "Bearer " + tok
+	return h, nil
 }
 
 // Build indexes a State into a Snapshot. Revoked keys and disabled or
@@ -170,7 +198,16 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 		if name == "" || !strings.HasPrefix(m.URL, "http") {
 			continue
 		}
-		s.mcp[name] = MCPServer{Name: name, URL: strings.TrimSpace(m.URL), Headers: maps.Clone(m.Headers), Description: m.Description}
+		srv := MCPServer{Name: name, URL: strings.TrimSpace(m.URL), Headers: maps.Clone(m.Headers), Description: m.Description}
+		if g := m.GitHubApp; g != nil {
+			app, err := ghapp.New(g.AppID, g.InstallationID, g.PrivateKey, g.APIURL)
+			if err != nil {
+				srv.AppProblem = "the MCP server's GitHub App: " + err.Error()
+			} else {
+				srv.GitHubApp = app
+			}
+		}
+		s.mcp[name] = srv
 	}
 
 	s.guardrails = make(map[string]guardrail.Config, len(st.Guard))

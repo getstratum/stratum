@@ -5,7 +5,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
-import Modal, { Field, Input, Btn } from '../../components/Modal'
+import Modal, { Field, Input, Select, Btn } from '../../components/Modal'
 import { usePermissions } from '../../components/usePermissions'
 import { L } from '../../lib/i18n.js'
 
@@ -42,10 +42,17 @@ function ServerModal({ server, onClose, onSaved }) {
     name: server?.name ?? '',
     description: server?.description ?? '',
     url: server?.url ?? '',
+    authKind: server?.auth_kind ?? 'header',
     authHeader: server?.auth_header ?? L('Authorization'),
     secret: '',
+    githubAppId: server?.github_app_id ?? '',
+    githubInstallationId: server?.github_installation_id ?? '',
+    githubApiUrl: server?.github_api_url ?? '',
+    privateKey: '',
     enabled: server?.enabled ?? true,
   })
+  const app = form.authKind === 'github_app'
+  const wasApp = server?.auth_kind === 'github_app'
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
@@ -54,10 +61,19 @@ function ServerModal({ server, onClose, onSaved }) {
     setSaving(true); setError('')
     const body = { description: form.description, url: form.url, enabled: form.enabled }
     if (!editing) body.name = form.name
-    // A value typed now replaces the kept one; empty, the kept one stays
-    // (under another header, if that changed).
-    if (form.secret) Object.assign(body, { authHeader: form.authHeader, secret: form.secret })
-    else if (editing && server.secret_hint && form.authHeader !== server.auth_header) body.authHeader = form.authHeader
+    if (app) {
+      // A GitHub App (ADR-0025): its ids, and its key if one was pasted
+      // (empty, the kept one stays).
+      Object.assign(body, { authKind: 'github_app', githubAppId: form.githubAppId, githubInstallationId: form.githubInstallationId,
+        githubApiUrl: form.githubApiUrl || null })
+      if (form.privateKey) body.privateKey = form.privateKey
+    } else {
+      if (wasApp) body.authKind = 'header'
+      // A value typed now replaces the kept one; empty, the kept one stays
+      // (under another header, if that changed).
+      if (form.secret) Object.assign(body, { authHeader: form.authHeader, secret: form.secret })
+      else if (editing && server.secret_hint && !wasApp && form.authHeader !== server.auth_header) body.authHeader = form.authHeader
+    }
     const res = await fetch(editing ? `/api/mcp-servers/${server.id}` : '/api/mcp-servers', {
       method: editing ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     })
@@ -92,6 +108,35 @@ function ServerModal({ server, onClose, onSaved }) {
         <Field label="URL" hint={L('El endpoint Streamable HTTP del servidor, como lo alcanza el gateway desde tu red. La consola nunca lo llama.')}>
           <Input id="mcp-url" value={form.url} onChange={e => set('url', e.target.value)} placeholder={L('https://mcp.tickets.interno/mcp')} />
         </Field>
+        <Field label={L('Credencial')}>
+          <Select id="mcp-auth-kind" value={form.authKind} onChange={e => set('authKind', e.target.value)}>
+            <option value="header">{L('Un encabezado y su valor')}</option>
+            <option value="github_app">{L('GitHub App')}</option>
+          </Select>
+        </Field>
+        {app ? (
+          <div className="space-y-3" data-testid="mcp-github-app">
+            <p className="text-xs text-muted">{L('El gateway firma con la clave de la App, le pide a GitHub el token de la instalación y lo renueva antes de que venza (dura una hora). Los agentes nunca lo ven. Necesita gateways 1.1.')}</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field label={L('ID de la App')}>
+                <Input id="mcp-gh-app" inputMode="numeric" value={form.githubAppId} onChange={e => set('githubAppId', e.target.value.trim())} placeholder="123456" />
+              </Field>
+              <Field label={L('ID de la instalación')} hint={L('En la configuración de la App instalada, el número al final de la dirección.')}>
+                <Input id="mcp-gh-installation" inputMode="numeric" value={form.githubInstallationId} onChange={e => set('githubInstallationId', e.target.value.trim())} placeholder="7890123" />
+              </Field>
+            </div>
+            <Field label={L('Clave privada')} hint={wasApp && server.secret_hint
+              ? L('Guardada: {secret_hint}. Vacío: queda la guardada.', { secret_hint: server.secret_hint })
+              : L('El archivo .pem que descargaste de la App, completo. Se guarda cifrada.')}>
+              <textarea id="mcp-gh-key" rows={4} autoComplete="off" spellCheck={false}
+                className="w-full bg-card border border-border-strong rounded-md px-3 py-2 font-mono text-xs text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
+                value={form.privateKey} onChange={e => set('privateKey', e.target.value)} placeholder="-----BEGIN RSA PRIVATE KEY-----" />
+            </Field>
+            <Field label={L('API de GitHub')} hint={L('Solo con GitHub Enterprise Server, por ejemplo https://github.acme.com/api/v3. Vacío: github.com.')}>
+              <Input id="mcp-gh-api" value={form.githubApiUrl} onChange={e => set('githubApiUrl', e.target.value)} placeholder="https://api.github.com" />
+            </Field>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Field label={L('Encabezado')} hint={L('Donde va la credencial.')}>
             <Input id="mcp-header" value={form.authHeader} onChange={e => set('authHeader', e.target.value)} placeholder={L('Authorization')} />
@@ -104,15 +149,17 @@ function ServerModal({ server, onClose, onSaved }) {
             </Field>
           </div>
         </div>
+        )}
         <label className="flex items-center gap-2 text-sm text-default">
           <input type="checkbox" className="accent-accent" checked={form.enabled} onChange={e => set('enabled', e.target.checked)} />
           {L('Encendido: los gateways lo sirven')}
         </label>
         {error && <p role="alert" className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2 pt-1">
-          {editing && server.secret_hint && <Btn variant="secondary" disabled={saving} onClick={forget}>{L('Quitar la credencial')}</Btn>}
+          {editing && server.secret_hint && !wasApp && <Btn variant="secondary" disabled={saving} onClick={forget}>{L('Quitar la credencial')}</Btn>}
           <Btn variant="secondary" onClick={onClose}>{L('Cancelar')}</Btn>
-          <Btn disabled={saving || !form.url || (!editing && !form.name)} onClick={save}>{saving ? L('Guardando…') : L('Guardar')}</Btn>
+          <Btn disabled={saving || !form.url || (!editing && !form.name)
+            || (app && (!form.githubAppId || !form.githubInstallationId || (!wasApp && !form.privateKey)))} onClick={save}>{saving ? L('Guardando…') : L('Guardar')}</Btn>
         </div>
       </div>
     </Modal>
@@ -186,7 +233,9 @@ export default function McpPage() {
                   </td>
                   <td className="px-3 py-3 font-mono text-xs text-default break-all max-w-[280px]">{s.url}</td>
                   <td className="px-3 py-3 text-xs">
-                    {s.secret_hint ? <span className="font-mono text-default">{s.auth_header}: {s.secret_hint}</span> : <span className="text-muted">{L('Sin credencial')}</span>}
+                    {s.auth_kind === 'github_app'
+                      ? <span className="text-default">{L('GitHub App {app} · instalación {installation}', { app: s.github_app_id, installation: s.github_installation_id })}<br /><span className="font-mono text-muted">{s.secret_hint}</span></span>
+                      : s.secret_hint ? <span className="font-mono text-default">{s.auth_header}: {s.secret_hint}</span> : <span className="text-muted">{L('Sin credencial')}</span>}
                   </td>
                   <td className="px-3 py-3 text-xs">
                     {s.policies.length ? s.policies.join(', ') : <span className="text-muted">{L('Ninguna política')}</span>}
