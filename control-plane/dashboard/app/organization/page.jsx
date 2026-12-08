@@ -74,6 +74,8 @@ const FEATURES = tr({
   portal: M('Portal de chat'),
   agent_guard: M('Guard de agentes'),
   history_audit: M('Auditoría de conversaciones'),
+  compliance: M('Cumplimiento'),
+  automations: M('Automatizaciones'),
 })
 
 function Meter({ have, max }) {
@@ -163,6 +165,15 @@ export default function OrganizationPage() {
                     <span className="text-sm text-default">{L('{portal_seats} personas por mes', { portal_seats: nf(org.limits.portal_seats) })}</span>
                   </div>
                   <p className="text-xs text-subtle mt-1">{L('Quienes usan el portal en un mes. El portal muestra cuántos van.')}</p>
+                </li>
+              )}
+              {org.limits.automations_per_team != null && (
+                <li className="px-5 py-3.5" data-testid="limit-automations_per_team">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <span className="text-sm font-medium text-strong">{L('Automatizaciones')}</span>
+                    <span className="text-sm text-default">{L('{n} activas por equipo', { n: nf(org.limits.automations_per_team) })}</span>
+                  </div>
+                  <p className="text-xs text-subtle mt-1">{L('Tareas que un agente del equipo hace solo, en un horario (Stratum Enterprise).')}</p>
                 </li>
               )}
             </ul>

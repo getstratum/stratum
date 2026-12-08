@@ -388,6 +388,8 @@ export default {
   "Ya existe una cuenta con ese email.": "An account with that email already exists.",
   // app/apps
   "Auditoría de conversaciones": "Conversation audit",
+  "Cumplimiento": "Compliance",
+  "Automatizaciones": "Automations",
   "Para una aplicación que guarda conversaciones o las audita: puede preguntar quién tiene el rol Auditor/a u Owner, buscar personas de la organización y registrar aquí cada pedido, aprobación y lectura del historial de alguien. La consola decide quién puede qué; las conversaciones nunca llegan a la consola.": "For an application that keeps or audits conversations: it can ask who has the Auditor or Owner role, look up people of the organization and record here each request, approval and reading of someone's history. The console decides who may do what; conversations never reach the console.",
   "Mostrar en el menú de la consola": "Show in the console menu",
   "Un enlace a la aplicación (la dirección de su primera dirección de retorno) en el menú de todas las personas que entran a la consola. Para una aplicación que usan quienes administran, no para el chat de todos.": "A link to the application (the address of its first redirect URI) in the menu of everyone who signs in to the console. For an application used by those who administer, not for everyone's chat.",
@@ -819,6 +821,8 @@ export default {
   "Los más viejos se borran una vez por día. El consumo por mes se conserva.": "The oldest are deleted once a day. Usage per month is kept.",
   "Asientos del portal": "Portal seats",
   "{portal_seats} personas por mes": "{portal_seats} people per month",
+  "{n} activas por equipo": "{n} active per team",
+  "Tareas que un agente del equipo hace solo, en un horario (Stratum Enterprise).": "Tasks a team agent does on its own, on a schedule (Stratum Enterprise).",
   "Quienes usan el portal en un mes. El portal muestra cuántos van.": "Those who use the portal in a month. The portal shows how many so far.",
   "Funciones incluidas": "Included features",
   "Tu plan no incluye funciones Enterprise.": "Your plan does not include Enterprise features.",
@@ -1469,6 +1473,8 @@ export default {
   "días de retención": "days of retention",
   "asiento del portal": "portal seat",
   "asientos del portal": "portal seats",
+  "automatización activa por equipo": "active automation per team",
+  "automatizaciones activas por equipo": "active automations per team",
   "Unknown limit \"{key}\". Limits: {v2}.": "Unknown limit \"{key}\". Limits: {v2}.",
   // lib/password
   "La contraseña es obligatoria.": "The password is required.",

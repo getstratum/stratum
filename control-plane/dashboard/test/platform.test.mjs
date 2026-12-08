@@ -176,7 +176,7 @@ test('platform: usage per month for billing, as JSON or CSV', { skip }, async ()
 })
 
 test('platform: what the plan includes, and the organization\'s application reads it', { skip }, async () => {
-  const { body: org } = await create({ name: unique('Delta'), plan: 'Empresa', features: ['portal', 'agent_guard', 'portal'], limits: { portal_seats: 25 } })
+  const { body: org } = await create({ name: unique('Delta'), plan: 'Empresa', features: ['portal', 'agent_guard', 'portal'], limits: { portal_seats: 25, automations_per_team: 3 } })
   assert.deepEqual(org.features, ['agent_guard', 'portal'])
   assert.equal(org.limits.portal_seats, 25)
   assert.equal((await create({ name: unique('x'), features: ['Portal!'] })).status, 400)
@@ -195,13 +195,13 @@ test('platform: what the plan includes, and the organization\'s application read
     }))
     return { status: res.status, body: await res.json() }
   }
-  assert.deepEqual((await ent()).body, { org_id: org.id, plan: 'Empresa', features: ['agent_guard', 'portal'], portal_seats: 25 })
+  assert.deepEqual((await ent()).body, { org_id: org.id, plan: 'Empresa', features: ['agent_guard', 'portal'], portal_seats: 25, automations_per_team: 3 })
   assert.equal((await ent('wrong')).status, 401)
 
   // Changed from the platform API; null is "whatever the license includes".
   await call('platform/organizations/[id]', 'PATCH', { params: { id: org.id }, body: { features: [] } })
   assert.deepEqual((await ent()).body.features, [])
-  await call('platform/organizations/[id]', 'PATCH', { params: { id: org.id }, body: { features: null, limits: { portal_seats: null } } })
+  await call('platform/organizations/[id]', 'PATCH', { params: { id: org.id }, body: { features: null, limits: { portal_seats: null, automations_per_team: null } } })
   const after = (await ent()).body
   assert.deepEqual([after.features, after.portal_seats], [null, null])
   const [pa] = await sql(`SELECT details FROM platform_audit WHERE org_id = $1 AND action = 'org.limits' ORDER BY id LIMIT 1`, [org.id])
