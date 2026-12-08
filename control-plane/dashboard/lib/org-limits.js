@@ -13,6 +13,8 @@
  *   - portal_seats: people who may use the Enterprise portal in a month;
  *     the portal enforces it (GET /api/oidc/entitlements), the console only
  *     keeps it.
+ *   - automations_per_team: automations a team keeps active in Stratum
+ *     Enterprise; it enforces it (the same route), the console keeps it.
  *
  * A limit that is not set does not exist: an organization with '{}' (every
  * one until someone sets a plan) works as before.
@@ -48,6 +50,7 @@ export const LIMITS = {
   monthly_budget_usd: { label: () => L('US$ por mes'), decimal: true },
   retention_days:     { label: n => n === 1 ? L('día de retención') : L('días de retención'), min: MIN_RETENTION_DAYS },
   portal_seats:       { label: n => n === 1 ? L('asiento del portal') : L('asientos del portal') },
+  automations_per_team: { label: n => n === 1 ? L('automatización activa por equipo') : L('automatizaciones activas por equipo') },
 }
 
 // What the organization's plan includes, by name (migration 050): checked
