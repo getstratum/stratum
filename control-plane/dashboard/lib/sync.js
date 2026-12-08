@@ -234,7 +234,8 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
     // MCP servers (migration 040, ADR-0016): every sync, the whole list of
     // the ones turned on, with their credential.
     mcpServers = await q(`
-      SELECT name, url, auth_header, secret_encrypted, description FROM mcp_servers
+      SELECT name, url, auth_kind, auth_header, secret_encrypted, description,
+             github_app_id, github_installation_id, github_api_url FROM mcp_servers
        WHERE org_id = $1 AND enabled ORDER BY name
     `, [orgId])
 
@@ -302,6 +303,20 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
       targets: (Array.isArray(a.targets) ? a.targets : []).map(t => ({ provider: t.provider, model: t.model })),
     })),
     mcp_servers: mcpServers.flatMap(s => {
+      if (s.auth_kind === 'github_app') {
+        // A GitHub App (ADR-0025): its key goes to the gateways, which ask
+        // GitHub for the installation token themselves.
+        try {
+          return [{
+            name: s.name, url: s.url, ...(s.description ? { description: s.description } : {}),
+            github_app: { app_id: s.github_app_id, installation_id: s.github_installation_id, private_key: decrypt(s.secret_encrypted),
+              ...(s.github_api_url ? { api_url: s.github_api_url } : {}) },
+          }]
+        } catch (e) {
+          warn(`[sync] cannot decrypt the GitHub App key of MCP server ${s.name}: ${e.message}`)
+          return []
+        }
+      }
       let headers = {}
       if (s.auth_header && s.secret_encrypted) {
         try {

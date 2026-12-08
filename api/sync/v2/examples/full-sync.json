@@ -128,7 +128,8 @@
   ],
   "mcp_servers": [
     { "name": "tickets", "url": "https://mcp.tickets.internal/mcp", "headers": { "Authorization": "Bearer tk_live_example" } },
-    { "name": "wiki", "url": "http://wiki-mcp.tools.svc:8080/mcp" }
+    { "name": "wiki", "url": "http://wiki-mcp.tools.svc:8080/mcp" },
+    { "name": "github", "url": "https://api.githubcopilot.com/mcp/", "github_app": { "app_id": "123456", "installation_id": "7890123", "private_key": "-----BEGIN RSA PRIVATE KEY-----\nMIIEexample\n-----END RSA PRIVATE KEY-----\n" } }
   ],
   "guardrails": [
     { "name": "escudo", "kind": "azure_prompt_shields", "url": "https://ejemplo.cognitiveservices.azure.com", "secret": "azure_key_example", "timeout_ms": 1500, "fail_closed": true },

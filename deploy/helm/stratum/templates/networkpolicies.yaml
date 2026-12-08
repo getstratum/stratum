@@ -201,8 +201,8 @@ spec:
 {{- end }}
 {{- if .Values.valkey.enabled }}
 ---
-# Valkey: the gateways, the console (the API v1's rate limit), and its
-# replicas among themselves.
+# Valkey: the gateways, the console (the API v1's rate limit),
+# valkeyClients, and its replicas among themselves.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -219,6 +219,9 @@ spec:
         - {{- toYaml (index $pod "control-plane") | nindent 10 }}
         {{- end }}
         - {{- toYaml (index $pod "valkey") | nindent 10 }}
+        {{- with $np.valkeyClients }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       ports:
         - { port: 6379, protocol: TCP }
   egress:

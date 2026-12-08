@@ -123,6 +123,17 @@ console's own changes mean for an organization:
   header with its credential (`Authorization: Bearer ...`, `X-API-Key:
   ...`), kept encrypted and shown only by its last characters. Gateways add
   it; agents never see it.
+- Or the credential is a **GitHub App** ([ADR-0025](../adr/0025-mcp-server-credentials-github-app.md)),
+  for GitHub's MCP server (`https://api.githubcopilot.com/mcp/`): the App's
+  id, its installation's id (the number at the end of the installed App's
+  settings address) and the App's private key (the `.pem` GitHub gave you),
+  kept encrypted and shown by the SHA-256 of its public key; with GitHub
+  Enterprise Server, its API's address. Gateways sign with the key, ask
+  GitHub for the installation token and renew it before it expires; when
+  GitHub does not give one, nothing reaches the server (502
+  `mcp_credential_unavailable`). What agents may do there is what the App
+  may: its permissions and the repositories it is installed on. Gateways
+  1.1 or later.
 - The console never calls a server. Test one from an agent through a gateway.
 - Turned off, gateways stop serving it with the next sync. A server that a
   policy allows cannot be deleted.

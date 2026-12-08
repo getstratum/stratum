@@ -3,9 +3,10 @@
 // the Enterprise portal and guard turn their functions on by it (ADR-0020,
 // migration 050).
 //
-//   { org_id, plan, features, portal_seats }
+//   { org_id, plan, features, portal_seats, automations_per_team }
 //
 // features null: not managed, whatever the installation's license includes.
+// automations_per_team null: Stratum Enterprise's own limit.
 // portal_seats null: the license's seats. The installation's signed license
 // stays the ceiling; this only splits it among organizations.
 export const dynamic = 'force-dynamic'
@@ -30,5 +31,6 @@ export const GET = publicRoute(async (req) => {
   const { plan, limits, features } = await loadLimits(db, c.org_id)
   return NextResponse.json({
     org_id: c.org_id, plan, features, portal_seats: limits.portal_seats ?? null,
+    automations_per_team: limits.automations_per_team ?? null,
   }, { headers: NO_STORE })
 }, { integration: true })

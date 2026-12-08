@@ -124,6 +124,21 @@ type WireMCPServer struct {
 	Headers map[string]string `json:"headers,omitempty"`
 	// Description: what it is for, as the console has it (from 0.8).
 	Description string `json:"description,omitempty"`
+	// GitHubApp: the server's credential is a GitHub App's installation
+	// token, which the gateway asks GitHub for (ADR-0025, from 1.1).
+	GitHubApp *WireGitHubApp `json:"github_app,omitempty"`
+}
+
+// WireGitHubApp is a GitHub App installation, with the App's private key:
+// the gateway signs a JWT with it and asks GitHub for an installation token
+// that goes as Authorization: Bearer to the MCP server.
+type WireGitHubApp struct {
+	AppID          string `json:"app_id"`
+	InstallationID string `json:"installation_id"`
+	PrivateKey     string `json:"private_key"`
+	// APIURL: GitHub Enterprise Server's API (https://<host>/api/v3);
+	// empty, github.com.
+	APIURL string `json:"api_url,omitempty"`
 }
 
 // WireGuardrail is an external guardrail (ADR-0024): a service the gateway
