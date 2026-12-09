@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.2.0](https://github.com/getstratum/stratum/compare/v1.1.0...v1.2.0) (2026-12-09)
+
+
+### Features
+
+* **console:** a plan may say how many automations a team keeps active ([#206](https://github.com/getstratum/stratum/issues/206)) ([c211a4d](https://github.com/getstratum/stratum/commit/c211a4d746902f0ee3d7d23f3b6cb829b716fa81))
+* **console:** a policy can have no monthly token quota ([#211](https://github.com/getstratum/stratum/issues/211)) ([2ae3417](https://github.com/getstratum/stratum/commit/2ae34174c7b2ba48f285ce99bafe0900d3150465))
+
+
+### Bug Fixes
+
+* **deploy:** what the on-premise test on GKE found ([#213](https://github.com/getstratum/stratum/issues/213)) ([d3de303](https://github.com/getstratum/stratum/commit/d3de3033c672b2aac7bb995b3a24e10934ebb121))
+* **deps:** 2 actualizaciones de dependencias ([#204](https://github.com/getstratum/stratum/issues/204)) ([7ceafb7](https://github.com/getstratum/stratum/commit/7ceafb71de561c9a368f6e69eb755b36ce76aa17))
+* **deps:** 3 actualizaciones de dependencias ([8497889](https://github.com/getstratum/stratum/commit/8497889253146ccfefa2f3504a6090c889995648))
+* **deps:** 3 actualizaciones de dependencias ([44d446c](https://github.com/getstratum/stratum/commit/44d446cd6571a490e118573101820aaf40122531))
+* **gateway:** count the tokens of streams that recorded none ([#209](https://github.com/getstratum/stratum/issues/209)) ([d384178](https://github.com/getstratum/stratum/commit/d3841783d94195bf338a81065d30291674bdc996))
+* **gateway:** list custom providers' models in /v1/models ([#212](https://github.com/getstratum/stratum/issues/212)) ([885e152](https://github.com/getstratum/stratum/commit/885e1529b52eea6d75333adf5bd98d0c4cc9bc64))
+
 ## [1.1.0](https://github.com/getstratum/stratum/compare/v1.0.0...v1.1.0) (2026-12-07)
 
 
