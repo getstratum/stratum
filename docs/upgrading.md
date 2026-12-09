@@ -43,6 +43,31 @@ Back up the database before you upgrade.
   request does not name one. Gateways need nothing: they always read an
   empty quota as none.
 
+- **A plan may limit a team's automations** (`automations_per_team`, for
+  Stratum Enterprise's *Automatizaciones*): the console hands it to the
+  organization's applications with the other entitlements, and *Mi
+  organización* shows it. Without it, Stratum Enterprise keeps its own
+  limit. Nothing to do.
+
+- **The chart `stratum` (Helm):**
+  - **A CloudNativePG cluster stays** (`helm.sh/resource-policy: keep`):
+    `helm uninstall`, or an upgrade whose values stop naming it, no longer
+    deletes it, and its volumes with it. The chart also refuses values
+    that would leave out a cluster the release made (`postgresql.mode`
+    other than `cnpg`): upgrade with the same `-f` files as the install,
+    never `--reuse-values`. To stop using it, move the data, then delete
+    the cluster by hand. Clusters made by an earlier chart get the
+    annotation with this upgrade.
+  - **The bootstrap Job waits for the database** (`wait-database`, before
+    `wait-console`): on a new cluster it no longer uses up its retries
+    before PostgreSQL takes connections. If a policy restricts the images
+    or containers of Jobs in the namespace, it is the console's image.
+  - **On premise through Gateway API:** `platforms/onprem-gateway-api.yaml`,
+    on top of `platforms/onprem.yaml`, in place of ingress-nginx, which is
+    no longer maintained. [On premise](deploy/onprem.md) has the Gateway
+    and how to move an installation; `platforms/onprem.yaml` alone still
+    uses ingress-nginx.
+
 ## From 1.0 to 1.1
 
 - **An MCP server's credential can be a GitHub App** (migration 062,
