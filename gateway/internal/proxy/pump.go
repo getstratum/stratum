@@ -169,6 +169,12 @@ type usageEvent struct {
 	Message  *struct {
 		Usage *usageField `json:"usage"`
 	} `json:"message"`
+	// OpenAI Responses in a stream: {"type":"response.completed",
+	// "response":{"usage":{"input_tokens","output_tokens",
+	// "input_tokens_details":{"cached_tokens"}}}}.
+	Response *struct {
+		Usage *usageField `json:"usage"`
+	} `json:"response"`
 }
 
 type usageField struct {
@@ -183,6 +189,10 @@ type usageField struct {
 	PromptTokensDetails *struct {
 		CachedTokens int64 `json:"cached_tokens"`
 	} `json:"prompt_tokens_details"`
+	// OpenAI Responses' prompt cache: part of input_tokens.
+	InputTokensDetails *struct {
+		CachedTokens int64 `json:"cached_tokens"`
+	} `json:"input_tokens_details"`
 	// A transcription billed by duration: {"type":"duration","seconds":N}.
 	Kind    string  `json:"type"`
 	Seconds float64 `json:"seconds"`
@@ -190,18 +200,25 @@ type usageField struct {
 
 func (e *usageEvent) apply(kind provider.Kind, u *Usage) {
 	if kind != provider.KindAnthropic {
-		if e.Usage != nil {
-			u.Input, u.Output = e.Usage.PromptTokens, e.Usage.CompletionTokens
-			if d := e.Usage.PromptTokensDetails; d != nil && d.CachedTokens > 0 && d.CachedTokens <= u.Input {
+		f := e.Usage
+		if f == nil && e.Response != nil {
+			f = e.Response.Usage
+		}
+		if f != nil {
+			u.Input, u.Output = f.PromptTokens, f.CompletionTokens
+			if d := f.PromptTokensDetails; d != nil && d.CachedTokens > 0 && d.CachedTokens <= u.Input {
 				u.CacheRead = d.CachedTokens
 			}
-			// Images and transcriptions name them as Anthropic does
-			// (gpt-image-1, gpt-4o-transcribe).
+			// Responses, images and transcriptions name them as Anthropic
+			// does (gpt-image-1, gpt-4o-transcribe).
 			if u.Input == 0 && u.Output == 0 {
-				u.Input, u.Output = e.Usage.InputTokens, e.Usage.OutputTokens
+				u.Input, u.Output = f.InputTokens, f.OutputTokens
+				if d := f.InputTokensDetails; d != nil && d.CachedTokens > 0 && d.CachedTokens <= u.Input {
+					u.CacheRead = d.CachedTokens
+				}
 			}
-			if e.Usage.Kind == "duration" && e.Usage.Seconds > 0 {
-				u.AudioSeconds = e.Usage.Seconds
+			if f.Kind == "duration" && f.Seconds > 0 {
+				u.AudioSeconds = f.Seconds
 			}
 		}
 		if len(e.Data) > 0 {
