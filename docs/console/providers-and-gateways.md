@@ -36,7 +36,9 @@ organization has a single provider.
   pass through it; the console says so.
 - **Custom**: any OpenAI-compatible endpoint, named `custom-<name>`, with a
   base URL that may be an internal `http://` address. Gateways resolve it,
-  not the control plane.
+  not the control plane, which therefore never lists its models: gateways
+  list in `GET /v1/models` the ones a policy names as
+  `custom-<name>/<model>` (from 1.2).
 - One active configuration per provider name and organization (gateways
   address providers by name). Adding the same provider again replaces it.
 - Credentials are encrypted with `STRATUM_ENCRYPTION_KEY` (AES-256-GCM) and

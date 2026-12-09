@@ -263,3 +263,42 @@ func TestModelsSayWhatTheyCanDo(t *testing.T) {
 		}
 	}
 }
+
+func TestModelsListCustomProvidersFromThePolicy(t *testing.T) {
+	raw := fmt.Sprintf(`{
+	  "current_version": 5,
+	  "models": [{"provider":"openai","id":"gpt-4o-mini","name":"GPT-4o mini"}],
+	  "policies": [
+	    {"id":"p1","team_id":"t1","version":1,"allowed_models":["openai/gpt-4o-mini","custom-verify/mock-model","custom-verify/other","custom-gone/x","mock-model"]},
+	    {"id":"p2","team_id":"t2","version":1,"allow_all_models":true}
+	  ],
+	  "api_keys": [
+	    {"id":"u1","key_hash":%q,"team_id":"t1","version":1,"revoked":false},
+	    {"id":"u2","key_hash":%q,"team_id":"t2","version":1,"revoked":false}
+	  ],
+	  "provider_configs": [
+	    {"id":"oa","provider":"openai","api_key":"k","base_url":"http://127.0.0.1:1","enabled":true,"version":1,"revoked":false},
+	    {"id":"cv","provider":"custom-verify","api_key":"","base_url":"http://127.0.0.1:1","enabled":true,"version":1,"revoked":false}
+	  ]}`, auth.HashKey(listKey), auth.HashKey(appKey))
+	var resp snapshot.SyncResponse
+	if err := json.Unmarshal([]byte(raw), &resp); err != nil {
+		t.Fatal(err)
+	}
+	st, err := (*snapshot.State)(nil).Apply(&resp, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &Handler{Holder: &snapshot.Holder{}, Metrics: metrics.New(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	h.Holder.Store(st, snapshot.Build(st, time.Now()))
+
+	// The custom provider's models the policy names, after the list; not a
+	// provider that is not configured, nor a bare model name.
+	want := []string{"openai/gpt-4o-mini", "custom-verify/mock-model", "custom-verify/other"}
+	if _, ids, _ := listModels(t, h, listKey, ""); !slices.Equal(ids, want) {
+		t.Errorf("named: %v, want %v", ids, want)
+	}
+	// "All models" names none, so it lists only what the control plane sent.
+	if _, ids, _ := listModels(t, h, appKey, ""); !slices.Equal(ids, []string{"openai/gpt-4o-mini"}) {
+		t.Errorf("all models: %v", ids)
+	}
+}

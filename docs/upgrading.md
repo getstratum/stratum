@@ -13,6 +13,15 @@ Back up the database before you upgrade.
 
 ## From 1.1 to 1.2
 
+- **`GET /v1/models` lists custom providers' models.** The control plane
+  never lists a custom provider's models (it does not call an address an
+  administrator typed), so gateways before 1.2 left them out of
+  `/v1/models` even for a policy that named them, and clients that pick
+  from the list (chat apps, voice agents) could not offer them. Gateways of
+  1.2 add the `custom-<name>/<model>` entries the caller's policy names. A
+  policy with *all models* names none: name the custom models you want
+  listed.
+
 - **Streams that counted no tokens now count.** Gateways before 1.2 recorded
   0 tokens, and so charged nothing to quotas and budgets, for three kinds of
   request that providers answer with usage: an OpenAI-format request
