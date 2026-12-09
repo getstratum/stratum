@@ -8,8 +8,8 @@ Kubernetes you run (kubeadm, RKE2, k3s, Rancher, Tanzu...), with
 | | Suggested | Why |
 |---|---|---|
 | Nodes | 3 or more, in 3 failure domains (racks, hosts) labelled `topology.kubernetes.io/zone` | the gateways spread across them |
-| Load balancer | MetalLB, or your hardware in front of the nodes | ingress-nginx's Service |
-| Ingress | ingress-nginx | the console and the API, 15-minute reads for streams |
+| Load balancer | MetalLB, or your hardware in front of the nodes | the Gateway's (or ingress-nginx's) Service |
+| Way in | a Gateway API implementation (Envoy Gateway, NGINX Gateway Fabric, Cilium), or ingress-nginx | the console and the API, 15-minute reads for streams |
 | Certificates | cert-manager with your CA or ACME | `expose.tls.clusterIssuer` |
 | Volumes | a replicated StorageClass (Ceph RBD, Longhorn, your SAN's CSI) | PostgreSQL and Valkey |
 | PostgreSQL | the CloudNativePG operator | 3 instances, automatic failover |
@@ -42,6 +42,68 @@ helm install stratum oci://ghcr.io/getstratum/charts/stratum -n stratum \
 
 `DATABASE_URL` in `stratum-control-plane`:
 `postgresql://stratum:<password>@stratum-cnpg-rw:5432/stratum`.
+
+Every `helm upgrade` takes the same `-f` files as the install, never
+`--reuse-values` (it can leave out what a new chart version adds).
+An upgrade without `platforms/onprem.yaml` would leave the CloudNativePG
+cluster out of the release: the chart refuses it, and the cluster keeps
+`helm.sh/resource-policy: keep`, so neither that nor `helm uninstall`
+deletes the database. Delete it by hand (`kubectl delete
+clusters.postgresql.cnpg.io stratum-cnpg`) once its data is elsewhere.
+
+## Gateway API instead of ingress-nginx
+
+ingress-nginx is no longer maintained (March 2026). New installations
+should come in through Gateway API: add `-f platforms/onprem-gateway-api.yaml`
+after `platforms/onprem.yaml`, and make the Gateway the HTTPRoutes attach
+to. With cert-manager (its Gateway API support turned on), one listener per
+host, each with its certificate:
+
+```yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: stratum
+  namespace: gateway-system
+  annotations:
+    cert-manager.io/cluster-issuer: internal-ca
+spec:
+  gatewayClassName: eg          # your implementation's GatewayClass
+  listeners:
+    - name: consola
+      hostname: consola.stratum.example.com
+      protocol: HTTPS
+      port: 443
+      tls: { mode: Terminate, certificateRefs: [{ name: stratum-consola-tls }] }
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector: { matchLabels: { kubernetes.io/metadata.name: stratum } }
+    - name: gateway
+      hostname: gateway.stratum.example.com
+      protocol: HTTPS
+      port: 443
+      tls: { mode: Terminate, certificateRefs: [{ name: stratum-gateway-tls }] }
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector: { matchLabels: { kubernetes.io/metadata.name: stratum } }
+```
+
+- The HTTPRoutes ask for 15 minutes per request (`timeouts.request`), for
+  long streamed answers. Check that your implementation honours it, and
+  that its own idle timeouts and body limit (30 MB: images and audio) are
+  as long: Envoy Gateway sets them in its ClientTrafficPolicy and
+  BackendTrafficPolicy.
+- `networkPolicy.ingressFrom` names where the Gateway's proxies run:
+  `envoy-gateway-system` in the file; the Gateway's namespace for NGINX
+  Gateway Fabric and Istio.
+- `gateway.gateway.trustedProxies`: the proxies' addresses (the pod network), so
+  Requests show the client's address.
+
+To move an installation from ingress-nginx: make the Gateway with its
+certificates first, upgrade with the new file (the Ingresses become
+HTTPRoutes), point DNS at the Gateway's address, then remove ingress-nginx.
 
 ## Check
 

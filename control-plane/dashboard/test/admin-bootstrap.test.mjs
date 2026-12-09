@@ -54,6 +54,7 @@ test('bootstrap: refuses another organization\'s gateway and malformed credentia
   await assert.rejects(admin(['--org-name', `${NAME} other`], gw), /belongs to another organization/)
   await assert.rejects(admin(['--org-name', `${NAME} x`], { ...gw, STRATUM_GATEWAY_SYNC_TOKEN: 'short' }), /dp_sync_ and 64 hex/)
   await assert.rejects(admin(['--org-name', `${NAME} x`], { STRATUM_GATEWAY_INSTANCE_ID: gw.STRATUM_GATEWAY_INSTANCE_ID }), /go together/)
+  await assert.rejects(admin(['--org-name', `${NAME} x`, '--owner-email', 'ana.acme.com'], gw), /an email address, not "ana\.acme\.com"/)
 })
 
 test('bootstrap --spec: a team with no models, an agent that acts for people, an application and a service token, kept as said', { skip }, async () => {
