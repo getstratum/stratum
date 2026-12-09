@@ -243,7 +243,14 @@ export function provenEmail(claims, provider) {
  * value to set), or throws SsoError no_provider. interaction: an
  * application's sign-in in progress, to finish when the person is back.
  */
-export async function startSso(db, { email, interaction = null, fetchImpl = fetch }) {
+/**
+ * The provider's own session can belong to someone else: the person before
+ * on this browser, still signed in there after signing out of Stratum. The
+ * second time, it is asked to sign in again (Google: to pick an account).
+ */
+const promptFor = (p) => (p.kind === 'google' ? 'select_account' : 'login')
+
+export async function startSso(db, { email, interaction = null, again = false, fetchImpl = fetch }) {
   const p = await providerFor(db, email)
   if (!p) throw new SsoError('no_provider', L('no provider for that domain'))
   const cb = callbackUrl()
@@ -255,9 +262,9 @@ export async function startSso(db, { email, interaction = null, fetchImpl = fetc
   const verifier = b64url(randomBytes(48))
   await db.query('DELETE FROM sso_logins WHERE expires_at < now()')
   await db.query(
-    `INSERT INTO sso_logins (state_hash, browser_hash, org_id, nonce, verifier, login_hint, interaction, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, now() + make_interval(mins => $8))`,
-    [sha256(state), sha256(browser), p.org_id, nonce, verifier, email.trim().toLowerCase(), interaction, LOGIN_MINUTES])
+    `INSERT INTO sso_logins (state_hash, browser_hash, org_id, nonce, verifier, login_hint, interaction, prompt, expires_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + make_interval(mins => $9))`,
+    [sha256(state), sha256(browser), p.org_id, nonce, verifier, email.trim().toLowerCase(), interaction, again ? promptFor(p) : null, LOGIN_MINUTES])
   const u = new URL(doc.authorization_endpoint)
   const q = {
     response_type: 'code', client_id: p.client_id, redirect_uri: cb, scope: 'openid email profile',
@@ -266,6 +273,7 @@ export async function startSso(db, { email, interaction = null, fetchImpl = fetc
   }
   // Google: offer only accounts of the organization's domain.
   if (p.kind === 'google') q.hd = domainOf(email)
+  if (again) q.prompt = promptFor(p)
   for (const [k, v] of Object.entries(q)) u.searchParams.set(k, v)
   return { redirect: u.toString(), browser }
 }
@@ -315,6 +323,12 @@ export async function finishSso(db, { state, code, error, browser, fetchImpl = f
     email = provenEmail(claims, p)
   } catch (err) {
     throw Object.assign(err, result)
+  }
+  // The provider answered for someone other than who typed their email: its
+  // session is someone else's. Asked again (the callback starts over with
+  // prompt), the answer stands: the person chose that account there.
+  if (login.login_hint && email !== login.login_hint && !login.prompt) {
+    throw Object.assign(new SsoError('other_account', L('the provider answered for {email}', { email })), result, { email })
   }
   const { rows: [user] } = await db.query(
     `SELECT u.id::text AS id, u.org_id::text AS org_id, u.email, u.role, u.team_id::text AS team_id,

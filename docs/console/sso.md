@@ -14,6 +14,7 @@ Keycloak...). The console is an OpenID Connect client of that provider
 | Second factor | The provider's. A sign-in this way counts as one with two factors, for Owners and Admins and for applications that ask for them (`amr: ["fed"]`). Make the provider require it: in Google Workspace, enforce 2-Step Verification. |
 | Console or applications | The console takes its roles (Owner, Admin, Team manager, Auditor); applications take anyone with access to applications, as with a password. |
 | Password | Keeps working, unless **Exigir SSO** is on: then it no longer works for the provider's domains, in the console and in applications, except for Owners, who keep it (with their second factor) as the way in if the provider fails. |
+| Another person on the same browser | Signing out of Stratum ends the console's session and the applications', not the provider's. When the next person types their email and the provider answers for the one before (its own session), the console asks the provider again to sign in (`prompt=login`; Google, `prompt=select_account`), and takes the account chosen there (from 1.3; before, the person before got in). |
 | Audit | Every sign-in with SSO, and every refusal with its reason, is in **Auditoría**; so is every change to the provider. |
 
 Turning it on needs `STRATUM_CONSOLE_URL` (`console.publicUrl` in the
