@@ -81,6 +81,15 @@ once, on registration or rotation.
 
 Roles: Owner and Admin manage gateways; Auditor reads them.
 
+## Agents: deactivated ones
+
+An agent is never deleted: **Desactivar** turns it off (its key no longer
+works once the gateways sync), and Requests, Consumo and the audit log keep
+naming it. Stratum Enterprise does the same with the agent of an automation
+it deletes. Agentes hides the deactivated ones until **Mostrar los
+desactivados** is checked, so they do not bury the active ones. A
+deactivated agent does not count toward the plan's agents.
+
 ## Agents: fixed model
 
 An agent's **Fixed model** (Agents → Edit) is sent to the gateways with its

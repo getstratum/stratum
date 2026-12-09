@@ -112,6 +112,8 @@ export default {
   "Sin tareas informadas en 30 días. Para medir sus resultados, el agente nombra cada tarea con": "No tasks reported in 30 days. To measure its results, the agent names each task with",
   "Cargando…": "Loading…",
   "Todavía no hay agentes": "No agents yet",
+  "Mostrar los desactivados ({n})": "Show the deactivated ones ({n})",
+  "Todos los agentes están desactivados.": "Every agent is deactivated.",
   "Cada agente llama al gateway con su key y su consumo se ve aparte del de las personas.": "Each agent calls the gateway with its key, and its usage shows apart from people's.",
   "y, al terminarla, dice cómo terminó con": "and, when it finishes, says how it ended with",
   "POST /v1/stratum/tasks/<tarea>": "POST /v1/stratum/tasks/<task>",

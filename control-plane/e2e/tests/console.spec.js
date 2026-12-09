@@ -420,6 +420,13 @@ test('agents: a new key works through the gateway, and stops working when revoke
   const t1 = Date.now()
   await eventually(() => callGateway(key), 401, SYNC_MS, 'the revoked key through the gateway')
   console.log(`  key refused ${((Date.now() - t1) / 1000).toFixed(1)} s after revocation`)
+
+  // Deactivated, it leaves the list until asked for: hundreds of them (the
+  // agents of deleted automations) would bury the active ones.
+  await row.getByRole('button', { name: 'Desactivar' }).click()
+  await expect(row).toHaveCount(0)
+  await page.getByTestId('agents-show-inactive').check()
+  await expect(row).toContainText('desactivado')
 })
 
 test('routes: an agent on a route answers through its next model while the first provider is down', async () => {

@@ -394,6 +394,12 @@ export default function AgentsPage() {
   const [modal,     setModal]     = useState(null)
   const [revealKey, setRevealKey] = useState(null)
   const [rotating,  setRotating]  = useState(null)
+  // Deactivated agents (by hand, or those of deleted automations) stay for
+  // their history; hidden until asked, so hundreds of them do not bury the
+  // active ones.
+  const [showInactive, setShowInactive] = useState(false)
+  const inactive = agents.filter(a => !a.is_active).length
+  const shown = showInactive ? agents : agents.filter(a => a.is_active)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -470,9 +476,20 @@ export default function AgentsPage() {
         </div>
       )}
 
-      {!loading && agents.length > 0 && (
+      {!loading && inactive > 0 && (
+        <label className="flex items-center gap-2 text-sm text-muted">
+          <input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} data-testid="agents-show-inactive" />
+          {L('Mostrar los desactivados ({n})', { n: inactive })}
+        </label>
+      )}
+
+      {!loading && agents.length > 0 && shown.length === 0 && (
+        <p className="text-sm text-muted">{L('Todos los agentes están desactivados.')}</p>
+      )}
+
+      {!loading && shown.length > 0 && (
         <div className="space-y-3">
-          {agents.map(agent => (
+          {shown.map(agent => (
             <div
               key={agent.id}
               data-testid="agent-row"
