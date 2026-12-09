@@ -4,9 +4,11 @@ import { parseDateRange, logsScope } from '../../../lib/usage.js'
 
 export const GET = route('usage.read', async (req, { session, db }) => {
   const { from, to } = parseDateRange(new URL(req.url).searchParams)
+  // Providers and models: MCP tool calls (provider "mcp") are neither, and
+  // have no cost; Consumo shows them in its own tab (lib/consumption.js).
   const scoped = () => {
     const params = [from, to]
-    return { params, where: `r.created_at >= $1 AND r.created_at <= $2 AND ${logsScope(session, 'r', params)}` }
+    return { params, where: `r.created_at >= $1 AND r.created_at <= $2 AND ${logsScope(session, 'r', params)} AND r.provider IS DISTINCT FROM 'mcp'` }
   }
   const a = scoped(), b = scoped(), c = scoped()
 
