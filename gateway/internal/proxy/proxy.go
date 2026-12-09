@@ -324,7 +324,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if to == "" {
 				to = slug // only the model is fixed
 			}
-			if (provider.KindOf(to) == provider.KindAnthropic) != anthropicFormat {
+			// Messages only to Anthropic; OpenAI's format to any, Anthropic
+			// through its OpenAI SDK compatibility endpoint (wireKind).
+			if anthropicFormat && provider.KindOf(to) != provider.KindAnthropic {
 				h.fail(w, rec, &policy.Violation{Status: http.StatusBadRequest, Code: "agent_model_mismatch",
 					Message: "this agent is set to use " + to + "/" + key.Model + ", which takes a different API format than this request"})
 				return
@@ -363,7 +365,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				Message: "provider " + slug + " has no base_url"})
 			return
 		}
-		routes = []route{{slug: slug, model: model, prov: prov, base: base, kind: provider.KindOf(slug), path: upstreamPath}}
+		routes = []route{{slug: slug, model: model, prov: prov, base: base, kind: wireKind(slug, upstreamPath), path: upstreamPath}}
 	}
 	first := &routes[0]
 	rec.provider, rec.model, rec.providerOK = first.slug, first.model, true

@@ -25,10 +25,23 @@ type route struct {
 	slug, model string
 	prov        snapshot.Provider
 	base        string
-	kind        provider.Kind
-	path        string // the upstream path
-	final       []byte // the body for this route (prepare)
-	ctype       string // its Content-Type: JSON, or a form's (ADR-0018)
+	kind        provider.Kind // the API format the body is in (wireKind)
+	path        string        // the upstream path
+	final       []byte        // the body for this route (prepare)
+	ctype       string        // its Content-Type: JSON, or a form's (ADR-0018)
+}
+
+// wireKind is the API format of a request to slug on path: its provider's,
+// except an OpenAI-format request to Anthropic (anything but Messages), which
+// goes to Anthropic's OpenAI SDK compatibility endpoint and comes back as
+// OpenAI's would. Usage, the output-token limit, instructions and errors in
+// a stream follow it; authentication follows the provider.
+func wireKind(slug, path string) provider.Kind {
+	k := provider.KindOf(slug)
+	if k == provider.KindAnthropic && !strings.HasPrefix(strings.TrimPrefix(path, "/"), "v1/messages") {
+		return provider.KindOpenAI
+	}
+	return k
 }
 
 // aliasName is the alias a request names: in its model, or as the fixed
@@ -88,7 +101,7 @@ func aliasRoutes(snap *snapshot.Snapshot, pol snapshot.Policy, polFound bool, na
 				Message: "provider " + t.Provider + " has no base_url"})
 			continue
 		}
-		out = append(out, route{slug: t.Provider, model: t.Model, prov: prov, base: base, kind: kind, path: upstreamPath})
+		out = append(out, route{slug: t.Provider, model: t.Model, prov: prov, base: base, kind: wireKind(t.Provider, upstreamPath), path: upstreamPath})
 	}
 	if len(out) == 0 {
 		return nil, first
@@ -114,9 +127,15 @@ func (h *Handler) prepare(w http.ResponseWriter, rec *record, body map[string]an
 	if rt.model != "" {
 		body["model"] = rt.model
 	}
-	if rec.stream && rt.kind != provider.KindAnthropic {
-		if _, set := body["stream_options"]; !set {
-			// Ask OpenAI-compatible providers to report usage in the last chunk.
+	if rec.stream && rt.kind != provider.KindAnthropic && completionsPath(rt.path) {
+		// Ask OpenAI-compatible providers to report usage in the last chunk,
+		// also when the client sent stream_options of its own: without it
+		// the request counts no tokens against quotas and budgets. Responses
+		// reports it in response.completed and takes no include_usage.
+		switch opts := body["stream_options"].(type) {
+		case map[string]any:
+			opts["include_usage"] = true
+		default:
 			body["stream_options"] = map[string]any{"include_usage": true}
 		}
 	}
@@ -226,4 +245,10 @@ func fallbackReason(res *http.Response, err error) string {
 		return "connection_refused"
 	}
 	return "connect_error"
+}
+
+// completionsPath: an OpenAI-compatible chat/completions or completions path.
+func completionsPath(p string) bool {
+	p = strings.TrimSuffix(p, "/")
+	return strings.HasSuffix(p, "chat/completions") || strings.HasSuffix(p, "/completions") || p == "completions" || p == "v1/completions"
 }

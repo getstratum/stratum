@@ -230,9 +230,10 @@ the reports.
 An agent can have a **fixed model**, set in the console: every request of
 its key goes to that provider and model, whatever model it asks for (it
 need not send one), still within the team's policy. The response carries
-`X-Stratum-Routed-To: provider/model`. A request in the other API format
-(Anthropic Messages against an OpenAI-compatible model, or the other way
-around) is refused with `agent_model_mismatch`.
+`X-Stratum-Routed-To: provider/model`. An Anthropic Messages request
+against an OpenAI-compatible model is refused with `agent_model_mismatch`;
+an OpenAI-format request against an Anthropic model goes to Anthropic's
+OpenAI SDK compatibility endpoint, and is measured like any other.
 
 **Routes** (model aliases, [ADR-0015](docs/adr/0015-model-aliases.md)): an
 organization defines in Modelos → Rutas a name and up to four models in

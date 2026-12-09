@@ -11,6 +11,19 @@ every pod), by `make up` with Docker Compose, or by you with the
 ([chart README](../deploy/helm/stratum-control-plane/README.md#migrations)).
 Back up the database before you upgrade.
 
+## From 1.1 to 1.2
+
+- **Streams that counted no tokens now count.** Gateways before 1.2 recorded
+  0 tokens, and so charged nothing to quotas and budgets, for three kinds of
+  request that providers answer with usage: an OpenAI-format request
+  (`/v1/chat/completions`) to Anthropic, which goes to Anthropic's OpenAI SDK
+  compatibility endpoint; a stream whose client sent its own
+  `stream_options` without `include_usage`; and an OpenAI Responses stream
+  (`/v1/responses`), whose usage comes in `response.completed`. Upgrade the
+  gateways: such teams will reach their quotas and budgets as they should.
+  An agent with a fixed Anthropic model also takes OpenAI-format requests
+  now, instead of refusing them with `agent_model_mismatch`.
+
 ## From 1.0 to 1.1
 
 - **An MCP server's credential can be a GitHub App** (migration 062,

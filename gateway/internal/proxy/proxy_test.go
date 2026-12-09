@@ -56,6 +56,7 @@ const (
 	devKey    = "aig_sk_eng_test1234567890"
 	agentKey  = "aig_agt_fixed_model_test_000000"
 	agentKey2 = "aig_agt_fixed_model_only_000000"
+	agentKey3 = "aig_agt_fixed_anthropic_0000000"
 )
 
 // upstream records what the gateway forwarded and replies with a canned body.
@@ -105,13 +106,14 @@ func newEnv(t *testing.T, policyJSON string, idle time.Duration, configure ...fu
 	  "api_keys": [
 	    {"id":"u1","key_hash":%q,"team_id":"t1","version":1,"revoked":false},
 	    {"id":"agent:a1","key_hash":%q,"team_id":"t1","version":1,"revoked":false,"default_provider":"openai","default_model":"gpt-4o-mini"},
-	    {"id":"agent:a2","key_hash":%q,"team_id":"t1","version":1,"revoked":false,"default_model":"o3-mini"}
+	    {"id":"agent:a2","key_hash":%q,"team_id":"t1","version":1,"revoked":false,"default_model":"o3-mini"},
+	    {"id":"agent:a3","key_hash":%q,"team_id":"t1","version":1,"revoked":false,"default_provider":"anthropic","default_model":"claude-haiku-5-5"}
 	  ],
 	  "provider_configs": [
 	    {"id":"oa","provider":"openai","api_key":"sk-up","base_url":%q,"enabled":true,"version":2,"revoked":false},
 	    {"id":"an","provider":"anthropic","api_key":"ak-up","base_url":%q,"enabled":true,"version":2,"revoked":false},
 	    {"id":"az","provider":"azure","api_key":"az-up","base_url":%q,"enabled":true,"version":2,"revoked":false}
-	  ]}`, policyJSON, auth.HashKey(devKey), auth.HashKey(agentKey), auth.HashKey(agentKey2), upSrv.URL, upSrv.URL, upSrv.URL+"/openai")
+	  ]}`, policyJSON, auth.HashKey(devKey), auth.HashKey(agentKey), auth.HashKey(agentKey2), auth.HashKey(agentKey3), upSrv.URL, upSrv.URL, upSrv.URL+"/openai")
 	var resp snapshot.SyncResponse
 	if err := json.Unmarshal([]byte(syncJSON), &resp); err != nil {
 		t.Fatal(err)
@@ -739,5 +741,72 @@ func TestOperationName(t *testing.T) {
 		if got := operationName(path, kind); got != want {
 			t.Errorf("%s: %s, want %s", path, got, want)
 		}
+	}
+}
+
+// An OpenAI-format request to Anthropic goes to its OpenAI SDK compatibility
+// endpoint (ElevenLabs' custom LLM, the OpenAI SDK): its usage comes in
+// OpenAI's fields, and it has to count.
+func TestAnthropicInOpenAIFormatIsMeasured(t *testing.T) {
+	e := newEnv(t, allowAll, time.Minute)
+	e.up.handler = func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, chunk := range []string{
+			"data: {\"choices\":[{\"delta\":{\"content\":\"Hola\"}}]}\n\n",
+			"data: {\"choices\":[],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":2}}\n\n",
+			"data: [DONE]\n\n",
+		} {
+			io.WriteString(w, chunk)
+		}
+	}
+	res := e.post("/v1/chat/completions", devKey, `{"model":"anthropic/claude-haiku-5-5","stream":true,"stream_options":{"include_usage":false},"messages":[]}`)
+	io.ReadAll(res.Body)
+	if res.StatusCode != 200 || e.up.path != "/v1/chat/completions" || e.up.header.Get("x-api-key") != "ak-up" {
+		t.Fatalf("status %d, upstream path %q, key %q", res.StatusCode, e.up.path, e.up.header.Get("x-api-key"))
+	}
+	if opts, _ := e.up.body["stream_options"].(map[string]any); opts["include_usage"] != true {
+		t.Fatalf("include_usage not asked for: %v", e.up.body["stream_options"])
+	}
+	if got := e.quota.Used("t1"); got != 7 {
+		t.Fatalf("usage = %d, want 7", got)
+	}
+	if r := e.usage.wait(t, 1)[0]; r.Provider != "anthropic" || r.TokensIn != 5 || r.TokensOut != 2 {
+		t.Errorf("usage record = %+v", r)
+	}
+
+	// An agent fixed on an Anthropic model takes OpenAI's format too; Messages
+	// still cannot go to an OpenAI-compatible one (TestAgentFixedModel).
+	e.up.handler = func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"id":"x","choices":[],"usage":{"prompt_tokens":11,"completion_tokens":7}}`)
+	}
+	res = e.post("/v1/chat/completions", agentKey3, `{"model":"gpt-4o","messages":[]}`)
+	if res.StatusCode != 200 || e.up.body["model"] != "claude-haiku-5-5" || e.up.path != "/v1/chat/completions" {
+		t.Fatalf("fixed Anthropic model: status %d, model %v, path %q", res.StatusCode, e.up.body["model"], e.up.path)
+	}
+	if got := e.quota.Used("t1"); got != 25 {
+		t.Fatalf("usage after the fixed model = %d, want 25", got)
+	}
+}
+
+// Responses reports usage in response.completed; it takes no include_usage.
+func TestResponsesStreamUsage(t *testing.T) {
+	e := newEnv(t, allowAll, time.Minute)
+	e.up.handler = func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"usage\":null}}\n\n")
+		io.WriteString(w, "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"Hi\"}\n\n")
+		io.WriteString(w, "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":9,\"output_tokens\":3,\"input_tokens_details\":{\"cached_tokens\":4}}}}\n\n")
+	}
+	res := e.post("/v1/responses", devKey, `{"model":"openai/gpt-4o","stream":true,"input":"hola"}`)
+	io.ReadAll(res.Body)
+	if _, set := e.up.body["stream_options"]; set {
+		t.Fatalf("stream_options sent to Responses: %v", e.up.body["stream_options"])
+	}
+	if got := e.quota.Used("t1"); got != 12 {
+		t.Fatalf("usage = %d, want 12", got)
+	}
+	if r := e.usage.wait(t, 1)[0]; r.TokensIn != 9 || r.TokensOut != 3 || r.TokensCacheRead != 4 {
+		t.Errorf("usage record = %+v", r)
 	}
 }

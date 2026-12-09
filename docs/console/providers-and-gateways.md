@@ -85,8 +85,11 @@ An agent's **Fixed model** (Agents → Edit) is sent to the gateways with its
 key (migration 021) and applied to every request of that key: the gateways
 send it to that provider and model whatever model it asks for, so an
 administrator can move all of an agent's traffic to another model from the
-console. It still has to be allowed by the team's policy, and a request in
-the other API format is refused (`agent_model_mismatch`). Empty: the agent
+console. It still has to be allowed by the team's policy. An Anthropic
+Messages request to an OpenAI-compatible model is refused
+(`agent_model_mismatch`); an OpenAI-format request (`/v1/chat/completions`)
+to an Anthropic model goes to Anthropic's OpenAI SDK compatibility endpoint,
+which tools such as ElevenLabs' custom LLM need. Empty: the agent
 chooses, within the policy. A change reaches the gateways in the next sync.
 
 The fixed model can also be a **route** (Modelos → Rutas, below): the agent
