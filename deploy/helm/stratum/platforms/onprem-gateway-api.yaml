@@ -1,0 +1,31 @@
+# On-premise with Gateway API in place of ingress-nginx, which Kubernetes
+# stopped maintaining in March 2026: on top of platforms/onprem.yaml,
+#
+#   helm install stratum oci://ghcr.io/getstratum/charts/stratum -n stratum \
+#     -f values-prod.yaml -f platforms/onprem.yaml -f platforms/onprem-gateway-api.yaml \
+#     --set global.domain=stratum.example.com
+#
+# Needs a Gateway API implementation (Envoy Gateway, NGINX Gateway Fabric,
+# Cilium, Istio...) and a Gateway with an HTTPS listener for each host
+# (consola.<domain>, gateway.<domain>): the chart makes the HTTPRoutes, not
+# the Gateway, whose listeners hold the certificates.
+# docs/deploy/onprem.md has one.
+
+expose:
+  type: gatewayApi
+  className: ""
+  # ingress-nginx's annotations mean nothing on an HTTPRoute.
+  annotations: null
+  # Your Gateway.
+  parentRefs:
+    - name: stratum
+      namespace: gateway-system
+
+networkPolicy:
+  # Where your implementation runs the Gateway's proxies: Envoy Gateway in
+  # its own namespace (envoy-gateway-system), NGINX Gateway Fabric and
+  # Istio next to the Gateway (gateway-system here).
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: envoy-gateway-system

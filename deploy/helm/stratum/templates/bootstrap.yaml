@@ -27,6 +27,8 @@ spec:
         {{- include "stratum.podIdentity" (dict "uid" 1000 "root" .) | nindent 8 }}
         seccompProfile: { type: RuntimeDefault }
       initContainers:
+        # The database first: the console answers without it.
+        {{- include "stratum.waitForDatabase" (dict "root" .) | nindent 8 }}
         # The console's pods run the migrations before they answer.
         {{- include "stratum.waitFor" (dict "name" "wait-console" "url" (printf "%s/api/healthz" $console) "root" .) | nindent 8 }}
       containers:

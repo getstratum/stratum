@@ -152,6 +152,11 @@ cnpg:
       secret:
         name: stratum-postgresql
     enableSuperuserAccess: false
+    # Kept when an upgrade stops naming it (values without the profile that
+    # turns it on) and on helm uninstall, like the Secrets: deleting the
+    # Cluster deletes its volumes, which are the data. Delete it by hand.
+    annotations:
+      helm.sh/resource-policy: keep
     # The consoles' pools (and, with Stratum Enterprise, the portal's and
     # the app's) with room for a rollout.
     postgresql:

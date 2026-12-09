@@ -109,6 +109,37 @@ capabilities: { drop: [ALL] }
     limits: { memory: 128Mi }
 {{- end -}}
 
+{{/*
+An init container that waits until PostgreSQL takes a connection with the
+console's DATABASE_URL: the console answers /api/healthz without it, and a
+new CloudNativePG cluster takes minutes.
+*/}}
+{{- define "stratum.waitForDatabase" -}}
+- name: wait-database
+  image: {{ include "stratum.consoleImage" .root | quote }}
+  command:
+    - node
+    - --input-type=module
+    - -e
+    - |
+      import pg from 'pg'
+      for (let i = 1; ; i++) {
+        const db = new pg.Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 5000 })
+        try { await db.connect(); await db.query('SELECT 1'); await db.end(); break } catch (err) {
+          db.end().catch(() => {})
+          if (i % 12 === 1) console.log(`waiting for the database: ${err.code || err.message}`)
+        }
+        await new Promise(r => setTimeout(r, 5000))
+      }
+  env:
+    - name: DATABASE_URL
+      valueFrom: { secretKeyRef: { name: {{ .root.Values.secrets.controlPlane }}, key: DATABASE_URL } }
+  securityContext: {{- include "stratum.containerSecurity" .root | nindent 4 }}
+  resources:
+    requests: { cpu: 10m, memory: 64Mi }
+    limits: { memory: 128Mi }
+{{- end -}}
+
 {{/* Values that would install something that cannot work. */}}
 {{- define "stratum.validate" -}}
 {{- $v := .Values -}}
@@ -122,6 +153,13 @@ capabilities: { drop: [ALL] }
 {{- end -}}
 {{- if ne (eq $pg "cnpg") ($v.cnpg.enabled | default false) -}}
 {{- fail "postgresql.mode cnpg and cnpg.enabled go together: set both, or neither" -}}
+{{- end -}}
+{{- if and (ne $pg "cnpg") (.Capabilities.APIVersions.Has "postgresql.cnpg.io/v1") -}}
+{{- range index (lookup "postgresql.cnpg.io/v1" "Cluster" .Release.Namespace "") "items" | default list -}}
+{{- if eq (index (index .metadata "annotations" | default dict) "meta.helm.sh/release-name" | default "") $.Release.Name -}}
+{{- fail (printf "this release's database is the CloudNativePG cluster %s, and these values say postgresql.mode %s: these values would leave it behind. Upgrade with the same -f files as the install (platforms/onprem.yaml...), never --reuse-values. To move to another database, move the data first, then delete the cluster by hand" .metadata.name $pg) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- if and (eq $pg "bundled") $v.global.openshift -}}
 {{- fail "the bundled PostgreSQL does not run on OpenShift: postgresql.mode cnpg (CloudNativePG from OperatorHub) or external" -}}

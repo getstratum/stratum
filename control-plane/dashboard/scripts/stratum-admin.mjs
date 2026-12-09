@@ -509,7 +509,7 @@ async function bootstrap(db, opts) {
   const name = opts['org-name']?.trim()
   if (!name) throw new Error(USAGE)
   const email = opts['owner-email']?.trim().toLowerCase()
-  if (email !== undefined && !email.includes('@')) throw new Error('--owner-email: an email address.')
+  if (email !== undefined && !email.includes('@')) throw new Error(`--owner-email: an email address, not ${JSON.stringify(opts['owner-email'])}.`)
   const instanceId = process.env.STRATUM_GATEWAY_INSTANCE_ID?.trim()
   const syncToken = process.env.STRATUM_GATEWAY_SYNC_TOKEN?.trim()
   if (Boolean(instanceId) !== Boolean(syncToken)) throw new Error('STRATUM_GATEWAY_INSTANCE_ID and STRATUM_GATEWAY_SYNC_TOKEN go together.')

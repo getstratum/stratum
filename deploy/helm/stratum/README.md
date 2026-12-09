@@ -46,7 +46,8 @@ kubectl -n stratum-test logs job/stratum-bootstrap-1     # the Owner's password,
 ```
 
 The chart makes the Secrets the first time and keeps them across upgrades
-and after an uninstall. **Copy `stratum-control-plane` somewhere safe**: its
+and after an uninstall; a CloudNativePG cluster (`postgresql.mode: cnpg`)
+too, and it refuses an upgrade whose values would leave the cluster out. **Copy `stratum-control-plane` somewhere safe**: its
 `STRATUM_ENCRYPTION_KEY` reads the providers' keys and the second factors.
 
 ## Production
@@ -72,8 +73,13 @@ and after an uninstall. **Copy `stratum-control-plane` somewhere safe**: its
      --set global.domain=stratum.example.com \
      --set bootstrap.enabled=true --set bootstrap.orgName=Acme --set bootstrap.ownerEmail=ana@acme.com
    kubectl -n stratum logs job/stratum-bootstrap-1
-   helm upgrade stratum ... --reuse-values --set bootstrap.enabled=false
+   helm upgrade stratum oci://ghcr.io/getstratum/charts/stratum -n stratum \
+     -f values-prod.yaml -f platforms/eks.yaml \
+     --set global.domain=stratum.example.com --set bootstrap.enabled=false
    ```
+
+   Every upgrade takes the same `-f` files, never `--reuse-values`: it can
+   leave out what a new chart version adds.
 
 5. `helm test stratum -n stratum` checks the NetworkPolicies are enforced.
 
@@ -95,7 +101,8 @@ The release is named `stratum` (the gateways find the console at
 ## The way in
 
 `expose.type`: `ingress` (with `className`), `route` (OpenShift, edge TLS),
-`gatewayApi` (HTTPRoutes on your Gateway, `parentRefs`) or `none`. Two
+`gatewayApi` (HTTPRoutes on your Gateway, `parentRefs`;
+`platforms/onprem-gateway-api.yaml` on premise) or `none`. Two
 hosts: `consola.<domain>` (the console, the gateways' sync, the
 applications' sign-in) and `gateway.<domain>` (the API: `/v1`, `/proxy`,
 `/mcp`). Each allows 15 minutes for long streamed answers where the
