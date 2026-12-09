@@ -47,7 +47,7 @@ export const POST = route('policies.manage', async (req, { session, db }) => {
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
     RETURNING *
   `, [session.orgId, f.name, f.allowedModels ?? [], f.maxTokensPerRequest ?? null,
-      f.monthlyTokenQuota ?? 1000000, f.monthlyBudgetUsd ?? 100,
+      'monthlyTokenQuota' in f ? f.monthlyTokenQuota : 1000000, f.monthlyBudgetUsd ?? 100,
       f.allowAllModels ?? false, f.allowedProviders ?? null, f.budgetEnforced ?? false,
       f.peopleInstructions ?? null, f.defaultModel ?? null, f.mcpTools ?? [],
       f.piiAction ?? 'off', f.dlpAction ?? 'off', JSON.stringify(f.guardrails ?? [])])

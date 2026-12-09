@@ -24,6 +24,16 @@ Back up the database before you upgrade.
   An agent with a fixed Anthropic model also takes OpenAI-format requests
   now, instead of refusing them with `agent_model_mismatch`.
 
+- **A policy can have no monthly token quota** (migration 063): an empty
+  *Cuota mensual (tokens)* in Políticas, or `monthly_token_quota: null` (or
+  0) in the API v1. Before, the console could not leave it empty, and a
+  quota of 0, which Políticas showed as «Sin límite», was counted by the
+  gateways as nothing allowed: its teams' requests were refused with
+  `quota_exceeded`. The migration turns those 0s into no quota, so they get
+  what the console said. A new policy still starts with 1,000,000 when the
+  request does not name one. Gateways need nothing: they always read an
+  empty quota as none.
+
 ## From 1.0 to 1.1
 
 - **An MCP server's credential can be a GitHub App** (migration 062,

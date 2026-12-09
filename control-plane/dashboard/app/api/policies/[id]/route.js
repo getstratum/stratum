@@ -34,7 +34,7 @@ export const PATCH = route('policies.manage', async (req, { session, db, params 
       name                   = COALESCE($1, name),
       allowed_models         = COALESCE($2, allowed_models),
       max_tokens_per_request = CASE WHEN $12 THEN $3::int ELSE max_tokens_per_request END,
-      monthly_token_quota    = COALESCE($4, monthly_token_quota),
+      monthly_token_quota    = CASE WHEN $21 THEN $4::bigint ELSE monthly_token_quota END,
       monthly_budget_usd     = COALESCE($5, monthly_budget_usd),
       allow_all_models       = COALESCE($8, allow_all_models),
       allowed_providers      = CASE WHEN $9 THEN $10::text[] ELSE allowed_providers END,
@@ -53,7 +53,8 @@ export const PATCH = route('policies.manage', async (req, { session, db, params 
       f.budgetEnforced ?? null, 'maxTokensPerRequest' in f,
       'peopleInstructions' in f, f.peopleInstructions ?? null,
       'defaultModel' in f, f.defaultModel ?? null, f.mcpTools ?? null,
-      f.piiAction ?? null, f.dlpAction ?? null, f.guardrails ? JSON.stringify(f.guardrails) : null])
+      f.piiAction ?? null, f.dlpAction ?? null, f.guardrails ? JSON.stringify(f.guardrails) : null,
+      'monthlyTokenQuota' in f])
   if (!rows[0]) throw notFound(L('Política no encontrada.'))
   await audit(db, { req, session, action: 'policy.update', targetType: 'policy', targetId: id, details: f })
   return json(rows[0])

@@ -98,7 +98,12 @@ export function policyFields(body) {
   // External guardrails it uses, in order (ADR-0024); that each exists is
   // checked where the policy is saved (checkPolicyGuardrails).
   if (body.guardrails !== undefined) out.guardrails = policyGuardrailsField(body.guardrails)
-  out.monthlyTokenQuota   = optionalNumber(body.monthlyTokenQuota, L('Cuota mensual de tokens'), { integer: true })
+  // null, empty or 0: no quota (gateways count a quota of 0 as nothing
+  // allowed, so 0 is kept as none; migration 063). Absent: unchanged.
+  if (body.monthlyTokenQuota !== undefined) {
+    out.monthlyTokenQuota = body.monthlyTokenQuota === null || body.monthlyTokenQuota === ''
+      ? null : optionalNumber(body.monthlyTokenQuota, L('Cuota mensual de tokens'), { integer: true }) || null
+  }
   out.monthlyBudgetUsd    = optionalNumber(body.monthlyBudgetUsd, L('Presupuesto mensual'))
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k]  // null stays: it means "all"
   return out

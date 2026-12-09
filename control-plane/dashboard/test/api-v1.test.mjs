@@ -285,6 +285,26 @@ after(async () => {
   await closeDb()
 })
 
+test('policies: a monthly token quota can be none (null or 0), and only a change that names it touches it', { skip }, async () => {
+  const none = await v1('POST', '/policies', { token, body: { name: 'Sin cuota', allowed_models: ['gpt-4o-mini'], monthly_token_quota: null } })
+  assert.equal(none.status, 201, JSON.stringify(none.body))
+  assert.equal(none.body.monthly_token_quota, null)
+  const plain = await v1('POST', '/policies', { token, body: { name: 'Con cuota', allowed_models: ['gpt-4o-mini'] } })
+  assert.equal(String(plain.body.monthly_token_quota), '1000000', 'absent on create: the default')
+  const id = plain.body.id
+  const set = async (body) => {
+    const r = await v1('PATCH', `/policies/${id}`, { token, body })
+    assert.equal(r.status, 200, JSON.stringify(r.body))
+    return r.body.monthly_token_quota == null ? null : String(r.body.monthly_token_quota)
+  }
+  assert.equal(await set({ monthly_token_quota: 500 }), '500')
+  assert.equal(await set({ budget_enforced: true }), '500', 'a change that does not name it keeps it')
+  assert.equal(await set({ monthly_token_quota: null }), null)
+  assert.equal(await set({ monthly_token_quota: 500 }), '500')
+  assert.equal(await set({ monthly_token_quota: 0 }), null, '0 is no quota, not nothing allowed')
+  for (const p of [none.body.id, id]) assert.equal((await v1('DELETE', `/policies/${p}`, { token })).status, 204)
+})
+
 test('teams: create with snake_case, read, page, change, delete', { skip }, async () => {
   const policy = await v1('POST', '/policies', { token, body: { name: 'Base', allowed_models: ['gpt-4o-mini'], monthly_budget_usd: 50 } })
   assert.equal(policy.status, 201, JSON.stringify(policy.body))

@@ -6418,7 +6418,11 @@
             ]
           },
           "monthly_token_quota": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tokens per month for each team of the policy. null or 0: no quota. Absent on create: 1000000."
           },
           "monthly_budget_usd": {
             "type": "number"
