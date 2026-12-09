@@ -94,7 +94,8 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
     allowedModels:       policy?.allowed_models          ?? [],
     allowedProviders:    policy?.allowed_providers?.length ? policy.allowed_providers : null,
     maxTokensPerRequest: policy?.max_tokens_per_request  ?? '',
-    monthlyTokenQuota:   policy?.monthly_token_quota     ?? 1000000,
+    // A new policy starts with a quota; an existing one without any shows empty.
+    monthlyTokenQuota:   policy ? (policy.monthly_token_quota ?? '') : 1000000,
     monthlyBudgetUsd:    policy?.monthly_budget_usd      ?? 100,
     budgetEnforced:      policy?.budget_enforced         ?? false,
     peopleInstructions:  policy?.people_instructions     ?? '',
@@ -342,11 +343,11 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
               onChange={e => set('maxTokensPerRequest', e.target.value === '' ? null : parseInt(e.target.value))}
             />
           </Field>
-          <Field label={L('Cuota mensual (tokens)')} hint={L('La aplica el gateway, por equipo.')}>
+          <Field label={L('Cuota mensual (tokens)')} hint={L('La aplica el gateway, por equipo. Vacío: sin cuota.')}>
             <Input
-              type="number"
-              value={form.monthlyTokenQuota}
-              onChange={e => set('monthlyTokenQuota', parseInt(e.target.value))}
+              type="number" min="1" placeholder={L('Sin cuota')}
+              value={form.monthlyTokenQuota ?? ''}
+              onChange={e => set('monthlyTokenQuota', e.target.value === '' ? null : parseInt(e.target.value))}
             />
           </Field>
           <Field label={L('Presupuesto mensual (US$)')} hint={form.budgetEnforced

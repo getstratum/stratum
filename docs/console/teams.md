@@ -23,7 +23,7 @@ may use, and how many tokens per month.
 | Setting | Where | Enforced by the gateway |
 |---|---|---|
 | Allowed providers and models | Policy | yes, on every request |
-| Monthly token quota | Policy, per team | yes: past 100 % the team's requests are refused until the next month (`quota_exceeded`, 429; ADR-0004) |
+| Monthly token quota | Policy, per team | yes: past 100 % the team's requests are refused until the next month (`quota_exceeded`, 429; ADR-0004). Empty (null, or 0): no quota |
 | Monthly budget (US$) | Policy, or the team's own | when the policy says so (*Cortar los pedidos al llegar al presupuesto*): past 100 % the team's requests are refused until the next month (`budget_exceeded`, 429). Otherwise a reference the console compares spending against |
 | Max tokens per request | Policy | yes: a request that asks for more output tokens is lowered to the limit, and one that asks for none gets it (`X-Stratum-Max-Tokens` in the response says so). Empty: no limit |
 | Instructions for people | Policy | yes, on the requests an application makes for a person (`X-Stratum-User`): they go first in the system instruction (`X-Stratum-Instructions` in the response names them). Never on an agent's or a key's own requests. Up to 2,000 characters; empty: none |
