@@ -23,6 +23,14 @@ Back up the database before you upgrade.
   count them as requests, and a tool call is no longer counted as a
   request of a model without a price.
 
+- **SSO on a shared browser** (migration 064, additive): signing out of
+  Stratum does not sign out of the identity provider, and the next person
+  who typed their email and chose SSO got in as the person before, whose
+  provider session was still there. When the provider answers for another
+  email than the one typed, the console now asks it again to sign in
+  (`prompt=login`; Google, `prompt=select_account`) and takes the account
+  chosen there.
+
 ## From 1.1 to 1.2
 
 - **`GET /v1/models` lists custom providers' models.** The control plane

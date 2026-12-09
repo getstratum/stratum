@@ -203,6 +203,23 @@ test('a sign-in round trip: PKCE, nonce, the browser half of the state, and only
   idToken = () => jwt(claims({ email: 'ana@other.example', nonce: q5.get('nonce') }))
   await refuses(sso.finishSso(db, { state: q5.get('state'), code: 'c', browser: s5.browser, fetchImpl: fakeFetch }), 'other_domain')
   await refuses(sso.startSso(db, { email: 'x@nobody.example', fetchImpl: fakeFetch }), 'no_provider')
+
+  // The provider's session is still the person's before (a shared browser,
+  // signed out of Stratum only): not them. Asked again with prompt=login,
+  // what the provider says stands.
+  const s6 = await sso.startSso(db, { email, fetchImpl: fakeFetch })
+  const q6 = new URL(s6.redirect).searchParams
+  assert.equal(q6.get('prompt'), null, 'the first time, the provider\'s session is enough')
+  idToken = () => jwt(claims({ email: `jefa@${O.domain}`, nonce: q6.get('nonce') }))
+  const other = await sso.finishSso(db, { state: q6.get('state'), code: 'c', browser: s6.browser, fetchImpl: fakeFetch }).then(() => null, e => e)
+  assert.equal(other?.code, 'other_account')
+  assert.deepEqual([other.login.login_hint, other.email], [email, `jefa@${O.domain}`])
+  const s7 = await sso.startSso(db, { email, again: true, fetchImpl: fakeFetch })
+  const q7 = new URL(s7.redirect).searchParams
+  assert.equal(q7.get('prompt'), 'login')
+  idToken = () => jwt(claims({ email: `jefa@${O.domain}`, nonce: q7.get('nonce') }))
+  const chose = await sso.finishSso(db, { state: q7.get('state'), code: 'c', browser: s7.browser, fetchImpl: fakeFetch })
+  assert.equal(chose.user.id, O.owner, 'asked to sign in again, the account chosen there')
 })
 
 test('public email domains: refused, except on a console that runs on this machine', () => {

@@ -13,7 +13,7 @@ import { localeOfUser, setLangCookie } from '../../../../lib/locale-server.js'
 import { CONSOLE_ROLES } from '../../../../lib/authz.js'
 import { audit, clientIp } from '../../../../lib/audit.js'
 import { appUser, finishInteraction, issuer, loadInteraction } from '../../../../lib/oidc.js'
-import { AMR, BROWSER_COOKIE, SsoError, finishSso } from '../../../../lib/sso.js'
+import { AMR, BROWSER_COOKIE, LOGIN_MINUTES, SsoError, finishSso, startSso } from '../../../../lib/sso.js'
 import { L } from '../../../../lib/i18n.js'
 
 // What the sign-in page says, by reason (the page has the words).
@@ -53,6 +53,18 @@ export const GET = publicRoute(async (req) => {
     if (!(err instanceof SsoError)) {
       console.error(`[sso] sign-in failed: ${err.message}`)
       return failed(err.login, 'provider_error', err.message)
+    }
+    // The provider's session is someone else's (the person before on this
+    // browser): to the provider again, asking it to sign in.
+    if (err.code === 'other_account') {
+      try {
+        const { redirect, browser: half } = await startSso(db, { email: err.login.login_hint, interaction: err.login.interaction, again: true })
+        const res = NextResponse.redirect(redirect, 303)
+        res.cookies.set(BROWSER_COOKIE, half, { ...cookieOptions(), path: '/api/sso', maxAge: LOGIN_MINUTES * 60 })
+        return res
+      } catch (again) {
+        return failed(err.login, 'provider_error', again.message, err.email)
+      }
     }
     return failed(err.login, err.code, err.message, err.email)
   }

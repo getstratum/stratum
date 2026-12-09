@@ -1576,6 +1576,7 @@ export default {
   "wrong authorized party": "wrong authorized party",
   "wrong nonce": "wrong nonce",
   "the provider gave no email (scope email)": "the provider gave no email (scope email)",
+  "the provider answered for {email}": "the provider answered for {email}",
   "no provider for that domain": "no provider for that domain",
   "no state": "no state",
   "started in another browser": "started in another browser",
