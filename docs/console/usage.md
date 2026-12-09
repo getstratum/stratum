@@ -1,7 +1,8 @@
 # Consumption
 
 **Consumo** shows what gateways reported (ADR-0009), grouped by one
-dimension: team, agent, application, person, model, provider or label.
+dimension: team, agent, application, person, model, provider, label or MCP
+tool.
 
 - **Totals:** estimated cost, requests (share with an error, and how many a
   policy refused), tokens in and out, p50/p95 latency, and estimated
@@ -10,7 +11,8 @@ dimension: team, agent, application, person, model, provider or label.
   the rest add up as "Otros". Days are UTC.
 - **Table:** the same numbers per group, with the last request. A row opens
   its detail: a team by agent, an agent or person by model, an application
-  by person, a model by agent, a provider by model, a label by person. The
+  by person, a model by agent, a provider by model, a label by person, an
+  MCP tool by agent. The
   address keeps the selection (`/usage?agent=<id>&by=model`), and **Agentes**
   links each agent to its own (an agent that acts for people, to
   `/usage?app=<id>`).
@@ -22,6 +24,14 @@ dimension: team, agent, application, person, model, provider or label.
   their people's use of an application, by its name.
 - **People:** "por persona" counts people's own keys and what applications
   did for them; teams, models and providers count everything.
+- **MCP:** each call to a tool of an MCP server through the gateway
+  (`/mcp/<server>`), refused ones included, by `<server>/<tool>`: calls,
+  errors, refusals and latency, with no tokens or cost of their own (what
+  costs is the model that asked for the call). Models and providers leave
+  them out, so a tool never reads as a model (from 1.3; before, a tool
+  showed among models as `mcp/<server>/<tool>`); teams, agents, people and
+  labels count them as requests. The API v1 groups them with `by=mcp` and
+  narrows to one with `mcp=<server>/<tool>`.
 - **Labels:** what applications put on their requests with the
   `X-Stratum-Labels` header (a chat portal, the topic of each message; an
   agent, the feature that made the call). A request with two labels counts

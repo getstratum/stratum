@@ -10,6 +10,10 @@
  * an application never pass for an agent's cost, and "Aplicaciones" says
  * how many people used each one.
  *
+ * MCP tool calls through the gateway are request_logs rows too (provider
+ * "mcp", model "<server>/<tool>"): they have a dimension of their own, and
+ * models and providers leave them out, so a tool never reads as a model.
+ *
  * Labels are the application's (X-Stratum-Labels, migration 029): a request
  * with two labels counts in both rows, so per-label rows can add up to more
  * than the totals, which cover requests with any label.
@@ -30,7 +34,7 @@ import { badRequest, isUuid } from './route.js'
 import { logsScope } from './usage.js'
 import { L } from './i18n.js'
 
-export const DIMENSIONS = ['team', 'agent', 'app', 'user', 'model', 'provider', 'label']
+export const DIMENSIONS = ['team', 'agent', 'app', 'user', 'model', 'provider', 'label', 'mcp']
 
 // Reasons a gateway refuses a request because of the team's policy or quota,
 // or the organization's state or plan, not because something failed.
@@ -50,6 +54,8 @@ const KEY = {
   model:    `NULLIF(r.provider, '') || '/' || r.model_id`,
   provider: `NULLIF(r.provider, '')`,
   label:    `l.label`,
+  // "<server>/<tool>".
+  mcp:      `r.model_id`,
 }
 
 // The rows to group: one per label of each request when grouping by label.
@@ -66,14 +72,16 @@ const PRESENT = {
   team: 'TRUE',
   agent: 'r.agent_id IS NOT NULL AND r.user_id IS NULL',
   app: 'r.agent_id IS NOT NULL AND r.user_id IS NOT NULL',
-  user: 'r.user_id IS NOT NULL', model: 'TRUE', provider: 'TRUE',
+  user: 'r.user_id IS NOT NULL',
+  model: `r.provider IS DISTINCT FROM 'mcp'`, provider: `r.provider IS DISTINCT FROM 'mcp'`,
   label: 'cardinality(r.labels) > 0',
+  mcp: `r.provider = 'mcp'`,
 }
 const IDS = ['team', 'agent', 'app', 'user'] // uuid keys, with names
 
 /**
  * Validated ?by and the optional drill-down filter (one of ?team ?agent
- * ?user ?model ?provider).
+ * ?app ?user ?model ?provider ?label ?mcp).
  */
 export function parseQuery(searchParams) {
   const by = searchParams.get('by') ?? 'team'
@@ -113,7 +121,8 @@ const AGGREGATES = `
   COALESCE(SUM(r.tokens_input), 0)                             AS tokens_in,
   COALESCE(SUM(r.tokens_output), 0)                            AS tokens_out,
   COALESCE(SUM(r.cost_usd), 0)                                 AS cost,
-  COUNT(*) FILTER (WHERE r.cost_usd IS NULL)                   AS unpriced,
+  -- A tool call has no price to miss.
+  COUNT(*) FILTER (WHERE r.cost_usd IS NULL AND r.provider IS DISTINCT FROM 'mcp') AS unpriced,
   -- Latency of requests that reached a provider: refusals take a few
   -- milliseconds and would make it look better than it is.
   percentile_cont(0.5)  WITHIN GROUP (ORDER BY r.latency_ms) FILTER (WHERE r.provider_ms > 0) AS p50_ms,

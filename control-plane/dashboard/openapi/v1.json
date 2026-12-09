@@ -3420,11 +3420,12 @@
                 "user",
                 "model",
                 "provider",
-                "label"
+                "label",
+                "mcp"
               ],
               "default": "team"
             },
-            "description": "How to group."
+            "description": "How to group. mcp: tool calls through the gateway, by server/tool; model and provider leave them out (from 1.3)."
           },
           {
             "name": "from",
@@ -3512,6 +3513,14 @@
               "type": "string"
             },
             "description": "Only requests with this label."
+          },
+          {
+            "name": "mcp",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only the calls to this MCP tool (server/tool)."
           },
           {
             "$ref": "#/components/parameters/IfNoneMatch"
@@ -7038,7 +7047,8 @@
               "user",
               "model",
               "provider",
-              "label"
+              "label",
+              "mcp"
             ]
           },
           "from": {

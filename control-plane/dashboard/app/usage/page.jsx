@@ -20,10 +20,14 @@ const DIMS = tr([
   { id: 'model',    label: M('Modelos'),     one: M('Modelo') },
   { id: 'provider', label: M('Proveedores'), one: M('Proveedor') },
   { id: 'label',    label: M('Etiquetas'),   one: M('Etiqueta') },
+  // Tool calls through the gateway: not models, apart (lib/consumption.js).
+  { id: 'mcp',      label: M('MCP'),         one: M('Herramienta MCP') },
 ])
 const dimOf = id => DIMS.find(d => d.id === id)
 // Clicking a row narrows to it and groups by the next useful dimension.
-const NEXT = { team: 'agent', agent: 'model', app: 'user', user: 'model', model: 'agent', provider: 'model', label: 'user' }
+const NEXT = { team: 'agent', agent: 'model', app: 'user', user: 'model', model: 'agent', provider: 'model', label: 'user', mcp: 'agent' }
+// Within a tool, models and providers are empty (and the other way round).
+const APART = { mcp: ['model', 'provider'], model: ['mcp'], provider: ['mcp'] }
 
 const METRICS = tr([
   { id: 'cost',     label: M('Costo') },
@@ -160,7 +164,10 @@ export default function UsagePage() {
 
   useEffect(() => { if (ready) load() }, [ready, load])
 
-  const shown = metric ?? (data && data.totals.cost === 0 && data.totals.requests > 0 ? 'requests' : 'cost')
+  // A tool call has no tokens nor cost: only how many, with their errors.
+  const tools = by === 'mcp'
+  const metrics = tools ? METRICS.filter(m => m.id === 'requests') : METRICS
+  const shown = tools ? 'requests' : metric ?? (data && data.totals.cost === 0 && data.totals.requests > 0 ? 'requests' : 'cost')
 
   // Top five groups by the shown metric get a color; the rest stack as "Otros".
   const chart = useMemo(() => {
@@ -186,7 +193,7 @@ export default function UsagePage() {
   }, [data, shown, period])
 
   const t = data?.totals
-  const dims = DIMS.filter(d => d.id !== filter?.kind)
+  const dims = DIMS.filter(d => d.id !== filter?.kind && !(APART[filter?.kind] ?? []).includes(d.id))
 
   const tabBtn = (on) => `min-h-[36px] px-3 rounded-md text-[13px] border ${
     on ? 'bg-ink border-ink text-white' : 'bg-card border-border-strong text-strong hover:bg-raised'}`
@@ -205,7 +212,7 @@ export default function UsagePage() {
               </button>
             </p>
           ) : (
-            <p className="text-sm text-muted">{L('Por equipo, agente, aplicación, persona, modelo, proveedor o etiqueta. Haz clic en una fila para ver su detalle.')}</p>
+            <p className="text-sm text-muted">{L('Por equipo, agente, aplicación, persona, modelo, proveedor, etiqueta o herramienta MCP. Haz clic en una fila para ver su detalle.')}</p>
           )}
         </div>
         <div className="flex flex-wrap items-end gap-3">
@@ -237,22 +244,22 @@ export default function UsagePage() {
 
       {t && (
         <section aria-label={L('Resumen')} className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
-          <Tile label={L('Costo estimado')} value={usd(t.cost)}
+          {!tools && <Tile label={L('Costo estimado')} value={usd(t.cost)}
             note={t.unpriced
               ? (t.unpriced === 1 ? L('Sin contar 1 request de modelos sin precio: asígnale uno en Modelos') : L('Sin contar {n} requests de modelos sin precio: asígnale uno en Modelos', { n: nf(t.unpriced) }))
               : L('Tokens × precio de lista del catálogo')}
-            tone={t.unpriced ? 'warn' : undefined} />
-          <Tile label={L('Requests')} value={nf(t.requests)}
+            tone={t.unpriced ? 'warn' : undefined} />}
+          <Tile label={tools ? L('Llamadas') : L('Requests')} value={nf(t.requests)}
             note={L('{errors} con error · {blocked} rechazados por política', { errors: pct(t.errors, t.requests), blocked: nf(t.blocked) })}
             tone={t.requests && t.errors / t.requests > 0.05 ? 'warn' : undefined} />
-          <Tile label={L('Tokens')} value={tokens(t.tokens_in + t.tokens_out)} note={L('{tokens_in} de entrada · {tokens_out} de salida', { tokens_in: tokens(t.tokens_in), tokens_out: tokens(t.tokens_out) })} />
+          {!tools && <Tile label={L('Tokens')} value={tokens(t.tokens_in + t.tokens_out)} note={L('{tokens_in} de entrada · {tokens_out} de salida', { tokens_in: tokens(t.tokens_in), tokens_out: tokens(t.tokens_out) })} />}
           <Tile label={L('Latencia p95')} value={ms(t.p95_ms)} note={L('p50 {p50_ms} · de los requests que llegaron al proveedor', { p50_ms: ms(t.p50_ms) })} />
-          <Tile label={L('Emisiones estimadas')}
+          {!tools && <Tile label={L('Emisiones estimadas')}
             value={t.impact.gwp_g ? `${co2(middle(t.impact.gwp_g))} CO2e` : L('Sin dato')}
             note={t.impact.gwp_g
               ? L('entre {min} y {max} · {v3} · {v4} de agua', { min: co2(t.impact.gwp_g.min), max: co2(t.impact.gwp_g.max), v3: energy(middle(t.impact.energy_wh)), v4: water(middle(t.impact.water_ml)) })
                 + (t.impact.missing ? L(' · {missing} requests sin dato', { missing: nf(t.impact.missing) }) : '')
-              : t.impact.missing ? L('{missing} requests de modelos sin estimación', { missing: nf(t.impact.missing) }) : L('Sin requests con respuesta')} />
+              : t.impact.missing ? L('{missing} requests de modelos sin estimación', { missing: nf(t.impact.missing) }) : L('Sin requests con respuesta')} />}
         </section>
       )}
 
@@ -261,7 +268,7 @@ export default function UsagePage() {
           <div className="flex flex-wrap justify-between items-baseline gap-2.5">
             <h2 id="daily" className="text-base font-semibold text-strong">{METRICS.find(m => m.id === shown).label} {L('por día')}</h2>
             <div role="group" aria-label={L('Medida')} className="flex gap-1.5">
-              {METRICS.map(m => (
+              {metrics.map(m => (
                 <button key={m.id} type="button" aria-pressed={shown === m.id} onClick={() => setMetric(m.id)} className={tabBtn(shown === m.id)}>
                   {m.label}
                 </button>
@@ -316,9 +323,9 @@ export default function UsagePage() {
                   <th className="px-3 py-2.5 font-semibold text-right">{L('Requests')}</th>
                   <th className="px-3 py-2.5 font-semibold text-right">{L('Con error')}</th>
                   <th className="px-3 py-2.5 font-semibold text-right">{L('Rechazados')}</th>
-                  <th className="px-3 py-2.5 font-semibold text-right">{L('Tokens ent. / sal.')}</th>
-                  <th className="px-3 py-2.5 font-semibold text-right">{L('Costo')}</th>
-                  <th className="px-3 py-2.5 font-semibold text-right">{L('CO2e est.')}</th>
+                  {!tools && <th className="px-3 py-2.5 font-semibold text-right">{L('Tokens ent. / sal.')}</th>}
+                  {!tools && <th className="px-3 py-2.5 font-semibold text-right">{L('Costo')}</th>}
+                  {!tools && <th className="px-3 py-2.5 font-semibold text-right">{L('CO2e est.')}</th>}
                   <th className="px-3 py-2.5 font-semibold text-right">{L('p50 / p95')}</th>
                   <th className="px-5 py-2.5 font-semibold">{L('Último uso')}</th>
                 </tr>
@@ -334,7 +341,7 @@ export default function UsagePage() {
                           {swatch && <span className="w-2.5 h-2.5 rounded-sm flex-none" style={{ background: swatch }} aria-hidden="true" />}
                           {r.key ? (
                             <button type="button" onClick={() => { setFilter({ kind: by, value: r.key }); setBy(NEXT[by]) }}
-                              className={`text-left text-accent hover:text-accent-hover ${by === 'model' || by === 'label' ? 'font-mono text-[13px]' : ''}`}>
+                              className={`text-left text-accent hover:text-accent-hover ${by === 'model' || by === 'label' || by === 'mcp' ? 'font-mono text-[13px]' : ''}`}>
                               {r.label}
                             </button>
                           ) : <span className="text-muted">{r.label}</span>}
@@ -344,14 +351,14 @@ export default function UsagePage() {
                       <td className="px-3 py-2.5 text-right">{nf(r.requests)}</td>
                       <td className={`px-3 py-2.5 text-right ${r.requests && r.errors / r.requests > 0.05 ? 'text-warn font-semibold' : ''}`}>{pct(r.errors, r.requests)}</td>
                       <td className="px-3 py-2.5 text-right">{nf(r.blocked)}</td>
-                      <td className="px-3 py-2.5 text-right whitespace-nowrap">{tokens(r.tokens_in)} / {tokens(r.tokens_out)}</td>
-                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                      {!tools && <td className="px-3 py-2.5 text-right whitespace-nowrap">{tokens(r.tokens_in)} / {tokens(r.tokens_out)}</td>}
+                      {!tools && <td className="px-3 py-2.5 text-right whitespace-nowrap">
                         {r.unpriced && r.unpriced === r.requests ? <span className="text-muted">{L('Sin precio')}</span> : usd(r.cost)}
                         {r.unpriced > 0 && r.unpriced < r.requests && (
                           <span className="block text-xs text-warn">{L('+ {unpriced} sin precio', { unpriced: nf(r.unpriced) })}</span>
                         )}
-                      </td>
-                      <td className="px-3 py-2.5 text-right whitespace-nowrap"><Emissions impact={r.impact} /></td>
+                      </td>}
+                      {!tools && <td className="px-3 py-2.5 text-right whitespace-nowrap"><Emissions impact={r.impact} /></td>}
                       <td className="px-3 py-2.5 text-right whitespace-nowrap">{ms(r.p50_ms)} / {ms(r.p95_ms)}</td>
                       <td className="px-5 py-2.5 text-muted whitespace-nowrap">{ago(r.last_at)}</td>
                     </tr>
@@ -363,6 +370,11 @@ export default function UsagePage() {
         </section>
       )}
 
+      {tools && (
+        <p className="text-[13px] text-muted max-w-3xl leading-relaxed">
+          {L('MCP: cada llamada a una herramienta de un servidor MCP por el gateway, con las que la política o el guard rechazaron. No tiene tokens ni costo propios: lo que gasta es el modelo que la pidió, en Modelos. Los requests de los demás tabs incluyen estas llamadas.')}
+        </p>
+      )}
       <p className="text-[13px] text-muted max-w-3xl leading-relaxed">
         {L('Agentes: lo que cada agente hace por su cuenta. Aplicaciones: lo que una aplicación hace en nombre de personas (un portal de chat, por ejemplo, con un agente que actúa por personas); ese uso también figura en Personas y en el equipo de cada persona, no en el del agente.')}
       </p>

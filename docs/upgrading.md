@@ -11,6 +11,18 @@ every pod), by `make up` with Docker Compose, or by you with the
 ([chart README](../deploy/helm/stratum-control-plane/README.md#migrations)).
 Back up the database before you upgrade.
 
+## From 1.2 to 1.3
+
+- **Consumo has an MCP tab, and models leave tool calls out.** An MCP tool
+  call through the gateway is a request with provider `mcp`, and Consumo
+  listed it among models (`mcp/<server>/<tool>`) and providers. From 1.3
+  tool calls have their own dimension (`by=mcp` in `GET /api/v1/usage`,
+  with the filter `mcp=<server>/<tool>`), and `by=model` and `by=provider`
+  no longer return them: a script that read tool calls from those rows
+  reads them with `by=mcp`. Totals by team, agent, person and label still
+  count them as requests, and a tool call is no longer counted as a
+  request of a model without a price.
+
 ## From 1.1 to 1.2
 
 - **`GET /v1/models` lists custom providers' models.** The control plane
