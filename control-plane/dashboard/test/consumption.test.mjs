@@ -129,11 +129,41 @@ test('consumption: requests of models without a price are counted apart, not as 
   assert.deepEqual(byModel['anthropic/claude-haiku-4-5'], [0.004, 0])
 })
 
+test('consumption: MCP tool calls are their own dimension, never models or providers', { skip }, async () => {
+  const D = await org()
+  await log(D, { day: '08', team: D.eng, agent: D.bot, cost: 0.002 })
+  // As the gateway records a tool call: provider "mcp", model "<server>/<tool>".
+  for (const tool of ['github/list_issues', 'github/list_issues', 'verify/clima']) {
+    await log(D, { day: '08', team: D.eng, agent: D.bot, provider: 'mcp', model: tool, tin: 0, tout: 0, cost: null, ms: 80 })
+  }
+  await log(D, { day: '08', team: D.eng, agent: D.bot, provider: 'mcp', model: 'verify/borrar_todo', status: 403, reason: 'tool_not_allowed', tin: 0, tout: 0, cost: null, ms: 1 })
+  const me = { orgId: D.id, scope: 'org' }
+  const models = await consumption(db, me, { from: FROM, to: TO, by: 'model', filter: null })
+  assert.deepEqual(models.rows.map(r => r.key), ['anthropic/claude-haiku-4-5'])
+  assert.equal(models.totals.requests, 1, 'totals as the rows: no tool calls')
+  assert.equal(models.totals.unpriced, 0, 'a tool call is not a model without a price')
+  const providers = await consumption(db, me, { from: FROM, to: TO, by: 'provider', filter: null })
+  assert.deepEqual(providers.rows.map(r => r.key), ['anthropic'])
+  const tools = await consumption(db, me, { from: FROM, to: TO, by: 'mcp', filter: null })
+  assert.deepEqual(Object.fromEntries(tools.rows.map(r => [r.key, r.requests])), { 'github/list_issues': 2, 'verify/clima': 1, 'verify/borrar_todo': 1 })
+  assert.equal(tools.totals.requests, 4)
+  // A tool, by agent; and an agent's tools.
+  const who = await consumption(db, me, { from: FROM, to: TO, by: 'agent', filter: { kind: 'mcp', value: 'github/list_issues' } })
+  assert.deepEqual(who.rows.map(r => [r.label, r.requests]), [['bot-hora', 2]])
+  const its = await consumption(db, me, { from: FROM, to: TO, by: 'mcp', filter: { kind: 'agent', value: D.bot } })
+  assert.equal(its.totals.requests, 4)
+  // Everything else still counts them as requests.
+  const agents = await consumption(db, me, { from: FROM, to: TO, by: 'agent', filter: null })
+  assert.equal(agents.rows[0].requests, 5)
+  assert.equal(agents.rows[0].unpriced, 0, 'tool calls are not models without a price')
+})
+
 test('parseQuery: one dimension, one filter, valid ids', () => {
   const q = s => parseQuery(new URLSearchParams(s))
   assert.deepEqual(q(''), { by: 'team', filter: null })
   assert.deepEqual(q('by=model&provider=openai'), { by: 'model', filter: { kind: 'provider', value: 'openai' } })
   assert.deepEqual(q('by=user&app=' + '00000000-0000-0000-0000-000000000001').filter.kind, 'app')
+  assert.deepEqual(q('by=agent&mcp=github/list_issues'), { by: 'agent', filter: { kind: 'mcp', value: 'github/list_issues' } })
   for (const bad of ['by=color', 'agent=x', 'app=x', 'agent=' + randomUUID() + '&team=' + randomUUID()]) {
     assert.throws(() => q(bad), /./, bad)
   }
