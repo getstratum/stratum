@@ -79,7 +79,8 @@ const TOTALS = `
   COALESCE(SUM(r.tokens_input), 0)                        AS tokens_in,
   COALESCE(SUM(r.tokens_output), 0)                       AS tokens_out,
   COALESCE(SUM(r.cost_usd), 0)                            AS cost,
-  COUNT(*) FILTER (WHERE r.cost_usd IS NULL)              AS unpriced,
+  -- A tool call through the gateway has no price to miss.
+  COUNT(*) FILTER (WHERE r.cost_usd IS NULL AND r.provider IS DISTINCT FROM 'mcp') AS unpriced,
   SUM(r.impact_gwp_g_min)                                 AS gwp_min,
   SUM(r.impact_gwp_g_max)                                 AS gwp_max,
   SUM(r.impact_energy_wh_min)                             AS energy_min,
@@ -141,8 +142,9 @@ export async function usageReport(db, client, { personId, kind, month, now = new
   const q = (sql) => db.query(sql, params)
   const [tot, byModel, byDay, byLabel, split, budget] = await Promise.all([
     q(`SELECT ${T}${kind === 'team' ? ', COUNT(DISTINCT r.user_id) AS people' : ''} FROM request_logs r WHERE ${where}`),
+    // Models, not MCP tools (provider "mcp").
     q(`SELECT NULLIF(r.provider, '') || '/' || r.model_id AS model, ${T}
-         FROM request_logs r WHERE ${where} GROUP BY 1 ORDER BY cost DESC, requests DESC LIMIT 20`),
+         FROM request_logs r WHERE ${where} AND r.provider IS DISTINCT FROM 'mcp' GROUP BY 1 ORDER BY cost DESC, requests DESC LIMIT 20`),
     q(`SELECT to_char(date_trunc('day', r.created_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day, ${T}
          FROM request_logs r WHERE ${where} GROUP BY 1 ORDER BY 1`),
     q(`SELECT l.label, ${T}
