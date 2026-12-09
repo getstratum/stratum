@@ -11,11 +11,19 @@ import (
 	"github.com/getstratum/stratum/gateway/internal/snapshot"
 )
 
+// customPrefix starts the name of a provider an administrator added by
+// address (an OpenAI-compatible endpoint).
+const customPrefix = "custom-"
+
 // Models answers GET /v1/models in the OpenAI format with the models the
 // caller may use: the organization's models (from the sync) that the
 // caller's policy allows, as a request would be checked. The caller is the
 // key's team, or the person a delegating key names in X-Stratum-User. An
 // agent with a fixed model sees only that model.
+//
+// A custom provider's models ("custom-<name>") are never in the list from
+// the control plane: the ones the policy names as "provider/model" are
+// listed instead.
 //
 // Each id is "provider/model", which /v1/chat/completions accepts as is, so
 // a client can send back whatever it picked from the list.
@@ -118,6 +126,20 @@ func (h *Handler) Models(w http.ResponseWriter, r *http.Request) {
 		for _, m := range list {
 			add(m.Provider, m.ID, m)
 		}
+		// The control plane never lists a custom provider's models (it
+		// does not call addresses an administrator typed), so the ones a
+		// policy names as "custom-<name>/<model>" are listed from the
+		// policy.
+		n := len(out)
+		for name := range pol.AllowedModels {
+			prov, id, ok := strings.Cut(name, "/")
+			prov = strings.ToLower(prov)
+			if !ok || !strings.HasPrefix(prov, customPrefix) || slices.ContainsFunc(out, func(m model) bool { return m.ID == prov+"/"+id }) {
+				continue
+			}
+			add(prov, id, modelIn(list, prov, id))
+		}
+		slices.SortFunc(out[n:], func(a, b model) int { return strings.Compare(a.ID, b.ID) })
 	default:
 		for _, name := range snap.AliasNames() {
 			addAlias(name)
