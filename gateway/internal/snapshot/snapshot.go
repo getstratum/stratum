@@ -132,6 +132,8 @@ type MCPServer struct {
 	// without one (empty: such calls are refused).
 	Google        *gsa.Account
 	GoogleSubject string
+	// AlwaysOn: applications offer it without the person choosing it.
+	AlwaysOn bool
 }
 
 // ActsForPeople says the server's credential is a person's: a call needs
@@ -221,7 +223,7 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 		if name == "" || !strings.HasPrefix(m.URL, "http") {
 			continue
 		}
-		srv := MCPServer{Name: name, URL: strings.TrimSpace(m.URL), Headers: maps.Clone(m.Headers), Description: m.Description}
+		srv := MCPServer{Name: name, URL: strings.TrimSpace(m.URL), Headers: maps.Clone(m.Headers), Description: m.Description, AlwaysOn: m.AlwaysOn}
 		if g := m.GitHubApp; g != nil {
 			app, err := ghapp.New(g.AppID, g.InstallationID, g.PrivateKey, g.APIURL)
 			if err != nil {

@@ -201,6 +201,13 @@ console's own changes mean for an organization:
   `GET /v1/stratum/mcp` (name, the description written here, and whether
   every tool is allowed), and their tools with `tools/list`: the Enterprise
   portal offers them in its chat. Gateways 0.8 or later.
+- **Siempre disponible en las aplicaciones** (migration 067): the portal's
+  chat offers the server without the person choosing it. The model sees
+  one line about it and opens it, getting its tools, when the person asks
+  for something of it, so many servers cost little on each message. Meant
+  for Google Workspace's servers (Gmail, Drive, Calendar...). Each team's
+  policy still decides whether it may use the server. `GET /v1/stratum/mcp`
+  says `always_on`. Gateways 1.3 or later.
 - MCP 2026-07-28, without sessions, as well as the versions before it
   ([ADR-0023](../adr/0023-mcp-2026-07-28.md)). A request whose
   `Mcp-Method` or `Mcp-Name` headers do not say what its body says is

@@ -1987,4 +1987,9 @@ export default {
   "Los scopes: entre 1 y 30, los mismos que delegaste en la consola de administración de Google.": "The scopes: between 1 and 30, the same ones you delegated in the Google Admin console.",
   "authKind: header, github_app o google_sa.": "authKind: header, github_app or google_sa.",
   "El buzón para los agentes: un email de tu Google Workspace, o vacío.": "The mailbox for agents: an email of your Google Workspace, or empty.",
+  // MCP: always available in applications (migration 067)
+  "alwaysOn tiene que ser true o false.": "alwaysOn must be true or false.",
+  "Siempre disponible en las aplicaciones": "Always available in applications",
+  "El chat del portal lo ofrece sin que la persona lo elija, y el modelo lo abre cuando le piden algo de él (por ejemplo, Gmail al pedir que mande un mail). La política de cada equipo sigue decidiendo si puede usarlo. Necesita gateways 1.3.": "The portal's chat offers it without the person choosing it, and the model opens it when asked for something of it (Gmail, say, when asked to send an email). Each team's policy still decides whether it may be used. Needs gateways 1.3.",
+  "· siempre disponible": "· always available",
 }

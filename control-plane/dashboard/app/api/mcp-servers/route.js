@@ -4,7 +4,7 @@
  * GET  /api/mcp-servers — list, with the policies that allow each one and
  *      the tools a gateway last saw on it (tools, tools_error, tools_at);
  *      never the credential, only its last characters
- * POST /api/mcp-servers { name, description?, url, authHeader?, secret?, enabled? }
+ * POST /api/mcp-servers { name, description?, url, authHeader?, secret?, enabled?, alwaysOn? }
  *      or with a GitHub App (ADR-0025): { …, authKind: 'github_app',
  *      githubAppId, githubInstallationId, privateKey, githubApiUrl? }
  *      or with a Google service account (ADR-0026): { …, authKind: 'google_sa',
@@ -23,7 +23,7 @@ import { L } from '../../../lib/i18n.js'
 
 export const COLUMNS = `id, name, description, url, auth_kind, auth_header, secret_hint,
   github_app_id, github_installation_id, github_api_url,
-  google_scopes, google_subject, google_client_email, google_client_id, enabled, updated_by, updated_at`
+  google_scopes, google_subject, google_client_email, google_client_id, always_on, enabled, updated_by, updated_at`
 // What each server offers, as the gateways last reported it (ADR-0016, from 0.9).
 const CATALOG = `tools, tools_error, tools_at`
 
@@ -64,14 +64,14 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
     const { rows: [row] } = await db.query(`
       INSERT INTO mcp_servers (id, org_id, name, description, url, auth_kind, auth_header, secret_encrypted, secret_hint,
                                github_app_id, github_installation_id, github_api_url,
-                               google_scopes, google_subject, google_client_email, google_client_id, enabled, updated_by)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+                               google_scopes, google_subject, google_client_email, google_client_id, enabled, updated_by, always_on)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
       RETURNING ${COLUMNS}`,
       [id, session.orgId, f.name, f.description ?? '', f.url, kind, kind === 'header' ? f.authHeader ?? null : null,
        secret ? encrypt(secret) : null, secret ? hint : null,
        app ? f.githubAppId : null, app ? f.githubInstallationId : null, app ? f.githubApiUrl ?? null : null,
        google ? f.googleScopes : null, google ? f.googleSubject ?? null : null, google ? f.googleClientEmail : null, google ? f.googleClientId : null,
-       f.enabled ?? true, session.email])
+       f.enabled ?? true, session.email, f.alwaysOn ?? false])
     // Gateways get people's emails from now on (ADR-0026).
     if (google) await resyncPeople(db, session.orgId, { always: true })
     await audit(db, { req, session, action: 'mcp_server.create', targetType: 'mcp_server', targetId: f.name,

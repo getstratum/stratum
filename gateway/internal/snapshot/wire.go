@@ -131,6 +131,9 @@ type WireMCPServer struct {
 	// account with domain-wide delegation, acting for the person of each
 	// request (ADR-0026, from 1.3).
 	GoogleServiceAccount *WireGoogleServiceAccount `json:"google_service_account,omitempty"`
+	// AlwaysOn: applications offer it without the person choosing it
+	// (GET /v1/stratum/mcp says so; from 1.3).
+	AlwaysOn bool `json:"always_on,omitempty"`
 }
 
 // WireGoogleServiceAccount is a Google service account's JSON key, the

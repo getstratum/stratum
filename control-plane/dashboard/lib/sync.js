@@ -246,7 +246,7 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
     // the ones turned on, with their credential.
     mcpServers = await q(`
       SELECT name, url, auth_kind, auth_header, secret_encrypted, description,
-             github_app_id, github_installation_id, github_api_url, google_scopes, google_subject FROM mcp_servers
+             github_app_id, github_installation_id, github_api_url, google_scopes, google_subject, always_on FROM mcp_servers
        WHERE org_id = $1 AND enabled ORDER BY name
     `, [orgId])
 
@@ -313,7 +313,7 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
       name: a.name,
       targets: (Array.isArray(a.targets) ? a.targets : []).map(t => ({ provider: t.provider, model: t.model })),
     })),
-    mcp_servers: mcpServers.flatMap(s => {
+    mcp_servers: mcpServers.flatMap(s => withAlwaysOn(s, () => {
       if (s.auth_kind === 'github_app') {
         // A GitHub App (ADR-0025): its key goes to the gateways, which ask
         // GitHub for the installation token themselves.
@@ -354,7 +354,7 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
         }
       }
       return [{ name: s.name, url: s.url, headers, ...(s.description ? { description: s.description } : {}) }]
-    }),
+    })),
     guardrails: guardrails.flatMap(g => {
       let secret = null
       if (g.secret_encrypted) {
@@ -423,4 +423,11 @@ export async function resyncPeople(db, orgId, { always = false } = {}) {
       WHERE org_id = $1
         AND ($2 OR EXISTS (SELECT 1 FROM mcp_servers m WHERE m.org_id = $1 AND m.auth_kind = 'google_sa'))`,
     [orgId, always])
+}
+
+// Applications offer it without the person choosing it (migration 067):
+// said only when it is so, as older control planes said nothing.
+function withAlwaysOn(s, build) {
+  const out = build()
+  return s.always_on ? out.map(x => ({ ...x, always_on: true })) : out
 }
