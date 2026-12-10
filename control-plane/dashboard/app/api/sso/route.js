@@ -20,6 +20,7 @@ import { route, readJson, json, badRequest } from '../../../lib/route.js'
 import { audit } from '../../../lib/audit.js'
 import { encryptSecret, secretHint, decryptSecret } from '../../../lib/secrets.js'
 import { GOOGLE_ISSUER, callbackUrl, parseDomains, parseIssuer, providerConfig, providerProblem, refusedPublicDomains } from '../../../lib/sso.js'
+import { resyncPeople } from '../../../lib/sync.js'
 import { L } from '../../../lib/i18n.js'
 
 const shape = (r) => r && ({
@@ -85,12 +86,20 @@ export const PUT = route('sso.manage', async (req, { session, db }) => {
       body.provision ?? current?.provision ?? 'none'])
   await audit(db, { req, session, action: 'sso.update', targetType: 'sso_provider', targetId: session.orgId,
     details: { kind, issuer: iss, domains, enforce: r.enforce, enabled: r.enabled, provision: r.provision, secretChanged: Boolean(secret), people: n } })
+  // Whether gateways get people's emails for a Google service account
+  // depends on SSO being enforced, and for which domains (ADR-0026).
+  if (current?.enforce !== r.enforce || current?.enabled !== r.enabled || String(current?.domains) !== String(r.domains)) {
+    await resyncPeople(db, session.orgId)
+  }
   secret = ''
   return json({ provider: shape(r), callbackUrl: callbackUrl() })
 })
 
 export const DELETE = route('sso.manage', async (req, { session, db }) => {
   const { rowCount } = await db.query('DELETE FROM sso_providers WHERE org_id = $1', [session.orgId])
-  if (rowCount) await audit(db, { req, session, action: 'sso.delete', targetType: 'sso_provider', targetId: session.orgId })
+  if (rowCount) {
+    await resyncPeople(db, session.orgId)
+    await audit(db, { req, session, action: 'sso.delete', targetType: 'sso_provider', targetId: session.orgId })
+  }
   return json({ ok: true })
 })

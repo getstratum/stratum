@@ -283,11 +283,52 @@ func TestMCPServerWithAGitHubApp(t *testing.T) {
 		t.Fatalf("github: %+v", gh)
 	}
 	bad, _ := s.MCP("mal")
-	if _, err := bad.Credentials(context.Background()); err == nil || !strings.Contains(err.Error(), "private key") {
+	if _, err := bad.Credentials(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "private key") {
 		t.Fatalf("mal: %v", err)
 	}
 	tk, _ := s.MCP("tickets")
-	if h, err := tk.Credentials(context.Background()); err != nil || h["X-API-Key"] != "k" {
+	if h, err := tk.Credentials(context.Background(), ""); err != nil || h["X-API-Key"] != "k" {
 		t.Fatalf("tickets: %v %v", h, err)
+	}
+}
+
+func TestMCPServerWithAGoogleServiceAccountAndPeopleEmails(t *testing.T) {
+	k, _ := rsa.GenerateKey(rand.Reader, 2048)
+	der, _ := x509.MarshalPKCS8PrivateKey(k)
+	key, _ := json.Marshal(map[string]string{"type": "service_account", "client_email": "sa@p.iam.gserviceaccount.com",
+		"private_key": string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))})
+	scopes := []string{"https://www.googleapis.com/auth/gmail.readonly"}
+	st := &State{
+		MCP: []WireMCPServer{
+			{Name: "gmail", URL: "https://gmailmcp.googleapis.com/mcp/v1", Headers: map[string]string{"X-Goog-User-Project": "p"},
+				GoogleServiceAccount: &WireGoogleServiceAccount{Key: string(key), Scopes: scopes, Subject: " Buzon@Acme.com "}},
+			{Name: "mal", URL: "https://drivemcp.googleapis.com/mcp/v1", GoogleServiceAccount: &WireGoogleServiceAccount{Key: "{}", Scopes: scopes}},
+		},
+		People: map[string]WirePerson{
+			"ana":   {ID: "ana", TeamID: "t1", Email: "Ana@Acme.com"},
+			"bruno": {ID: "bruno", TeamID: "t1"},
+			"carla": {ID: "carla", TeamID: "t1", Email: "carla@acme.com", Revoked: true},
+		},
+	}
+	s := Build(st, time.Now())
+	g, _ := s.MCP("gmail")
+	if g.Google == nil || g.GoogleSubject != "buzon@acme.com" || !g.ActsForPeople() || g.AppProblem != "" {
+		t.Fatalf("gmail: %+v", g)
+	}
+	// Without a person, its own headers and no token (Google lists tools without one).
+	if h, err := g.Credentials(context.Background(), ""); err != nil || h["Authorization"] != "" || h["X-Goog-User-Project"] != "p" {
+		t.Fatalf("no subject: %v %v", h, err)
+	}
+	bad, _ := s.MCP("mal")
+	if _, err := bad.Credentials(context.Background(), "ana@acme.com"); err == nil || !strings.Contains(err.Error(), "service account") {
+		t.Fatalf("mal: %v", err)
+	}
+	if e, ok := s.PersonEmail("ana"); !ok || e != "ana@acme.com" {
+		t.Fatalf("ana: %q", e)
+	}
+	for _, id := range []string{"bruno", "carla", "nadie"} {
+		if _, ok := s.PersonEmail(id); ok {
+			t.Fatalf("%s has an email", id)
+		}
 	}
 }

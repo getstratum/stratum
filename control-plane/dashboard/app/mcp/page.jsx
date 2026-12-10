@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Modal, { Field, Input, Select, Btn } from '../../components/Modal'
 import { usePermissions } from '../../components/usePermissions'
 import { L } from '../../lib/i18n.js'
+import { scopesFor } from '../../lib/google-scopes.js'
 
 const ago = (t) => {
   const m = Math.max(0, Math.round((Date.now() - new Date(t)) / 60_000))
@@ -49,13 +50,24 @@ function ServerModal({ server, onClose, onSaved }) {
     githubInstallationId: server?.github_installation_id ?? '',
     githubApiUrl: server?.github_api_url ?? '',
     privateKey: '',
+    googleKey: '',
+    googleScopes: (server?.google_scopes ?? []).join('\n'),
+    googleSubject: server?.google_subject ?? '',
     enabled: server?.enabled ?? true,
   })
   const app = form.authKind === 'github_app'
   const wasApp = server?.auth_kind === 'github_app'
+  const google = form.authKind === 'google_sa'
+  const wasGoogle = server?.auth_kind === 'google_sa'
+  const proposed = scopesFor(form.url)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+  const set = (k, v) => setForm(f => {
+    const next = { ...f, [k]: v }
+    // A Google server's scopes, proposed when none were typed.
+    if ((k === 'authKind' || k === 'url') && next.authKind === 'google_sa' && !next.googleScopes.trim()) next.googleScopes = (scopesFor(next.url) ?? []).join('\n')
+    return next
+  })
 
   async function save() {
     setSaving(true); setError('')
@@ -67,12 +79,17 @@ function ServerModal({ server, onClose, onSaved }) {
       Object.assign(body, { authKind: 'github_app', githubAppId: form.githubAppId, githubInstallationId: form.githubInstallationId,
         githubApiUrl: form.githubApiUrl || null })
       if (form.privateKey) body.privateKey = form.privateKey
+    } else if (google) {
+      // A Google service account (ADR-0026): its scopes and mailbox, and its
+      // key if one was pasted (empty, the kept one stays).
+      Object.assign(body, { authKind: 'google_sa', googleScopes: form.googleScopes, googleSubject: form.googleSubject.trim() || null })
+      if (form.googleKey) body.googleKey = form.googleKey
     } else {
-      if (wasApp) body.authKind = 'header'
+      if (wasApp || wasGoogle) body.authKind = 'header'
       // A value typed now replaces the kept one; empty, the kept one stays
       // (under another header, if that changed).
       if (form.secret) Object.assign(body, { authHeader: form.authHeader, secret: form.secret })
-      else if (editing && server.secret_hint && !wasApp && form.authHeader !== server.auth_header) body.authHeader = form.authHeader
+      else if (editing && server.secret_hint && !wasApp && !wasGoogle && form.authHeader !== server.auth_header) body.authHeader = form.authHeader
     }
     const res = await fetch(editing ? `/api/mcp-servers/${server.id}` : '/api/mcp-servers', {
       method: editing ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -112,9 +129,41 @@ function ServerModal({ server, onClose, onSaved }) {
           <Select id="mcp-auth-kind" value={form.authKind} onChange={e => set('authKind', e.target.value)}>
             <option value="header">{L('Un encabezado y su valor')}</option>
             <option value="github_app">{L('GitHub App')}</option>
+            <option value="google_sa">{L('Cuenta de servicio de Google (delegación de todo el dominio)')}</option>
           </Select>
         </Field>
-        {app ? (
+        {google ? (
+          <div className="space-y-3" data-testid="mcp-google">
+            <p className="text-xs text-muted">{L('Para Gmail, Drive, Calendar y los demás servidores MCP de Google Workspace. El gateway firma con la clave de la cuenta de servicio y le pide a Google un token para la persona de cada pedido, por su email: el agente actúa como esa persona. Solo para quienes entraron con el SSO de la organización, con Exigir SSO encendido. Necesita gateways 1.3.')}</p>
+            {wasGoogle && server.google_client_id && (
+              <p className="text-xs text-default" data-testid="mcp-google-client">
+                {L('ID de cliente para autorizar en la consola de administración de Google (Seguridad → Controles de API → Delegación de todo el dominio):')}{' '}
+                <code className="font-mono text-strong select-all">{server.google_client_id}</code>
+              </p>
+            )}
+            <Field label={L('Clave de la cuenta de servicio')} hint={wasGoogle && server.secret_hint
+              ? L('Guardada: {email} ({secret_hint}). Vacío: queda la guardada.', { email: server.google_client_email, secret_hint: server.secret_hint })
+              : L('El archivo JSON que descargaste de Google Cloud (IAM → Cuentas de servicio → Claves), completo. Se guarda cifrada.')}>
+              <textarea id="mcp-google-key" rows={4} autoComplete="off" spellCheck={false}
+                className="w-full bg-card border border-border-strong rounded-md px-3 py-2 font-mono text-xs text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
+                value={form.googleKey} onChange={e => set('googleKey', e.target.value)} placeholder='{"type": "service_account", …}' />
+            </Field>
+            <Field label={L('Scopes')} hint={L('Uno por línea: los mismos que delegaste a la cuenta de servicio. Si falta uno, Google rechaza el token.')}>
+              <textarea id="mcp-google-scopes" rows={4} spellCheck={false}
+                className="w-full bg-card border border-border-strong rounded-md px-3 py-2 font-mono text-xs text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
+                value={form.googleScopes} onChange={e => set('googleScopes', e.target.value)} placeholder="https://www.googleapis.com/auth/gmail.readonly" />
+            </Field>
+            {proposed && form.googleScopes.trim() !== proposed.join('\n') && (
+              <button type="button" className="text-xs text-accent hover:underline" data-testid="mcp-google-propose"
+                onClick={() => setForm(f => ({ ...f, googleScopes: proposed.join('\n') }))}>
+                {L('Usar los scopes que pide este servidor de Google')}
+              </button>
+            )}
+            <Field label={L('Buzón para agentes sin persona')} hint={L('Opcional. Un agente que llama sin actuar para una persona usa este buzón; vacío, sus llamadas se rechazan. Listar las herramientas no necesita ninguno.')}>
+              <Input id="mcp-google-subject" type="email" value={form.googleSubject} onChange={e => set('googleSubject', e.target.value)} placeholder="asistente@acme.com" />
+            </Field>
+          </div>
+        ) : app ? (
           <div className="space-y-3" data-testid="mcp-github-app">
             <p className="text-xs text-muted">{L('El gateway firma con la clave de la App, le pide a GitHub el token de la instalación y lo renueva antes de que venza (dura una hora). Los agentes nunca lo ven. Necesita gateways 1.1.')}</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -156,10 +205,11 @@ function ServerModal({ server, onClose, onSaved }) {
         </label>
         {error && <p role="alert" className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2 pt-1">
-          {editing && server.secret_hint && !wasApp && <Btn variant="secondary" disabled={saving} onClick={forget}>{L('Quitar la credencial')}</Btn>}
+          {editing && server.secret_hint && !wasApp && !wasGoogle && <Btn variant="secondary" disabled={saving} onClick={forget}>{L('Quitar la credencial')}</Btn>}
           <Btn variant="secondary" onClick={onClose}>{L('Cancelar')}</Btn>
           <Btn disabled={saving || !form.url || (!editing && !form.name)
-            || (app && (!form.githubAppId || !form.githubInstallationId || (!wasApp && !form.privateKey)))} onClick={save}>{saving ? L('Guardando…') : L('Guardar')}</Btn>
+            || (app && (!form.githubAppId || !form.githubInstallationId || (!wasApp && !form.privateKey)))
+            || (google && (!form.googleScopes.trim() || (!wasGoogle && !form.googleKey)))} onClick={save}>{saving ? L('Guardando…') : L('Guardar')}</Btn>
         </div>
       </div>
     </Modal>
@@ -233,7 +283,9 @@ export default function McpPage() {
                   </td>
                   <td className="px-3 py-3 font-mono text-xs text-default break-all max-w-[280px]">{s.url}</td>
                   <td className="px-3 py-3 text-xs">
-                    {s.auth_kind === 'github_app'
+                    {s.auth_kind === 'google_sa'
+                      ? <span className="text-default">{L('Cuenta de servicio de Google · {n} scopes', { n: s.google_scopes?.length ?? 0 })}<br /><span className="font-mono text-muted break-all">{s.google_client_email}</span></span>
+                      : s.auth_kind === 'github_app'
                       ? <span className="text-default">{L('GitHub App {app} · instalación {installation}', { app: s.github_app_id, installation: s.github_installation_id })}<br /><span className="font-mono text-muted">{s.secret_hint}</span></span>
                       : s.secret_hint ? <span className="font-mono text-default">{s.auth_header}: {s.secret_hint}</span> : <span className="text-muted">{L('Sin credencial')}</span>}
                   </td>

@@ -211,6 +211,17 @@
             "private_key": { "type": "string", "minLength": 1, "description": "The App's private key, PEM (PKCS#1 as GitHub hands it, or PKCS#8)." },
             "api_url": { "type": "string", "description": "GitHub Enterprise Server's API (https://<host>/api/v3). Absent: github.com." }
           }
+        },
+        "google_service_account": {
+          "type": "object",
+          "required": ["key", "scopes"],
+          "additionalProperties": false,
+          "description": "The server's credential is a Google service account with domain-wide delegation (ADR-0026): gateways from 1.3 sign a JWT naming the person of each request (their email in people) and ask Google for their access token, sent as Authorization: Bearer; for an agent alone, subject's. A call for a person without an email, or for an agent alone without subject, is refused. Older gateways ignore it, and the server answers them 401. Control planes before 1.3 do not send it.",
+          "properties": {
+            "key": { "type": "string", "minLength": 1, "description": "The service account's JSON key, as Google Cloud hands it out." },
+            "scopes": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^https://www\\.googleapis\\.com/auth/" }, "description": "The scopes delegated to it in the Google Admin console." },
+            "subject": { "type": "string", "description": "The mailbox an agent alone acts as. Absent: such calls are refused." }
+          }
         }
       }
     },
@@ -256,7 +267,8 @@
         "id": { "type": "string", "minLength": 1 },
         "team_id": { "type": "string" },
         "version": { "$ref": "#/$defs/integer" },
-        "revoked": { "type": "boolean" }
+        "revoked": { "type": "boolean" },
+        "email": { "type": "string", "description": "Only while the organization has an MCP server whose credential is a Google service account (ADR-0026) and its identity provider enforces SSO, and only of someone that provider vouched for, in its domains: whom the service account acts as. Control planes before 1.3 do not send it." }
       }
     },
     "providerConfig": {

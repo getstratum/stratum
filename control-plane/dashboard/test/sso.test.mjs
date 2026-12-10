@@ -183,6 +183,8 @@ test('a sign-in round trip: PKCE, nonce, the browser half of the state, and only
   idToken = () => jwt(claims({ email, nonce: q2.get('nonce') }))
   const out = await sso.finishSso(db, { state: q2.get('state'), code: 'c', browser: again.browser, fetchImpl: fakeFetch })
   assert.equal(out.user.id, O.ana)
+  // The provider vouched for her email (a Google service account may act for her, ADR-0026).
+  assert.ok((await sql('SELECT sso_verified_at FROM users WHERE id = $1', [O.ana]))[0].sso_verified_at)
   const sent = tokenRequests.at(-1)
   assert.equal(createHash('sha256').update(sent.code_verifier).digest('base64url'), q2.get('code_challenge'))
   assert.equal(sent.client_secret, 's3cret')

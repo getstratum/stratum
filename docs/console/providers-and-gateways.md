@@ -148,6 +148,37 @@ console's own changes mean for an organization:
   `mcp_credential_unavailable`). What agents may do there is what the App
   may: its permissions and the repositories it is installed on. Gateways
   1.1 or later.
+- Or the credential is a **Google service account with domain-wide
+  delegation** ([ADR-0026](../adr/0026-mcp-server-credentials-google-service-account.md)),
+  for Google Workspace's MCP servers (Gmail
+  `https://gmailmcp.googleapis.com/mcp/v1`, Drive, Calendar, Docs, Sheets,
+  Slides, Tasks):
+  - **What you configure:** the account's JSON key, kept encrypted, the
+    scopes delegated to it (the console proposes the ones each Google
+    server asks for), and optionally a mailbox for agents that call
+    without a person.
+  - **Whom it acts for:** gateways ask Google for a token for the person of
+    each call: the one an application acts for, or the owner of a person's
+    key. That works only for people who signed in with the organization's
+    SSO, of its domains, with **Exigir SSO** on (see below).
+  - **When it fails:** a call for anyone else, or Google refusing, reaches
+    nothing (502 `mcp_credential_unavailable`). Gateways 1.3 or later.
+
+  Set it up once, as a Google Workspace super administrator:
+  1. In a Google Cloud project, enable the MCP services and the product
+     APIs: `gmailmcp.googleapis.com gmail.googleapis.com`,
+     `drivemcp.googleapis.com drive.googleapis.com`,
+     `calendarmcp.googleapis.com calendar-json.googleapis.com`, and so on.
+  2. Create a service account and a JSON key for it (*IAM → Service
+     accounts → Keys*). Organization policies may forbid service account
+     keys (`iam.disableServiceAccountKeyCreation`); allow it for that
+     project.
+  3. In the Google Admin console, *Security → API controls → Domain-wide
+     delegation*: add the account's client ID (the console shows it once
+     saved) with the same scopes, comma-separated.
+  4. In Stratum: **Ingreso con SSO** with Google, the domains, and
+     **Exigir SSO**; then the server here, with the key and the scopes; and
+     in each team's policy, the tools it may use (`gmail/*`).
 - The console never calls a server. Test one from an agent through a gateway.
 - Turned off, gateways stop serving it with the next sync. A server that a
   policy allows cannot be deleted.

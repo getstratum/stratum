@@ -150,20 +150,31 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
     `, [since, orgId, FULL_SYNC_TOMBSTONE_DAYS])
 
     // The people directory (migration 028): who keys that delegate may act
-    // for, and under which team. Ids only, never names or emails. A full
-    // sync sends everyone; a delta, whoever changed (users.key_version
-    // moves with team_id, is_active and app_access).
+    // for, and under which team. Ids only, never names; emails only for a
+    // Google service account to act for them (ADR-0026, migration 066):
+    // while the organization has one turned on and its identity provider
+    // enforces SSO, of someone the provider vouched for, of its domains. A
+    // full sync sends everyone; a delta, whoever changed (users.key_version
+    // moves with team_id, is_active and app_access, and resyncPeople moves
+    // it for everyone when what decides the emails changes).
+    const { rows: [vouched] } = await client.query(`
+      SELECT s.domains FROM sso_providers s
+       WHERE s.org_id = $1 AND s.enabled AND s.enforce
+         AND EXISTS (SELECT 1 FROM mcp_servers m WHERE m.org_id = $1 AND m.enabled AND m.auth_kind = 'google_sa')
+    `, [orgId])
     people = await q(`
       SELECT u.id::text                              AS id,
              COALESCE(u.team_id::text, '')           AS team_id,
              u.key_version                           AS version,
              (NOT COALESCE(u.is_active, true)
                OR NOT COALESCE(u.app_access, true)
-               OR u.team_id IS NULL)                 AS revoked
+               OR u.team_id IS NULL)                 AS revoked,
+             CASE WHEN u.sso_verified_at IS NOT NULL AND split_part(lower(u.email), '@', 2) = ANY($3::text[])
+                  THEN lower(u.email) END            AS email
         FROM users u
        WHERE u.org_id = $2 AND u.key_version > $1
        ORDER BY version ASC
-    `, [since, orgId])
+    `, [since, orgId, vouched?.domains ?? []])
 
     providerConfigs = await q(`
       SELECT id::text AS id, provider, display_name, api_key_encrypted, base_url,
@@ -235,7 +246,7 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
     // the ones turned on, with their credential.
     mcpServers = await q(`
       SELECT name, url, auth_kind, auth_header, secret_encrypted, description,
-             github_app_id, github_installation_id, github_api_url FROM mcp_servers
+             github_app_id, github_installation_id, github_api_url, google_scopes, google_subject FROM mcp_servers
        WHERE org_id = $1 AND enabled ORDER BY name
     `, [orgId])
 
@@ -267,7 +278,7 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
       max_tokens_per_request: num(p.max_tokens_per_request),
     })),
     api_keys: apiKeys.map(k => ({ ...k, version: num(k.version) })),
-    people: people.map(p => ({ ...p, version: num(p.version) })),
+    people: people.map(({ email, ...p }) => ({ ...p, version: num(p.version), ...(email && !p.revoked ? { email } : {}) })),
     provider_configs: providerConfigs.map(pc => {
       let apiKey = null
       if (!pc.revoked && pc.enabled) {
@@ -314,6 +325,20 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
           }]
         } catch (e) {
           warn(`[sync] cannot decrypt the GitHub App key of MCP server ${s.name}: ${e.message}`)
+          return []
+        }
+      }
+      if (s.auth_kind === 'google_sa') {
+        // A Google service account (ADR-0026): its key goes to the gateways,
+        // which ask Google for each person's access token themselves.
+        try {
+          return [{
+            name: s.name, url: s.url, ...(s.description ? { description: s.description } : {}),
+            google_service_account: { key: decrypt(s.secret_encrypted), scopes: s.google_scopes ?? [],
+              ...(s.google_subject ? { subject: s.google_subject } : {}) },
+          }]
+        } catch (e) {
+          warn(`[sync] cannot decrypt the Google service account key of MCP server ${s.name}: ${e.message}`)
           return []
         }
       }
@@ -384,4 +409,18 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
     // 'policy': only keeps current_version from going backwards.
   }
   return out
+}
+
+/**
+ * Sends the whole people directory again with the next delta sync: what
+ * decides whether gateways get people's emails changed (a Google service
+ * account turned on or off, SSO enforced or not, its domains; ADR-0026).
+ * `always`: even when the organization has no such server (it just went).
+ */
+export async function resyncPeople(db, orgId, { always = false } = {}) {
+  await db.query(
+    `UPDATE users SET key_version = nextval('stratum_version_seq')
+      WHERE org_id = $1
+        AND ($2 OR EXISTS (SELECT 1 FROM mcp_servers m WHERE m.org_id = $1 AND m.auth_kind = 'google_sa'))`,
+    [orgId, always])
 }
