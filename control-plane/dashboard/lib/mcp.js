@@ -136,6 +136,11 @@ export function serverFields(body, { create = false } = {}) {
     if (typeof body.enabled !== 'boolean') throw badRequest(L('enabled tiene que ser true o false.'))
     out.enabled = body.enabled
   }
+  // Applications offer it without the person choosing it (migration 067).
+  if (body.alwaysOn !== undefined) {
+    if (typeof body.alwaysOn !== 'boolean') throw badRequest(L('alwaysOn tiene que ser true o false.'))
+    out.alwaysOn = body.alwaysOn
+  }
   if (body.authKind !== undefined) {
     if (!AUTH_KINDS.includes(body.authKind)) throw badRequest(L('authKind: header, github_app o google_sa.'))
     out.authKind = body.authKind

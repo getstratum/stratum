@@ -54,6 +54,12 @@ Back up the database before you upgrade.
   vouched for, as the audit log recorded it; anyone else, from their first
   sign-in with SSO.
 
+- **MCP servers always available in applications** (migration 067,
+  additive): a server can be offered by the portal's chat without the
+  person choosing it. `GET /v1/stratum/mcp` adds `always_on` to each
+  server; gateways before 1.3 do not say it, and the portal then offers
+  only what the person chooses.
+
 ## From 1.1 to 1.2
 
 - **`GET /v1/models` lists custom providers' models.** The control plane

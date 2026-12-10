@@ -139,6 +139,8 @@ func (h *Handler) MCPServers(w http.ResponseWriter, r *http.Request) {
 		Name        string `json:"name"`
 		Description string `json:"description,omitempty"`
 		All         bool   `json:"all_tools"`
+		// AlwaysOn: an application offers it without the person choosing it.
+		AlwaysOn bool `json:"always_on"`
 	}
 	out := []server{}
 	for _, name := range snap.MCPNames() {
@@ -146,7 +148,7 @@ func (h *Handler) MCPServers(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		s, _ := snap.MCP(name)
-		out = append(out, server{Name: name, Description: s.Description, All: allTools(pol, name)})
+		out = append(out, server{Name: name, Description: s.Description, All: allTools(pol, name), AlwaysOn: s.AlwaysOn})
 	}
 	rec.status, rec.reason = http.StatusOK, "ok"
 	w.Header().Set("Content-Type", "application/json")

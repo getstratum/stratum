@@ -338,3 +338,22 @@ test('mcp servers with a Google service account: the key never shown; gateways g
   assert.deepEqual(emails(await syncOf()), {})
   await sql('DELETE FROM sso_providers WHERE org_id = $1', [A.id])
 })
+
+test('a server always available in applications: kept, shown and sent to gateways only when on', { skip }, async () => {
+  assert.throws(() => serverFields({ alwaysOn: 'yes' }), /alwaysOn/)
+  const made = await call('mcp-servers', 'POST', { as: A.admin, body: { name: 'agenda', url: 'https://mcp.agenda/mcp', alwaysOn: true } })
+  assert.equal(made.status, 201, JSON.stringify(made.body))
+  assert.equal(made.body.server.always_on, true)
+  const syncOf = async () => {
+    const client = await db.connect()
+    try {
+      return JSON.parse(JSON.stringify(await buildSyncResponse(client, { orgId: A.id, sinceVersion: 0, syncIntervalS: 30, decrypt: decryptSecret, warn: () => {} })))
+    } finally { client.release() }
+  }
+  assert.equal((await syncOf()).mcp_servers.find(x => x.name === 'agenda').always_on, true)
+  const off = await call('mcp-servers/[id]', 'PATCH', { as: A.admin, params: { id: made.body.server.id }, body: { alwaysOn: false } })
+  assert.equal(off.body.server.always_on, false)
+  assert.equal('always_on' in (await syncOf()).mcp_servers.find(x => x.name === 'agenda'), false, 'said only when it is so')
+  assert.equal((await call('mcp-servers/[id]', 'DELETE', { as: A.admin, params: { id: made.body.server.id } })).status, 200)
+})
+

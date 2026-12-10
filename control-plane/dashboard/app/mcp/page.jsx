@@ -54,6 +54,7 @@ function ServerModal({ server, onClose, onSaved }) {
     googleScopes: (server?.google_scopes ?? []).join('\n'),
     googleSubject: server?.google_subject ?? '',
     enabled: server?.enabled ?? true,
+    alwaysOn: server?.always_on ?? false,
   })
   const app = form.authKind === 'github_app'
   const wasApp = server?.auth_kind === 'github_app'
@@ -71,7 +72,7 @@ function ServerModal({ server, onClose, onSaved }) {
 
   async function save() {
     setSaving(true); setError('')
-    const body = { description: form.description, url: form.url, enabled: form.enabled }
+    const body = { description: form.description, url: form.url, enabled: form.enabled, alwaysOn: form.alwaysOn }
     if (!editing) body.name = form.name
     if (app) {
       // A GitHub App (ADR-0025): its ids, and its key if one was pasted
@@ -203,6 +204,13 @@ function ServerModal({ server, onClose, onSaved }) {
           <input type="checkbox" className="accent-accent" checked={form.enabled} onChange={e => set('enabled', e.target.checked)} />
           {L('Encendido: los gateways lo sirven')}
         </label>
+        <label className="flex items-start gap-2 text-sm text-default">
+          <input type="checkbox" className="accent-accent mt-1" checked={form.alwaysOn} onChange={e => set('alwaysOn', e.target.checked)} data-testid="mcp-always-on" />
+          <span>
+            {L('Siempre disponible en las aplicaciones')}
+            <span className="block text-xs text-muted">{L('El chat del portal lo ofrece sin que la persona lo elija, y el modelo lo abre cuando le piden algo de él (por ejemplo, Gmail al pedir que mande un mail). La política de cada equipo sigue decidiendo si puede usarlo. Necesita gateways 1.3.')}</span>
+          </span>
+        </label>
         {error && <p role="alert" className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2 pt-1">
           {editing && server.secret_hint && !wasApp && !wasGoogle && <Btn variant="secondary" disabled={saving} onClick={forget}>{L('Quitar la credencial')}</Btn>}
@@ -277,7 +285,7 @@ export default function McpPage() {
               {servers.map(s => (
                 <tr key={s.id} className="border-b border-border last:border-0 align-top" data-testid="mcp-server">
                   <td className="px-5 py-3">
-                    <div className="font-mono text-strong">/mcp/{s.name}</div>
+                    <div className="font-mono text-strong">/mcp/{s.name}{s.always_on && <span className="ml-2 font-sans text-xs text-muted" data-testid="mcp-always-on-badge">{L('· siempre disponible')}</span>}</div>
                     {s.description && <div className="text-xs text-muted">{s.description}</div>}
                     <Tools s={s} />
                   </td>

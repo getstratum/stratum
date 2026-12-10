@@ -1,7 +1,7 @@
 /**
  * One MCP server (lib/mcp.js, ADR-0016).
  *
- * PATCH  /api/mcp-servers/:id { description?, url?, authHeader?, secret?, enabled?, authKind?,
+ * PATCH  /api/mcp-servers/:id { description?, url?, authHeader?, secret?, enabled?, alwaysOn?, authKind?,
  *        githubAppId?, githubInstallationId?, githubApiUrl?, privateKey?,
  *        googleKey?, googleScopes?, googleSubject? } — the name stays:
  *        agents and policies use it. Moving to authKind header leaves no
@@ -46,6 +46,7 @@ export const PATCH = route('providers.manage', async (req, { session, db, params
   if ('description' in f) put('description', f.description)
   if ('url' in f) put('url', f.url)
   if ('enabled' in f) put('enabled', f.enabled)
+  if ('alwaysOn' in f) put('always_on', f.alwaysOn)
   if (kind !== 'github_app' && (f.githubAppId || f.githubInstallationId || f.privateKey)) {
     throw badRequest(L('La clave privada es de una GitHub App: authKind github_app.'))
   }

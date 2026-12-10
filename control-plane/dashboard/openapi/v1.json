@@ -5758,6 +5758,10 @@
               "null"
             ]
           },
+          "always_on": {
+            "type": "boolean",
+            "description": "Applications (the chat portal) offer it without the person choosing it; each team's policy still decides whether it may be used."
+          },
           "enabled": {
             "type": "boolean"
           },

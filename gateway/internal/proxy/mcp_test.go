@@ -319,7 +319,7 @@ func TestMCPServersListsWhatThePolicyAllows(t *testing.T) {
 		e, _, _ := mcpEnv(t, policyJSON)
 		st, err := e.h.Holder.State().Apply(&snapshot.SyncResponse{CurrentVersion: 5, MCPServers: []snapshot.WireMCPServer{
 			{Name: "demo", URL: "http://demo/mcp", Description: "Hora y clima"},
-			{Name: "wiki", URL: "http://wiki/mcp"},
+			{Name: "wiki", URL: "http://wiki/mcp", AlwaysOn: true},
 		}}, false)
 		if err != nil {
 			t.Fatal(err)
@@ -334,11 +334,11 @@ func TestMCPServersListsWhatThePolicyAllows(t *testing.T) {
 		}
 		return strings.TrimSpace(w.Body.String())
 	}
-	if got := list(mcpPolicy); got != `{"servers":[{"name":"demo","description":"Hora y clima","all_tools":false}]}` {
+	if got := list(mcpPolicy); got != `{"servers":[{"name":"demo","description":"Hora y clima","all_tools":false,"always_on":false}]}` {
 		t.Errorf("some tools: %s", got)
 	}
 	if got := list(strings.Replace(mcpPolicy, `"demo/hora","demo/clima"`, `"demo/*","wiki/buscar"`, 1)); got !=
-		`{"servers":[{"name":"demo","description":"Hora y clima","all_tools":true},{"name":"wiki","all_tools":false}]}` {
+		`{"servers":[{"name":"demo","description":"Hora y clima","all_tools":true,"always_on":false},{"name":"wiki","all_tools":false,"always_on":true}]}` {
 		t.Errorf("a whole server and one tool: %s", got)
 	}
 	if got := list(allowAll); got != `{"servers":[]}` {
