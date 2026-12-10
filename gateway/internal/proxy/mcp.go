@@ -311,10 +311,24 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 			req.Header[k] = append([]string(nil), vs...)
 		}
 	}
-	creds, err := srv.Credentials(r.Context())
+	// A Google service account acts for the person of the request
+	// (ADR-0026): their email, or the server's mailbox for an agent alone.
+	subject := ""
+	var credErr error
+	if srv.ActsForPeople() {
+		subject, credErr = mcpSubject(snap, srv, key, userID)
+		if credErr == nil && subject == "" && len(calls) > 0 {
+			credErr = errors.New("a call needs a person to act for: an agent alone may call only with the server's mailbox, and it has none")
+		}
+	}
+	creds, err := srv.Credentials(r.Context(), subject)
+	if credErr != nil {
+		err = credErr
+	}
 	if err != nil {
 		// The server's credential could not be had (a GitHub App's token,
-		// ADR-0025): nothing goes to the server.
+		// ADR-0025; a person's from a Google service account, ADR-0026):
+		// nothing goes to the server.
 		h.Log.Warn("mcp credential", "server", name, "err", err)
 		for i, m := range calls {
 			report(name+"/"+m.Params.Name, http.StatusBadGateway, "mcp_credential_unavailable", append(callLabels(m), checks[i].labels...)...)
@@ -403,6 +417,26 @@ type mcpMessage struct {
 const mcpStateless = "2026-07-28"
 
 // statelessMCP: v is a version (YYYY-MM-DD) of 2026-07-28 or later.
+// mcpSubject is whom a Google service account acts for (ADR-0026): the
+// person an application acts for (X-Stratum-User), or the owner of a
+// person's key, by the email the console sent for them; an agent's key
+// alone, the server's mailbox ("" when it has none). A person without an
+// email (not vouched for by the identity provider, or SSO not enforced) is
+// refused, never handed the server's mailbox.
+func mcpSubject(snap *snapshot.Snapshot, srv snapshot.MCPServer, key snapshot.Key, userID string) (string, error) {
+	person := userID
+	if person == "" && !strings.HasPrefix(key.ID, "agent:") {
+		person = key.ID
+	}
+	if person == "" {
+		return srv.GoogleSubject, nil
+	}
+	if e, ok := snap.PersonEmail(person); ok {
+		return e, nil
+	}
+	return "", errors.New("the person has no Google Workspace account in Stratum: someone who signed in with the organization's SSO, of its domains, with SSO enforced and access to applications")
+}
+
 func statelessMCP(v string) bool {
 	if len(v) != 10 || v[4] != '-' || v[7] != '-' {
 		return false

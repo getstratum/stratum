@@ -239,3 +239,102 @@ test('mcp servers with a GitHub App: the key kept encrypted and never shown; gat
   assert.deepEqual([back.status, back.body.server.auth_kind, back.body.server.github_app_id], [200, 'github_app', '1'])
   assert.equal((await call('mcp-servers/[id]', 'DELETE', { as: A.admin, params: { id } })).status, 200)
 })
+
+// A Google service account with domain-wide delegation (ADR-0026, migration 066).
+const saKey = (over = {}) => JSON.stringify({
+  type: 'service_account', project_id: 'acme', private_key_id: 'abcdef0123456789', client_email: 'stratum@acme.iam.gserviceaccount.com',
+  client_id: '1122334455', token_uri: 'https://oauth2.googleapis.com/token',
+  private_key: generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }), ...over,
+})
+const GMAIL = ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.compose']
+
+test('serverFields: a Google service account, its key, scopes and mailbox', () => {
+  const key = saKey()
+  const f = serverFields({ authKind: 'google_sa', googleKey: key, googleScopes: `${GMAIL[1]}\n${GMAIL[0]} ${GMAIL[0]}`, googleSubject: ' Asistente@Acme.com ' })
+  assert.deepEqual([f.authKind, f.googleKey, f.googleScopes, f.googleSubject, f.googleClientEmail, f.googleClientId, f.googleKeyHint],
+    ['google_sa', key, [...GMAIL].sort(), 'asistente@acme.com', 'stratum@acme.iam.gserviceaccount.com', '1122334455', 'abcdef01…'])
+  assert.throws(() => serverFields({ googleKey: '{' }), /JSON/)
+  assert.throws(() => serverFields({ googleKey: saKey({ type: 'authorized_user' }) }), /JSON/)
+  assert.throws(() => serverFields({ googleKey: saKey({ private_key: 'no' }) }), /no se pudo leer/)
+  assert.throws(() => serverFields({ googleKey: saKey({ token_uri: 'http://oauth2.googleapis.com/token' }) }), /https/)
+  assert.throws(() => serverFields({ googleScopes: ['https://evil.example/auth/x'] }), /no es un scope/)
+  assert.throws(() => serverFields({ googleScopes: [] }), /entre 1 y 30/)
+  assert.throws(() => serverFields({ googleSubject: 'nadie' }), /buzón/)
+  assert.throws(() => serverFields({ googleKey: key, secret: 'x' }), /Una credencial a la vez/)
+})
+
+test('mcp servers with a Google service account: the key never shown; gateways get it, and people\'s emails only when SSO vouches for them', { skip }, async () => {
+  const domain = `acme-${A.id.slice(0, 8)}.com`
+  const syncOf = async (since = 0) => {
+    const client = await db.connect()
+    try {
+      return JSON.parse(JSON.stringify(await buildSyncResponse(client, { orgId: A.id, sinceVersion: since, syncIntervalS: 30, decrypt: decryptSecret, warn: () => {} })))
+    } finally { client.release() }
+  }
+  const person = async (name, verified) => (await sql(
+    `INSERT INTO users (org_id, team_id, email, name, role, sso_verified_at) VALUES ($1, $2, $3, $4, 'member', $5) RETURNING id::text AS id`,
+    [A.id, A.team, `${name}@${domain}`, name, verified ? new Date() : null]))[0].id
+  const ana = await person('Ana', true)
+  const beto = await person('beto', false)
+  const emails = (s) => Object.fromEntries(s.people.filter(p => p.email).map(p => [p.id, p.email]))
+  assert.deepEqual(emails(await syncOf()), {}, 'no Google service account: no emails')
+
+  const key = saKey()
+  const base = { url: 'https://gmailmcp.googleapis.com/mcp/v1', authKind: 'google_sa' }
+  assert.equal((await call('mcp-servers', 'POST', { as: A.admin, body: { name: 'gmail', ...base, googleScopes: GMAIL } })).status, 400, 'no key')
+  assert.equal((await call('mcp-servers', 'POST', { as: A.admin, body: { name: 'gmail', url: base.url, googleKey: key, googleScopes: GMAIL } })).status, 400,
+    'a key without authKind google_sa')
+  const created = await call('mcp-servers', 'POST', { as: A.admin, body: { name: 'gmail', ...base, googleKey: key, googleScopes: GMAIL, googleSubject: `buzon@${domain}` } })
+  assert.equal(created.status, 201, JSON.stringify(created.body))
+  const s = created.body.server
+  assert.deepEqual([s.auth_kind, s.google_client_email, s.google_client_id, s.google_subject, s.auth_header, s.google_scopes],
+    ['google_sa', 'stratum@acme.iam.gserviceaccount.com', '1122334455', `buzon@${domain}`, null, [...GMAIL].sort()])
+  assert.equal(JSON.stringify(created.body).includes('PRIVATE KEY'), false)
+  const [{ details }] = await sql(`SELECT details FROM audit_log WHERE org_id = $1 AND action = 'mcp_server.create' AND target_id = 'gmail'`, [A.id])
+  assert.equal(JSON.stringify(details).includes('PRIVATE KEY'), false)
+  const listed = (await call('mcp-servers', 'GET', { as: A.auditor })).body.servers.find(x => x.name === 'gmail')
+  assert.equal(JSON.stringify(listed).includes('PRIVATE KEY'), false)
+
+  let sync = await syncOf()
+  assert.deepEqual(sync.mcp_servers.find(x => x.name === 'gmail'),
+    { name: 'gmail', url: base.url, google_service_account: { key, scopes: [...GMAIL].sort(), subject: `buzon@${domain}` } })
+  assert.deepEqual(emails(sync), {}, 'SSO does not vouch for anyone yet')
+
+  // SSO enforced for the domain: Ana, whom it vouched for, gets her email;
+  // beto, created by hand and never signed in with SSO, does not.
+  const v0 = sync.current_version
+  await sql(`INSERT INTO sso_providers (org_id, kind, issuer, client_id, client_secret_encrypted, domains, enforce)
+             VALUES ($1, 'google', 'https://accounts.google.com', 'c', 'x', $2, true)`, [A.id, [domain]])
+  const { resyncPeople } = await import('../lib/sync.js')
+  await resyncPeople(db, A.id)
+  sync = await syncOf(v0)
+  assert.deepEqual(emails(sync), { [ana]: `ana@${domain}` }, 'a delta sends everyone again, with the emails')
+  assert.ok(sync.people.some(p => p.id === beto && !p.email))
+  // Not enforced: no emails.
+  await sql('UPDATE sso_providers SET enforce = false WHERE org_id = $1', [A.id])
+  assert.deepEqual(emails(await syncOf()), {})
+  await sql('UPDATE sso_providers SET enforce = true WHERE org_id = $1', [A.id])
+  // Without access to applications: revoked, and no email.
+  await sql('UPDATE users SET app_access = false WHERE id = $1', [ana])
+  assert.deepEqual(emails(await syncOf()), {})
+  await sql('UPDATE users SET app_access = true WHERE id = $1', [ana])
+
+  // Turned into a header: the delta takes the emails away.
+  const v1 = (await syncOf()).current_version
+  const toHeader = await call('mcp-servers/[id]', 'PATCH', { as: A.admin, params: { id: s.id }, body: { authKind: 'header' } })
+  assert.deepEqual([toHeader.status, toHeader.body.server.auth_kind, toHeader.body.server.google_scopes, toHeader.body.server.secret_hint],
+    [200, 'header', null, null])
+  sync = await syncOf(v1)
+  assert.ok(sync.people.some(p => p.id === ana && !p.email), 'sent again, without her email')
+  assert.deepEqual(sync.mcp_servers.find(x => x.name === 'gmail'), { name: 'gmail', url: base.url, headers: {} })
+  assert.equal((await call('mcp-servers/[id]', 'PATCH', { as: A.admin, params: { id: s.id }, body: { authKind: 'google_sa', googleScopes: GMAIL } })).status, 400,
+    'back to a service account needs its key again')
+  const back = await call('mcp-servers/[id]', 'PATCH', { as: A.admin, params: { id: s.id }, body: { authKind: 'google_sa', googleKey: key, googleScopes: GMAIL } })
+  assert.deepEqual([back.status, back.body.server.auth_kind, back.body.server.google_subject], [200, 'google_sa', null])
+  // Scopes changed, the key kept.
+  const sc = await call('mcp-servers/[id]', 'PATCH', { as: A.admin, params: { id: s.id }, body: { googleScopes: GMAIL.slice(0, 1) } })
+  assert.deepEqual([sc.status, sc.body.server.google_scopes, sc.body.server.secret_hint], [200, GMAIL.slice(0, 1), back.body.server.secret_hint])
+  assert.equal((await call('mcp-servers/[id]', 'DELETE', { as: A.admin, params: { id: s.id } })).status, 200)
+  assert.deepEqual(emails(await syncOf()), {})
+  await sql('DELETE FROM sso_providers WHERE org_id = $1', [A.id])
+})

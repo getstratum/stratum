@@ -346,6 +346,11 @@ export async function finishSso(db, { state, code, error, browser, fetchImpl = f
     if (created) throw Object.assign(new SsoError('pending', email), result, { email, userId: created, created: true })
   }
   if (!user || !user.is_active) throw Object.assign(new SsoError('unknown_user', email), result, { email })
+  // The provider vouched for this email: a Google service account may act
+  // for them (ADR-0026, lib/sync.js). The first time, gateways hear it.
+  await db.query(
+    `UPDATE users SET sso_verified_at = now(), key_version = nextval('stratum_version_seq')
+      WHERE id = $1 AND sso_verified_at IS NULL`, [user.id])
   return { user, login, email }
 }
 
@@ -370,8 +375,8 @@ export async function createPending(db, orgId, email, claims = {}) {
   if (n >= MAX_PENDING) return null
   const given = typeof claims.name === 'string' ? claims.name.trim().slice(0, 255) : ''
   const { rows: [row] } = await db.query(
-    `INSERT INTO users (org_id, email, name, role, is_active, app_access, approval, approval_at)
-     VALUES ($1, $2, $3, 'member', false, false, 'pending', now())
+    `INSERT INTO users (org_id, email, name, role, is_active, app_access, approval, approval_at, sso_verified_at)
+     VALUES ($1, $2, $3, 'member', false, false, 'pending', now(), now())
      ON CONFLICT DO NOTHING
      RETURNING id::text AS id`,
     [orgId, email, given || email.split('@')[0]])

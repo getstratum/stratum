@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/getstratum/stratum/gateway/internal/ghapp"
+	"github.com/getstratum/stratum/gateway/internal/gsa"
 	"github.com/getstratum/stratum/gateway/internal/guardrail"
 )
 
@@ -90,6 +91,7 @@ type Snapshot struct {
 	policiesByTeam  map[string]Policy
 	providersBySlug map[string][]Provider
 	people          map[string]string // person id → team id; active people only
+	emails          map[string]string // person id → email, for Google service accounts (ADR-0026)
 	models          []WireModel       // the organization's, sorted by provider and id
 	aliases         map[string][]AliasTarget
 	aliasNames      []string // sorted
@@ -124,18 +126,39 @@ type MCPServer struct {
 	// says why the App the console sent could not be used.
 	GitHubApp  *ghapp.App
 	AppProblem string
+	// Google, when its credential is a Google service account with
+	// domain-wide delegation (ADR-0026): it acts for the person of each
+	// request; GoogleSubject is the mailbox it acts for when an agent calls
+	// without one (empty: such calls are refused).
+	Google        *gsa.Account
+	GoogleSubject string
 }
 
-// Credentials are the headers that go to the server: its own, and with a
-// GitHub App the installation token as Authorization: Bearer.
-func (m MCPServer) Credentials(ctx context.Context) (map[string]string, error) {
+// ActsForPeople says the server's credential is a person's: a call needs
+// whom it is for (Credentials' subject).
+func (m MCPServer) ActsForPeople() bool { return m.Google != nil }
+
+// Credentials are the headers that go to the server: its own; with a
+// GitHub App, the installation token as Authorization: Bearer; with a
+// Google service account, subject's access token (an email of the
+// Workspace), or nothing more without one (Google lists tools without it).
+func (m MCPServer) Credentials(ctx context.Context, subject string) (map[string]string, error) {
 	if m.AppProblem != "" {
 		return nil, errors.New(m.AppProblem)
 	}
-	if m.GitHubApp == nil {
+	var tok string
+	var err error
+	switch {
+	case m.Google != nil:
+		if subject == "" {
+			return m.Headers, nil
+		}
+		tok, err = m.Google.Token(ctx, subject)
+	case m.GitHubApp != nil:
+		tok, err = m.GitHubApp.Token(ctx)
+	default:
 		return m.Headers, nil
 	}
-	tok, err := m.GitHubApp.Token(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -207,6 +230,15 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 				srv.GitHubApp = app
 			}
 		}
+		if g := m.GoogleServiceAccount; g != nil {
+			acc, err := gsa.New(g.Key, g.Scopes)
+			if err != nil {
+				srv.AppProblem = "the MCP server's Google service account: " + err.Error()
+			} else {
+				srv.Google = acc
+				srv.GoogleSubject = strings.ToLower(strings.TrimSpace(g.Subject))
+			}
+		}
 		s.mcp[name] = srv
 	}
 
@@ -253,6 +285,12 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 	for id, p := range st.People {
 		if !p.Revoked && p.TeamID != "" {
 			s.people[id] = p.TeamID
+			if e := strings.ToLower(strings.TrimSpace(p.Email)); e != "" {
+				if s.emails == nil {
+					s.emails = map[string]string{}
+				}
+				s.emails[id] = e
+			}
 		}
 	}
 
@@ -324,6 +362,13 @@ func (s *Snapshot) KeyByHash(hash string) (Key, bool) {
 func (s *Snapshot) Person(id string) (teamID string, ok bool) {
 	teamID, ok = s.people[id]
 	return teamID, ok
+}
+
+// PersonEmail returns the email of a person of the directory, sent only for
+// a Google service account to act for them (ADR-0026).
+func (s *Snapshot) PersonEmail(id string) (string, bool) {
+	e, ok := s.emails[id]
+	return e, ok
 }
 
 // Models returns the models the organization can use, sorted. Nil when the

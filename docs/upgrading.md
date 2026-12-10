@@ -42,6 +42,18 @@ Back up the database before you upgrade.
   `POST /api/v1/users/rejections` and the webhook event
   `stratum.user.pending`.
 
+- **An MCP server's credential can be a Google service account**
+  (migration 066, additive;
+  [ADR-0026](adr/0026-mcp-server-credentials-google-service-account.md)),
+  for Google Workspace's MCP servers,
+  acting for the person of each call. Upgrade the gateways before turning
+  one on: older ones send no token and Google refuses their calls. With
+  such a server on and SSO enforced, the people directory sent to gateways
+  carries the email of people the identity provider vouched for; it
+  carries no emails otherwise. Whoever signed in with SSO before counts as
+  vouched for, as the audit log recorded it; anyone else, from their first
+  sign-in with SSO.
+
 ## From 1.1 to 1.2
 
 - **`GET /v1/models` lists custom providers' models.** The control plane

@@ -127,6 +127,21 @@ type WireMCPServer struct {
 	// GitHubApp: the server's credential is a GitHub App's installation
 	// token, which the gateway asks GitHub for (ADR-0025, from 1.1).
 	GitHubApp *WireGitHubApp `json:"github_app,omitempty"`
+	// GoogleServiceAccount: the server's credential is a Google service
+	// account with domain-wide delegation, acting for the person of each
+	// request (ADR-0026, from 1.3).
+	GoogleServiceAccount *WireGoogleServiceAccount `json:"google_service_account,omitempty"`
+}
+
+// WireGoogleServiceAccount is a Google service account's JSON key, the
+// scopes the Workspace administrator delegated to it, and the mailbox it
+// acts for when an agent calls without a person (empty: such calls are
+// refused). The gateway signs a JWT for the person and asks Google for an
+// access token that goes as Authorization: Bearer to the MCP server.
+type WireGoogleServiceAccount struct {
+	Key     string   `json:"key"`
+	Scopes  []string `json:"scopes"`
+	Subject string   `json:"subject,omitempty"`
 }
 
 // WireGitHubApp is a GitHub App installation, with the App's private key:
@@ -194,6 +209,9 @@ type WirePerson struct {
 	TeamID  string `json:"team_id"`
 	Version Int64  `json:"version"`
 	Revoked bool   `json:"revoked"`
+	// Email: only for an organization with a Google service account (ADR-0026),
+	// and only of someone its identity provider vouched for (from 1.3).
+	Email string `json:"email,omitempty"`
 }
 
 // WireMonthUsage is the organization's usage in the current UTC month, per

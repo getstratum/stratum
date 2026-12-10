@@ -2,9 +2,11 @@
  * One MCP server (lib/mcp.js, ADR-0016).
  *
  * PATCH  /api/mcp-servers/:id { description?, url?, authHeader?, secret?, enabled?, authKind?,
- *        githubAppId?, githubInstallationId?, githubApiUrl?, privateKey? } — the name stays:
+ *        githubAppId?, githubInstallationId?, githubApiUrl?, privateKey?,
+ *        googleKey?, googleScopes?, googleSubject? } — the name stays:
  *        agents and policies use it. Moving to authKind header leaves no
- *        credential unless one is sent; to github_app, the App's ids and key.
+ *        credential unless one is sent; to github_app, the App's ids and key;
+ *        to google_sa, the service account's key and scopes.
  * DELETE /api/mcp-servers/:id — refused while a policy allows it
  */
 export const dynamic = 'force-dynamic'
@@ -12,6 +14,7 @@ import { route, readJson, json, badRequest, notFound, conflict } from '../../../
 import { audit } from '../../../../lib/audit.js'
 import { secretHint } from '../../../../lib/secrets.js'
 import { serverFields } from '../../../../lib/mcp.js'
+import { resyncPeople } from '../../../../lib/sync.js'
 import { COLUMNS, encrypt } from '../route.js'
 import { L } from '../../../../lib/i18n.js'
 
@@ -26,48 +29,76 @@ export const PATCH = route('providers.manage', async (req, { session, db, params
   if (body.name !== undefined) throw badRequest(L('El nombre no cambia: lo usan los agentes y las políticas. Crea otro servidor.'))
   const f = serverFields(body)
   const { rows: [now] } = await db.query(
-    'SELECT auth_kind, auth_header, secret_hint, github_app_id, github_installation_id FROM mcp_servers WHERE id = $1 AND org_id = $2',
+    `SELECT auth_kind, auth_header, secret_hint, github_app_id, github_installation_id, google_scopes, enabled
+       FROM mcp_servers WHERE id = $1 AND org_id = $2`,
     [id, session.orgId])
   if (!now) throw notFound(L('Servidor MCP no encontrado.'))
   const kind = f.authKind ?? now.auth_kind
-  const wasApp = now.auth_kind === 'github_app'
+  const was = now.auth_kind
+  const moved = kind !== was
 
   const sets = ['updated_by = $3', 'updated_at = now()']
   const values = [id, session.orgId, session.email]
   const put = (col, v) => { values.push(v); sets.push(`${col} = $${values.length}`) }
+  // What another kind of credential leaves behind goes when the kind changes.
+  const clearApp = () => { for (const col of ['github_app_id', 'github_installation_id', 'github_api_url']) put(col, null) }
+  const clearGoogle = () => { for (const col of ['google_scopes', 'google_subject', 'google_client_email', 'google_client_id']) put(col, null) }
   if ('description' in f) put('description', f.description)
   if ('url' in f) put('url', f.url)
   if ('enabled' in f) put('enabled', f.enabled)
+  if (kind !== 'github_app' && (f.githubAppId || f.githubInstallationId || f.privateKey)) {
+    throw badRequest(L('La clave privada es de una GitHub App: authKind github_app.'))
+  }
+  if (kind !== 'google_sa' && (f.googleKey || f.googleScopes || f.googleSubject)) {
+    throw badRequest(L('La clave y los scopes son de una cuenta de servicio de Google: authKind google_sa.'))
+  }
   if (kind === 'github_app') {
     // A GitHub App (ADR-0025): its ids and its key; a key kept stays.
     if ('secret' in f || 'authHeader' in f) throw badRequest(L('Con una GitHub App la credencial es su clave privada, no un encabezado.'))
     const appId = f.githubAppId ?? now.github_app_id
     const inst = f.githubInstallationId ?? now.github_installation_id
-    if (!appId || !inst || !(f.privateKey || (wasApp && now.secret_hint))) throw badRequest(L('Una GitHub App necesita su ID, el de la instalación y la clave privada.'))
-    if (!wasApp) { put('auth_kind', 'github_app'); put('auth_header', null) }
+    if (!appId || !inst || !(f.privateKey || (!moved && now.secret_hint))) throw badRequest(L('Una GitHub App necesita su ID, el de la instalación y la clave privada.'))
+    if (moved) { put('auth_kind', 'github_app'); put('auth_header', null); clearGoogle() }
     put('github_app_id', appId)
     put('github_installation_id', inst)
     if ('githubApiUrl' in f) put('github_api_url', f.githubApiUrl)
     if (f.privateKey) { put('secret_encrypted', encrypt(f.privateKey)); put('secret_hint', f.privateKeyHint) }
+  } else if (kind === 'google_sa') {
+    // A Google service account (ADR-0026): its key and scopes; a key kept stays.
+    if ('secret' in f || 'authHeader' in f) throw badRequest(L('Con una cuenta de servicio de Google la credencial es su clave, no un encabezado.'))
+    const scopes = f.googleScopes ?? (moved ? null : now.google_scopes)
+    if (!scopes?.length || !(f.googleKey || (!moved && now.secret_hint))) {
+      throw badRequest(L('Una cuenta de servicio de Google necesita su clave (JSON) y los scopes delegados.'))
+    }
+    if (moved) { put('auth_kind', 'google_sa'); put('auth_header', null); clearApp() }
+    put('google_scopes', scopes)
+    if ('googleSubject' in f) put('google_subject', f.googleSubject)
+    if (f.googleKey) {
+      put('secret_encrypted', encrypt(f.googleKey)); put('secret_hint', f.googleKeyHint)
+      put('google_client_email', f.googleClientEmail); put('google_client_id', f.googleClientId)
+    }
   } else {
-    if (f.privateKey) throw badRequest(L('La clave privada es de una GitHub App: authKind github_app.'))
-    // From a GitHub App to a header: its key goes, unless a value comes.
-    const header = 'authHeader' in f ? f.authHeader : wasApp ? null : now.auth_header
-    const kept = 'secret' in f ? false : wasApp ? false : Boolean(now.secret_hint)
+    // From an App or a service account to a header: its key goes, unless a value comes.
+    const header = 'authHeader' in f ? f.authHeader : moved ? null : now.auth_header
+    const kept = 'secret' in f ? false : moved ? false : Boolean(now.secret_hint)
     if ((f.secret || kept) && !header) throw badRequest(L('Indica en qué encabezado va la credencial.'))
-    if (wasApp) {
+    if (moved) {
       put('auth_kind', 'header')
-      for (const col of ['github_app_id', 'github_installation_id', 'github_api_url']) put(col, null)
+      clearApp()
+      clearGoogle()
       if (!('secret' in f)) { put('secret_encrypted', null); put('secret_hint', null) }
     }
-    if ('authHeader' in f || wasApp) put('auth_header', header)
+    if ('authHeader' in f || moved) put('auth_header', header)
     if ('secret' in f) { put('secret_encrypted', f.secret ? encrypt(f.secret) : null); put('secret_hint', secretHint(f.secret)) }
   }
   const { rows: [row] } = await db.query(
     `UPDATE mcp_servers SET ${sets.join(', ')} WHERE id = $1 AND org_id = $2 RETURNING ${COLUMNS}`, values)
-  const { secret, privateKey, privateKeyHint, ...details } = f
+  // Whether gateways get people's emails may have changed (ADR-0026).
+  if (was === 'google_sa' || kind === 'google_sa') await resyncPeople(db, session.orgId, { always: true })
+  const { secret, privateKey, privateKeyHint, googleKey, googleKeyHint, googleClientEmail, googleClientId, ...details } = f
   await audit(db, { req, session, action: 'mcp_server.update', targetType: 'mcp_server', targetId: row.name,
-    details: { ...details, ...('secret' in f ? { secret: secret ? 'changed' : 'removed' } : {}), ...(privateKey ? { key: privateKeyHint } : {}) } })
+    details: { ...details, ...('secret' in f ? { secret: secret ? 'changed' : 'removed' } : {}), ...(privateKey ? { key: privateKeyHint } : {}),
+      ...(googleKey ? { key: googleKeyHint, serviceAccount: googleClientEmail } : {}) } })
   return json({ server: row })
 })
 
@@ -80,7 +111,8 @@ export const DELETE = route('providers.manage', async (req, { session, db, param
      WHERE org_id = $1 AND EXISTS (SELECT 1 FROM unnest(mcp_tools) t WHERE t LIKE $2 || '/%')
      ORDER BY name`, [session.orgId, s.name])
   if (using.length) throw conflict(L('Lo permiten las políticas {v1}. Quítalo de ellas primero.', { v1: using.map(p => p.name).join(', ') }))
-  await db.query('DELETE FROM mcp_servers WHERE id = $1 AND org_id = $2', [id, session.orgId])
+  const { rows: [gone] } = await db.query('DELETE FROM mcp_servers WHERE id = $1 AND org_id = $2 RETURNING auth_kind', [id, session.orgId])
+  if (gone?.auth_kind === 'google_sa') await resyncPeople(db, session.orgId, { always: true })
   await audit(db, { req, session, action: 'mcp_server.delete', targetType: 'mcp_server', targetId: s.name })
   return json({ ok: true })
 })

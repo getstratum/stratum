@@ -5691,9 +5691,10 @@
             "type": "string",
             "enum": [
               "header",
-              "github_app"
+              "github_app",
+              "google_sa"
             ],
-            "description": "header: one header and its value; github_app: a GitHub App's installation token, asked for by the gateways (ADR-0025)."
+            "description": "header: one header and its value; github_app: a GitHub App's installation token, asked for by the gateways (ADR-0025); google_sa: a Google service account with domain-wide delegation, acting for the person of each request (ADR-0026)."
           },
           "auth_header": {
             "type": [
@@ -5719,6 +5720,37 @@
               "null"
             ],
             "description": "GitHub Enterprise Server's API; null, github.com."
+          },
+          "google_scopes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "google_sa: the scopes delegated to the service account."
+          },
+          "google_subject": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "google_sa: the mailbox an agent alone acts as; null, such calls are refused."
+          },
+          "google_client_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "google_sa: the service account."
+          },
+          "google_client_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "google_sa: its client ID, the one authorized for domain-wide delegation in the Google Admin console."
           },
           "secret_hint": {
             "type": [

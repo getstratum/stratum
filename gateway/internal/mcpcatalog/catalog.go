@@ -154,6 +154,9 @@ func fingerprint(servers []snapshot.MCPServer) string {
 		for _, k := range keys {
 			fmt.Fprintf(h, "%s=%s\x00", k, s.Headers[k])
 		}
+		if s.Google != nil {
+			fmt.Fprintf(h, "google=%s\x00", s.Google.Fingerprint())
+		}
 		if s.GitHubApp != nil {
 			fmt.Fprintf(h, "app=%s\x00", s.GitHubApp.Fingerprint())
 		}
@@ -374,7 +377,9 @@ func (ss *session) request(ctx context.Context, method, rpcMethod string, body [
 	if ss.id != "" {
 		req.Header.Set("Mcp-Session-Id", ss.id)
 	}
-	creds, err := ss.srv.Credentials(ctx)
+	// A Google service account acts for people: the catalog has none, and
+	// Google lists tools without a token (ADR-0026).
+	creds, err := ss.srv.Credentials(ctx, "")
 	if err != nil {
 		return nil, err
 	}

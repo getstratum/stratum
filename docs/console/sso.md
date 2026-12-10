@@ -78,6 +78,14 @@ and signs in is created there, and does not get in yet:
 Combined with **Exigir SSO**, the provider decides who may ask and an
 administrator who gets in, without creating anyone beforehand.
 
+## Google Workspace's MCP servers
+
+With SSO enforced, an MCP server whose credential is a Google service
+account acts for each person as themselves: their Gmail, Drive and
+Calendar ([providers and gateways](providers-and-gateways.md#mcp-tools-adr-0016),
+ADR-0026). Gateways get the email of people this provider vouched for (they
+signed in with it at least once), and only while SSO is enforced.
+
 ## Other providers (OpenID Connect)
 
 **Ingreso con SSO** → *Otro proveedor*: the issuer (its configuration must
