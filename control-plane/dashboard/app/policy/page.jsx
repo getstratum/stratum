@@ -23,6 +23,12 @@ function McpTools({ server, tools, onChange }) {
   const [text, setText] = useState(mine.filter(t => t !== `${prefix}*`).map(t => t.slice(prefix.length)).join(', '))
   const others = tools.filter(t => !t.startsWith(prefix))
   const names = v => v.split(/[\s,]+/).map(x => x.trim()).filter(Boolean).map(x => prefix + x)
+  // What a gateway last saw the server offer (Herramientas MCP): a name
+  // typed that it does not offer is allowed and never called, so it is
+  // pointed out, not refused (the list can be older than the server).
+  const offered = s => (Array.isArray(s.tools) && s.tools.length && s.tools_at && !s.tools_error ? s.tools.map(t => t?.name).filter(Boolean) : null)
+  const known = offered(server)
+  const unknown = known && mode === 'some' ? names(text).map(n => n.slice(prefix.length)).filter(n => !known.includes(n)) : []
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="mcp-tools">
       <span className="font-mono text-sm text-strong min-w-[140px]">/mcp/{server.name}</span>
@@ -39,7 +45,16 @@ function McpTools({ server, tools, onChange }) {
       {mode === 'some' && (
         <input aria-label={L('Herramientas permitidas de {name}', { name: server.name })} value={text} placeholder={L('buscar, crear_ticket')}
                onChange={e => { setText(e.target.value); onChange([...others, ...names(e.target.value)]) }}
+               aria-describedby={unknown.length ? `mcp-unknown-${server.name}` : undefined}
                className="flex-1 min-w-[180px] bg-card border border-border-strong rounded-md px-3 h-9 text-sm text-strong placeholder-subtle" />
+      )}
+      {unknown.length > 0 && (
+        <p id={`mcp-unknown-${server.name}`} role="status" className="basis-full text-xs text-warn" data-testid="mcp-tools-unknown">
+          {unknown.length === 1
+            ? L('{name} no está entre las herramientas que ofrece el servidor: revisa el nombre.', { name: unknown[0] })
+            : L('{names} no están entre las herramientas que ofrece el servidor: revisa los nombres.', { names: unknown.join(', ') })}
+          {' '}{L('Ofrece: {tools}.', { tools: known.slice(0, 15).join(', ') + (known.length > 15 ? '…' : '') })}
+        </p>
       )}
     </div>
   )

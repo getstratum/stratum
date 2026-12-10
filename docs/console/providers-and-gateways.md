@@ -155,7 +155,11 @@ console's own changes mean for an organization:
   dialog): per server, none, every tool, or only the ones named. With none,
   the gateway refuses the server (403). A tool not allowed is left out of
   the tool list, and calling it gets a tool result with an error, which the
-  agent's model reads; nothing reaches the server.
+  agent's model reads; nothing reaches the server. Once a gateway has
+  reported the server's tools, a name typed in *Solo estas* that the
+  server does not offer is pointed out under the field, with the ones it
+  offers: a typo (`push_files.`) would otherwise allow nothing, silently.
+  It is not refused, since the list can be older than the server.
 - Every tool call is in Requests (provider `mcp`, model `server/tool`,
   label `mcp`), refused ones too, and so is a team refused a server it may
   not use (model `server`).
