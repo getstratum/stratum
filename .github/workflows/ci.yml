@@ -611,7 +611,14 @@ jobs:
         working-directory: deploy/gcp/terraform
         run: |
           terraform fmt -check -recursive
-          terraform init -backend=false -input=false
+          # The providers come from registry.terraform.io, which sometimes
+          # times out from the runners: a few tries before failing the job.
+          for i in 1 2 3; do
+            terraform init -backend=false -input=false && break
+            [ "$i" = 3 ] && exit 1
+            echo "::warning::terraform init failed (try $i of 3); again in $((i * 20)) s"
+            sleep $((i * 20))
+          done
           terraform validate
       - name: shellcheck
         run: shellcheck -x -S warning deploy/gcp/scripts/*.sh
