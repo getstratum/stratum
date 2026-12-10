@@ -5,6 +5,7 @@ import { hashPassword, passwordProblem } from '../../../lib/password.js'
 import { USER_COLUMNS, newApiKey, validEmail } from '../../../lib/users.js'
 import { audit } from '../../../lib/audit.js'
 import { withRoom } from '../../../lib/org-limits.js'
+import { PENDING_DAYS } from '../../../lib/sso.js'
 import { L } from '../../../lib/i18n.js'
 
 export const GET = route('users.read', async (req, { session, db }) => {
@@ -14,6 +15,8 @@ export const GET = route('users.read', async (req, { session, db }) => {
        FROM users u
        LEFT JOIN teams t ON t.id = u.team_id
       WHERE u.org_id = $1 ${team ? 'AND u.team_id = $2' : ''}
+        -- An approval nobody gave in time is forgotten (lib/sso.js).
+        AND NOT (u.approval IS NOT DISTINCT FROM 'pending' AND u.approval_at < now() - make_interval(days => ${PENDING_DAYS}))
       ORDER BY u.created_at DESC`,
     team ? [session.orgId, session.teamId] : [session.orgId])
   return json(rows)

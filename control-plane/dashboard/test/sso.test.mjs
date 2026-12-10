@@ -222,6 +222,49 @@ test('a sign-in round trip: PKCE, nonce, the browser half of the state, and only
   assert.equal(chose.user.id, O.owner, 'asked to sign in again, the account chosen there')
 })
 
+test('with provision pending, someone new waits for approval: created once, inactive, without a team', { skip }, async () => {
+  sso.resetSsoCache()
+  await sql(`UPDATE sso_providers SET provision = 'pending' WHERE org_id = $1`, [O.id])
+  const round = async (email, extra = {}) => {
+    const s = await sso.startSso(db, { email, fetchImpl: fakeFetch })
+    const q = new URL(s.redirect).searchParams
+    idToken = () => jwt(claims({ email, nonce: q.get('nonce'), ...extra }))
+    return sso.finishSso(db, { state: q.get('state'), code: 'c', browser: s.browser, fetchImpl: fakeFetch })
+  }
+  try {
+    const email = `nuevo@${O.domain}`
+    const first = await refuses(round(email, { name: 'Nuevo Pérez' }), 'pending')
+    assert.equal(first.created, true)
+    const [u] = await sql('SELECT id::text AS id, name, role, team_id, is_active, app_access, approval FROM users WHERE email = $1', [email])
+    assert.deepEqual(u, { id: first.userId, name: 'Nuevo Pérez', role: 'member', team_id: null, is_active: false, app_access: false, approval: 'pending' })
+    // Again: still waiting, not created twice.
+    const second = await refuses(round(email), 'pending')
+    assert.equal(second.created, undefined)
+    assert.equal(second.userId, first.userId)
+    // Rejected: told so.
+    await sql(`UPDATE users SET approval = 'rejected' WHERE id = $1`, [first.userId])
+    await refuses(round(email), 'rejected')
+    // Approved (POST /api/users/approvals): in.
+    await sql(`UPDATE users SET approval = NULL, is_active = true, team_id = (SELECT team_id FROM users WHERE id = $2) WHERE id = $1`, [first.userId, O.ana])
+    assert.equal((await round(email)).user.id, first.userId)
+    // Someone deactivated by hand stays out: no approval for them.
+    await sql('UPDATE users SET is_active = false WHERE id = $1', [first.userId])
+    await refuses(round(email), 'unknown_user')
+
+    // A full list of people waiting: no one else is added; old ones are forgotten.
+    const many = Array.from({ length: sso.MAX_PENDING }, (_, i) => `w${i}@${O.domain}`)
+    await sql(`INSERT INTO users (org_id, email, name, role, is_active, app_access, approval, approval_at)
+               SELECT $1, e, e, 'member', false, false, 'pending', now() FROM unnest($2::text[]) e`, [O.id, many])
+    assert.equal(await sso.createPending(db, O.id, `uno-mas@${O.domain}`), null, 'the list is full')
+    await sql(`UPDATE users SET approval_at = now() - interval '40 days' WHERE email = $1`, [many[0]])
+    assert.ok(await sso.createPending(db, O.id, `uno-mas@${O.domain}`), 'an old one made room')
+    assert.equal((await sql('SELECT count(*)::int AS n FROM users WHERE email = $1', [many[0]]))[0].n, 0, 'forgotten')
+  } finally {
+    await sql(`UPDATE sso_providers SET provision = 'none' WHERE org_id = $1`, [O.id])
+    await sql(`DELETE FROM users WHERE org_id = $1 AND (approval IS NOT NULL OR email LIKE 'nuevo@%' OR email LIKE 'uno-mas@%')`, [O.id])
+  }
+})
+
 test('public email domains: refused, except on a console that runs on this machine', () => {
   const env = (url) => ({ STRATUM_CONSOLE_URL: url })
   assert.deepEqual(sso.refusedPublicDomains(['acme.com', 'gmail.com', 'Outlook.com'.toLowerCase()], env('https://stratum.acme.com')), ['gmail.com', 'outlook.com'])

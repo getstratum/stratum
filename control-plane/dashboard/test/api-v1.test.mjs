@@ -392,6 +392,22 @@ test('people, alerts and model routes', { skip }, async () => {
   assert.equal((await v1('DELETE', `/users/${u.body.id}/key`, { token })).status, 204)
   assert.equal((await v1('GET', `/users/${u.body.id}`, { token })).body.has_api_key, false)
 
+  // People who signed in with SSO and wait for approval (migration 065).
+  const { createPending } = await import('../lib/sso.js')
+  const waiting = []
+  for (const n of ['ana', 'beto', 'cata']) waiting.push(await createPending(db, A.id, `${n}-${A.id.slice(0, 8)}@example.com`, { name: n }))
+  const listed = await v1('GET', '/users?limit=100', { token })
+  assert.equal(listed.body.data.find(x => x.id === waiting[0]).approval, 'pending')
+  assert.equal((await v1('POST', '/users/approvals', { token, body: { ids: waiting.slice(0, 2) } })).status, 400, 'a team is a must')
+  const approved = await v1('POST', '/users/approvals', { token, body: { ids: waiting.slice(0, 2), team_id: A.team } })
+  assert.equal(approved.status, 200, JSON.stringify(approved.body))
+  assert.deepEqual(approved.body.users.map(x => [x.is_active, x.approval, x.team_id]), [[true, null, A.team], [true, null, A.team]])
+  const rejected = await v1('POST', '/users/rejections', { token, body: { ids: [waiting[2]], reason: 'no es de acá' } })
+  assert.equal(rejected.status, 200, JSON.stringify(rejected.body))
+  assert.equal(rejected.body.users[0].approval, 'rejected')
+  assert.equal((await v1('POST', '/users/rejections', { token, body: { ids: [waiting[0]] } })).status, 409, 'no longer waiting')
+  assert.equal((await v1('PATCH', `/users/${waiting[2]}`, { token, body: { is_active: true } })).status, 409, 'approved with a team, not turned on')
+
   const al = await v1('POST', '/alerts', { token, body: { team_id: A.team, alert_type: 'quota', threshold_pct: 80, channel: 'email', destination: 'ops@example.com' } })
   assert.equal(al.status, 201, JSON.stringify(al.body))
   const tag = (await v1('GET', `/alerts/${al.body.id}`, { token })).headers.get('etag')

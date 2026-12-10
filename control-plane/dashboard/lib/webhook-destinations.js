@@ -36,10 +36,10 @@ const ENDPOINT = {
 export const endpoint = (format, region = 'us') => ENDPOINT[format]?.[region] ?? null
 
 // What is not for a paging tool or a channel: one request per audit entry
-// is a SIEM's job; people created or deactivated are not incidents.
+// is a SIEM's job; people created, waiting or deactivated are not incidents.
 const NOT_FOR = {
-  pagerduty: new Set(['stratum.audit.entry', 'stratum.user.created', 'stratum.user.deactivated']),
-  opsgenie: new Set(['stratum.audit.entry', 'stratum.user.created', 'stratum.user.deactivated']),
+  pagerduty: new Set(['stratum.audit.entry', 'stratum.user.created', 'stratum.user.pending', 'stratum.user.deactivated']),
+  opsgenie: new Set(['stratum.audit.entry', 'stratum.user.created', 'stratum.user.pending', 'stratum.user.deactivated']),
   teams: new Set(['stratum.audit.entry']),
 }
 export const eventAllowed = (format, type) => !NOT_FOR[format]?.has(type)
@@ -154,6 +154,8 @@ export function describe(event, { locale = 'es' } = {}) {
       }
     case 'stratum.user.created':
       return { title: L('Se dio de alta a {email}', { email: d.email ?? d.user_id }), severity: 'info', key: null, facts: [[L('Por'), d.by]], path: '/users' }
+    case 'stratum.user.pending':
+      return { title: L('{email} entró con SSO y espera aprobación', { email: d.email ?? d.user_id }), severity: 'info', key: null, facts: [], path: '/users' }
     case 'stratum.user.deactivated':
       return { title: L('Se desactivó a {email}', { email: d.email ?? d.user_id }), severity: 'info', key: null, facts: [[L('Por'), d.by]], path: '/users' }
     case 'stratum.audit.entry':

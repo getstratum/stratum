@@ -4,7 +4,12 @@
  * GET    /api/sso → { provider: {...} | null, callbackUrl }
  * PUT    /api/sso  { kind: "google" | "oidc", issuer? (oidc), clientId,
  *                    clientSecret? (kept when omitted), domains: [...],
- *                    enforce?, enabled? } → the provider (Owner)
+ *                    enforce?, enabled?, provision?: "none" | "pending" }
+ *                  → the provider (Owner)
+ *
+ * provision "pending" (migration 065): someone of those domains who is not
+ * in Users yet and signs in is created waiting for approval, without a team
+ * (POST /api/users/approvals); "none": only people already created get in.
  * DELETE /api/sso → removed: everyone signs in with their password again
  *
  * Saving checks the provider's discovery document, so a typo in the
@@ -19,7 +24,7 @@ import { L } from '../../../lib/i18n.js'
 
 const shape = (r) => r && ({
   kind: r.kind, issuer: r.issuer, clientId: r.client_id, clientSecretHint: secretHint(decryptSecret(r.client_secret_encrypted)),
-  domains: r.domains, enforce: r.enforce, enabled: r.enabled, updatedAt: r.updated_at,
+  domains: r.domains, enforce: r.enforce, enabled: r.enabled, provision: r.provision ?? 'none', updatedAt: r.updated_at,
 })
 
 export const GET = route('sso.read', async (req, { session, db }) => {
@@ -42,6 +47,9 @@ export const PUT = route('sso.manage', async (req, { session, db }) => {
   }
   for (const k of ['enforce', 'enabled']) {
     if (body[k] !== undefined && typeof body[k] !== 'boolean') throw badRequest(L('{k} tiene que ser true o false.', { k }))
+  }
+  if (body.provision !== undefined && !['none', 'pending'].includes(body.provision)) {
+    throw badRequest(L('provision tiene que ser none o pending.'))
   }
   const { rows: [current] } = await db.query('SELECT * FROM sso_providers WHERE org_id = $1', [session.orgId])
   let secret = typeof body.clientSecret === 'string' ? body.clientSecret.trim() : ''
@@ -67,15 +75,16 @@ export const PUT = route('sso.manage', async (req, { session, db }) => {
 
   const enc = secret ? encryptSecret(secret) : current.client_secret_encrypted
   const { rows: [r] } = await db.query(
-    `INSERT INTO sso_providers (org_id, kind, issuer, client_id, client_secret_encrypted, domains, enforce, enabled)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    `INSERT INTO sso_providers (org_id, kind, issuer, client_id, client_secret_encrypted, domains, enforce, enabled, provision)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      ON CONFLICT (org_id) DO UPDATE SET kind = EXCLUDED.kind, issuer = EXCLUDED.issuer, client_id = EXCLUDED.client_id,
        client_secret_encrypted = EXCLUDED.client_secret_encrypted, domains = EXCLUDED.domains,
-       enforce = EXCLUDED.enforce, enabled = EXCLUDED.enabled, updated_at = now()
+       enforce = EXCLUDED.enforce, enabled = EXCLUDED.enabled, provision = EXCLUDED.provision, updated_at = now()
      RETURNING *`,
-    [session.orgId, kind, iss, clientId, enc, domains, body.enforce ?? current?.enforce ?? false, body.enabled ?? current?.enabled ?? true])
+    [session.orgId, kind, iss, clientId, enc, domains, body.enforce ?? current?.enforce ?? false, body.enabled ?? current?.enabled ?? true,
+      body.provision ?? current?.provision ?? 'none'])
   await audit(db, { req, session, action: 'sso.update', targetType: 'sso_provider', targetId: session.orgId,
-    details: { kind, issuer: iss, domains, enforce: r.enforce, enabled: r.enabled, secretChanged: Boolean(secret), people: n } })
+    details: { kind, issuer: iss, domains, enforce: r.enforce, enabled: r.enabled, provision: r.provision, secretChanged: Boolean(secret), people: n } })
   secret = ''
   return json({ provider: shape(r), callbackUrl: callbackUrl() })
 })
