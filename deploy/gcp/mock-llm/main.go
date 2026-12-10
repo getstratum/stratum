@@ -3,7 +3,9 @@
 // and token usage, so tests exercise the gateway end to end without paying
 // a real provider.
 //
-//	POST /v1/chat/completions   non-streamed or streamed (SSE)
+//	POST /v1/chat/completions   non-streamed or streamed (SSE); with tools,
+//	                            [usa server/tool] in a message calls that
+//	                            tool (tools.go)
 //	POST /mcp                   a small MCP server (mcp.go)
 //	GET  /healthz
 //
@@ -92,6 +94,11 @@ type request struct {
 	Messages            []json.RawMessage `json:"messages"`
 	MaxTokens           int               `json:"max_tokens"`
 	MaxCompletionTokens int               `json:"max_completion_tokens"`
+	Tools               []struct {
+		Function struct {
+			Name string `json:"name"`
+		} `json:"function"`
+	} `json:"tools"`
 }
 
 // tokens returns the prompt and completion tokens a response reports.
@@ -134,6 +141,16 @@ func (c config) chat(w http.ResponseWriter, r *http.Request) {
 	}
 	pt, ct := c.tokens(req)
 	usage := map[string]int{"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": pt + ct}
+
+	// A tool to call, or an answer from what one returned (tools.go).
+	names := make([]string, 0, len(req.Tools))
+	for _, t := range req.Tools {
+		names = append(names, t.Function.Name)
+	}
+	if call, text, ok := decide(req.Messages, names); ok {
+		toolStep(w, req, id, created, usage, call, text)
+		return
+	}
 
 	if !req.Stream {
 		w.Header().Set("Content-Type", "application/json")
@@ -205,4 +222,51 @@ func envInt(k string, def int) int {
 
 func envMillis(k string, def int) time.Duration {
 	return time.Duration(envInt(k, def)) * time.Millisecond
+}
+
+// toolStep answers one step of a model with tools: a call, or a text.
+func toolStep(w http.ResponseWriter, req request, id string, created int64, usage map[string]int, call *toolCall, text string) {
+	finish := "stop"
+	message := map[string]any{"role": "assistant", "content": text}
+	var calls []any
+	if call != nil {
+		finish = "tool_calls"
+		calls = []any{map[string]any{"id": "call_" + id, "type": "function",
+			"function": map[string]string{"name": call.Name, "arguments": call.Arguments}}}
+		message = map[string]any{"role": "assistant", "content": nil, "tool_calls": calls}
+	}
+	if !req.Stream {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{
+			"id": id, "object": "chat.completion", "created": created, "model": req.Model,
+			"choices": []any{map[string]any{"index": 0, "finish_reason": finish, "message": message}},
+			"usage":   usage,
+		})
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	fl, _ := w.(http.Flusher)
+	send := func(delta map[string]any, finish any) {
+		b, _ := json.Marshal(map[string]any{"id": id, "object": "chat.completion.chunk", "created": created, "model": req.Model,
+			"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}}})
+		fmt.Fprintf(w, "data: %s\n\n", b)
+		if fl != nil {
+			fl.Flush()
+		}
+	}
+	send(map[string]any{"role": "assistant"}, nil)
+	if call != nil {
+		tc := calls[0].(map[string]any)
+		send(map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": tc["id"], "type": "function",
+			"function": map[string]string{"name": call.Name, "arguments": call.Arguments}}}}, nil)
+	} else {
+		send(map[string]any{"content": text}, nil)
+	}
+	send(map[string]any{}, finish)
+	b, _ := json.Marshal(map[string]any{"id": id, "object": "chat.completion.chunk", "created": created, "model": req.Model, "choices": []any{}, "usage": usage})
+	fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", b)
+	if fl != nil {
+		fl.Flush()
+	}
 }
