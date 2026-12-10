@@ -636,6 +636,22 @@ test('mcp: a server kept in the console, its tools as the policy allows, through
   const refused = await rpc({ id: 3, method: 'tools/call', params: { name: 'borrar_todo', arguments: {} } })
   expect([refused.status, refused.body.result.isError]).toEqual([200, true])
 
+  // Once a gateway reported what the server offers, a name it does not
+  // offer is pointed out in the policy (a typo would allow nothing).
+  await eventually(async () => {
+    const s = ((await api('GET', '/api/mcp-servers')).body?.servers ?? []).find((x) => x.name === name)
+    return s?.tools_at ? 'reported' : 'not yet'
+  }, 'reported', SYNC_MS, "the server's tools, from a gateway")
+  await page.goto('/policy')
+  await card.getByRole('button', { name: 'Editar' }).click()
+  const p2 = dialog('Editar política')
+  await p2.getByLabel(`Herramientas permitidas de ${name}`).fill('hora, push_files.')
+  await expect(p2.getByTestId('mcp-tools-unknown')).toContainText('push_files.')
+  await expect(p2.getByTestId('mcp-tools-unknown')).toContainText('clima')
+  await p2.getByLabel(`Herramientas permitidas de ${name}`).fill('hora, clima')
+  await expect(p2.getByTestId('mcp-tools-unknown')).toHaveCount(0)
+  await p2.getByRole('button', { name: 'Cancelar' }).click()
+
   // In use by a policy: not deleted. Then back as it was.
   await page.goto('/mcp')
   await page.getByRole('button', { name: `Borrar ${name}` }).click()
