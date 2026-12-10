@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.3.0](https://github.com/getstratum/stratum/compare/v1.2.0...v1.3.0) (2026-12-10)
+
+
+### Features
+
+* an MCP server can be always available in applications ([#225](https://github.com/getstratum/stratum/issues/225)) ([86dc741](https://github.com/getstratum/stratum/commit/86dc7417c58396358b107209327fa358b594a00e))
+* an MCP server's credential can be a Google service account acti… ([#224](https://github.com/getstratum/stratum/issues/224)) ([5d9b960](https://github.com/getstratum/stratum/commit/5d9b960cc2b143a8963f0ead2aadb8eeb3760aab))
+* **console:** a policy points out MCP tool names the server does not offer ([#222](https://github.com/getstratum/stratum/issues/222)) ([12e01e1](https://github.com/getstratum/stratum/commit/12e01e10ec245587958e251f635577d7171fe1b5))
+* **console:** Agentes hides the deactivated agents until asked ([#215](https://github.com/getstratum/stratum/issues/215)) ([f009f1d](https://github.com/getstratum/stratum/commit/f009f1d3f1f4715e0a4bb7976fc15bff48d3f636))
+* **console:** MCP tool calls in their own tab of Consumo, not among models ([#217](https://github.com/getstratum/stratum/issues/217)) ([369f10c](https://github.com/getstratum/stratum/commit/369f10c988bd35fb1032d02491a60c7e079297f9))
+* **console:** people who sign in with SSO can wait for an admin's approval ([#223](https://github.com/getstratum/stratum/issues/223)) ([9ef876e](https://github.com/getstratum/stratum/commit/9ef876ed2b7bb92855662da437397d99244e48ce))
+* **mock-llm:** a model that calls tools, for tests of applications with tools ([#227](https://github.com/getstratum/stratum/issues/227)) ([0232b80](https://github.com/getstratum/stratum/commit/0232b805f600f2990056fc30ac449aaaa1095e9c))
+
+
+### Bug Fixes
+
+* **console:** Inicio and the usage report leave MCP tool calls out of models ([#218](https://github.com/getstratum/stratum/issues/218)) ([5053b53](https://github.com/getstratum/stratum/commit/5053b53e4080ea192a859eb3e26cf092c40aa262))
+* **console:** SSO asks the provider again when it answers for someone else ([#219](https://github.com/getstratum/stratum/issues/219)) ([754b4ef](https://github.com/getstratum/stratum/commit/754b4ef9ce08db3f65fa0e677bfb900e05addc63))
+* **deps:** 1 actualización de dependencias ([7e461e6](https://github.com/getstratum/stratum/commit/7e461e61522155cf188b73df3452ce86b97d9961))
+
 ## [1.2.0](https://github.com/getstratum/stratum/compare/v1.1.0...v1.2.0) (2026-12-09)
 
 
