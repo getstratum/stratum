@@ -8,7 +8,7 @@ Keycloak...). The console is an OpenID Connect client of that provider
 
 | | |
 |---|---|
-| Who gets in | Someone already in **Usuarios**, with that email, active. Nobody is created by signing in: add people first. |
+| Who gets in | Someone already in **Usuarios**, with that email, active. By default nobody is created by signing in: add people first. With **Quien entra y todavía no está en Usuarios → Queda pendiente de aprobación**, someone new is created waiting for approval (below). |
 | Which provider | The one whose domains include the email's domain (one provider per organization). A public email domain (gmail.com, outlook.com, yahoo.com...) is refused: anyone can have an address there. Only a console on localhost accepts one, to try SSO with a personal account. |
 | What is checked | Authorization code with PKCE (S256), a nonce, and a state bound to the browser that started; the ID token's signature (the provider's JWKS, RS256 or ES256), issuer, audience, expiry and nonce; `email_verified`; the email's domain. With Google, a Workspace account of that domain (`hd`): a personal Google account with the same address does not get in. |
 | Second factor | The provider's. A sign-in this way counts as one with two factors, for Owners and Admins and for applications that ask for them (`amr: ["fed"]`). Make the provider require it: in Google Workspace, enforce 2-Step Verification. |
@@ -46,6 +46,38 @@ sign in) and, in Stratum, deactivate them or take their access to
 applications away, which also stops their keys and their requests through
 the gateways (`docs/console/access-control.md`).
 
+## People waiting for approval
+
+With **Queda pendiente de aprobación** (`provision: "pending"`, migration
+065, from 1.3), someone of the provider's domains who is not in Usuarios
+and signs in is created there, and does not get in yet:
+
+1. They sign in with SSO. The provider vouches for them as always
+   (verified email, the domain, with Google a Workspace account). Stratum
+   creates them as a Member, **inactive, without a team and without access
+   to applications**, and tells them their access waits for approval.
+   Until then their requests never reach a gateway (an inactive person is
+   not synced) and no application can act for them.
+2. Owners and Admins see them in **Usuarios → Esperan aprobación**, with
+   when they signed in. Choose one or several, **the team** (required: it
+   is what their policy and limits hang on) and the role (Member or Team
+   manager), and **Aprobar**; or **Rechazar**, with an optional reason that
+   stays in the audit log.
+3. Approved, they sign in again and use Stratum like anyone else.
+   Rejected, signing in tells them so; they stay under **Ver las
+   rechazadas** and can still be approved later.
+
+| | |
+|---|---|
+| Who approves | Owners and Admins (`users.manage` with the organization's scope; a Team manager does not see them: they have no team yet), or a service token with `users.manage`: `POST /api/v1/users/approvals` `{ ids, team_id, role? }` and `POST /api/v1/users/rejections` `{ ids, reason? }`, several at once. |
+| Activating by hand | Not for them: **Activar** (or `PATCH` with `is_active: true`) answers 409. They get in by approval, with a team. |
+| Limits | At most 200 people waiting per organization; someone not approved in 30 days is forgotten (they can sign in and wait again). The plan's limit on people counts them once approved. |
+| Telling someone | The webhook event `stratum.user.pending` (a channel, a ticket); approving them sends `stratum.user.created`. |
+| Audit | `user.pending`, `user.approve`, `user.reject`. |
+
+Combined with **Exigir SSO**, the provider decides who may ask and an
+administrator who gets in, without creating anyone beforehand.
+
 ## Other providers (OpenID Connect)
 
 **Ingreso con SSO** → *Otro proveedor*: the issuer (its configuration must
@@ -62,8 +94,8 @@ the email domains. The provider must give a verified `email` claim.
 
 ## Not here (Stratum Enterprise)
 
-SAML, creating people when they first sign in or from the directory (SCIM),
-and teams from the provider's groups.
+SAML, creating people with access when they first sign in or from the
+directory (SCIM), and teams from the provider's groups.
 
 ## API
 

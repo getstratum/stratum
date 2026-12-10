@@ -213,7 +213,8 @@ what the event is about (a team, a policy, a gateway, a person).
 | `stratum.model.retiring` | A model the organization uses or allows is retired within a month, and again within a week | `provider`, `model_id`, `name`, `deprecated_on`, `days`, `stage` (`month`, `week`), `policies`, `routes`, `teams` |
 | `stratum.gateway.unhealthy` | A gateway has not synced for 10 minutes | `gateway_id`, `name`, `last_seen_at` |
 | `stratum.gateway.recovered` | It syncs again | `gateway_id`, `name`, `last_seen_at`, `unhealthy_since` |
-| `stratum.user.created` | A person was created | `user_id`, `email`, `role`, `team_id`, `by` |
+| `stratum.user.created` | A person was created, or approved after signing in with SSO | `user_id`, `email`, `role`, `team_id`, `by` |
+| `stratum.user.pending` | Someone signed in with the organization's SSO and waits for approval ([SSO](sso.md#people-waiting-for-approval)) | `user_id`, `email` |
 | `stratum.user.deactivated` | A person was deactivated | `user_id`, `email`, `by` |
 | `stratum.audit.entry` | Every entry of the audit log, for a SIEM without a connector | `id`, `at`, `actor`, `actor_role`, `action`, `target_type`, `target_id`, `result`, `ip`, `details` |
 | `stratum.webhook.test` | **Probar** (not subscribable) | `message`, `webhook_id` |

@@ -12,7 +12,10 @@
  * Who gets in: someone already in Users, in that organization, whose email
  * the provider says is theirs (email_verified) and is in one of its
  * domains; with Google, a Workspace account of that domain (the hd claim),
- * never a personal one with the same address. Nobody is created here.
+ * never a personal one with the same address. With the provider's
+ * provision 'pending' (migration 065), someone who is not in Users yet is
+ * created there inactive, without a team, waiting for an Owner or Admin to
+ * approve them (lib/approvals.js); they do not get in until then.
  *
  * The second factor is the provider's: a sign-in this way counts as one
  * with two factors (amr "fed"), for the console's Owners and Admins and for
@@ -108,7 +111,8 @@ export async function providerFor(db, email) {
   const domain = domainOf(email)
   if (!domain) return null
   const { rows: [p] } = await db.query(
-    `SELECT s.org_id::text AS org_id, s.kind, s.issuer, s.client_id, s.client_secret_encrypted, s.domains, s.enforce
+    `SELECT s.org_id::text AS org_id, s.kind, s.issuer, s.client_id, s.client_secret_encrypted, s.domains, s.enforce,
+            s.provision
        FROM sso_providers s JOIN organizations o ON o.id = s.org_id
       WHERE s.enabled AND o.status = 'active' AND $1 = ANY(s.domains)
       LIMIT 1`, [domain])
@@ -283,7 +287,9 @@ export async function startSso(db, { email, interaction = null, again = false, f
  * { id, org_id, email, role, ... } and login.interaction is the
  * application's sign-in to finish (or null for the console). Throws
  * SsoError (codes: expired, provider_error, token_refused, bad_token,
- * no_email, unverified_email, other_domain, not_workspace, unknown_user).
+ * no_email, unverified_email, other_domain, not_workspace, unknown_user,
+ * other_account, pending, rejected). pending says created: true when this
+ * sign-in created the person, and their userId.
  */
 export async function finishSso(db, { state, code, error, browser, fetchImpl = fetch }) {
   if (typeof state !== 'string' || state.length > 200) throw new SsoError('expired', L('no state'))
@@ -298,7 +304,7 @@ export async function finishSso(db, { state, code, error, browser, fetchImpl = f
   if (typeof code !== 'string' || !code || code.length > 4096) throw Object.assign(new SsoError('provider_error', L('no code')), result)
 
   const { rows: [p] } = await db.query(
-    `SELECT org_id::text AS org_id, kind, issuer, client_id, client_secret_encrypted, domains
+    `SELECT org_id::text AS org_id, kind, issuer, client_id, client_secret_encrypted, domains, provision
        FROM sso_providers WHERE org_id = $1 AND enabled`, [login.org_id])
   if (!p) throw Object.assign(new SsoError('expired', 'the provider was turned off'), result)
   const doc = await providerConfig(p.issuer, fetchImpl)
@@ -332,8 +338,42 @@ export async function finishSso(db, { state, code, error, browser, fetchImpl = f
   }
   const { rows: [user] } = await db.query(
     `SELECT u.id::text AS id, u.org_id::text AS org_id, u.email, u.role, u.team_id::text AS team_id,
-            COALESCE(u.is_active, true) AS is_active
+            COALESCE(u.is_active, true) AS is_active, u.approval
        FROM users u WHERE u.org_id = $1 AND lower(u.email) = $2`, [p.org_id, email])
+  if (user?.approval) throw Object.assign(new SsoError(user.approval, email), result, { email, userId: user.id })
+  if (!user && p.provision === 'pending') {
+    const created = await createPending(db, p.org_id, email, claims)
+    if (created) throw Object.assign(new SsoError('pending', email), result, { email, userId: created, created: true })
+  }
   if (!user || !user.is_active) throw Object.assign(new SsoError('unknown_user', email), result, { email })
   return { user, login, email }
+}
+
+// How many people may wait for approval in an organization at once, and for
+// how long: an approval nobody gives in that time is forgotten (the person
+// can sign in again and wait again).
+export const MAX_PENDING = 200
+export const PENDING_DAYS = 30
+
+/**
+ * Someone the provider vouched for, not in Users yet: created inactive,
+ * without a team or console access, waiting for approval. Their id, or null
+ * when they could not be (the list of people waiting is full, or the email
+ * is someone's in another organization).
+ */
+export async function createPending(db, orgId, email, claims = {}) {
+  await db.query(
+    `DELETE FROM users WHERE org_id = $1 AND approval = 'pending' AND approval_at < now() - make_interval(days => $2)`,
+    [orgId, PENDING_DAYS])
+  const { rows: [{ n }] } = await db.query(
+    `SELECT count(*)::int AS n FROM users WHERE org_id = $1 AND approval = 'pending'`, [orgId])
+  if (n >= MAX_PENDING) return null
+  const given = typeof claims.name === 'string' ? claims.name.trim().slice(0, 255) : ''
+  const { rows: [row] } = await db.query(
+    `INSERT INTO users (org_id, email, name, role, is_active, app_access, approval, approval_at)
+     VALUES ($1, $2, $3, 'member', false, false, 'pending', now())
+     ON CONFLICT DO NOTHING
+     RETURNING id::text AS id`,
+    [orgId, email, given || email.split('@')[0]])
+  return row?.id ?? null
 }

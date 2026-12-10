@@ -3828,6 +3828,144 @@
         }
       }
     },
+    "/users/approvals": {
+      "post": {
+        "operationId": "approveUsers",
+        "tags": [
+          "People"
+        ],
+        "summary": "Approve people waiting for approval",
+        "description": "People who signed in with the organization's SSO (with provision 'pending') wait in Users, inactive and without a team. Approving them turns them on, in that team and role. Only with the organization's scope. 409 if one of them is no longer waiting.",
+        "security": [
+          {
+            "serviceToken": [
+              "users.manage"
+            ]
+          },
+          {
+            "oauth2": [
+              "users.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "users.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "users.manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserApproval"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDecision"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/users/rejections": {
+      "post": {
+        "operationId": "rejectUsers",
+        "tags": [
+          "People"
+        ],
+        "summary": "Reject people waiting for approval",
+        "description": "They stay rejected: signing in again tells them so. They can be approved later. Only with the organization's scope.",
+        "security": [
+          {
+            "serviceToken": [
+              "users.manage"
+            ]
+          },
+          {
+            "oauth2": [
+              "users.manage"
+            ]
+          },
+          {
+            "consoleSession": [
+              "users.manage"
+            ]
+          }
+        ],
+        "x-stratum-permission": "users.manage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserRejection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDecision"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/users/{id}": {
       "get": {
         "operationId": "getUser",
@@ -7274,6 +7412,33 @@
               "string",
               "null"
             ]
+          },
+          "approval": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "pending",
+              "rejected",
+              null
+            ],
+            "description": "Someone who signed in with the organization's SSO and is waiting for approval, or was rejected; null for everyone else."
+          },
+          "approval_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why they were rejected, if someone said."
+          },
+          "approval_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When they signed in (pending) or were rejected."
           }
         },
         "required": [
@@ -7815,6 +7980,7 @@
                 "stratum.gateway.unhealthy",
                 "stratum.gateway.recovered",
                 "stratum.user.created",
+                "stratum.user.pending",
                 "stratum.user.deactivated",
                 "stratum.audit.entry"
               ]
@@ -7952,6 +8118,7 @@
                 "stratum.gateway.unhealthy",
                 "stratum.gateway.recovered",
                 "stratum.user.created",
+                "stratum.user.pending",
                 "stratum.user.deactivated",
                 "stratum.audit.entry"
               ]
@@ -7989,6 +8156,7 @@
                 "stratum.gateway.unhealthy",
                 "stratum.gateway.recovered",
                 "stratum.user.created",
+                "stratum.user.pending",
                 "stratum.user.deactivated",
                 "stratum.audit.entry"
               ]
@@ -8051,6 +8219,7 @@
               "stratum.gateway.unhealthy",
               "stratum.gateway.recovered",
               "stratum.user.created",
+              "stratum.user.pending",
               "stratum.user.deactivated",
               "stratum.audit.entry"
             ]
@@ -8549,6 +8718,26 @@
           }
         }
       },
+      "WebhookUserPendingData": {
+        "type": "object",
+        "description": "data of stratum.user.pending.",
+        "required": [
+          "user_id",
+          "email"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "WebhookAuditEntryData": {
         "type": "object",
         "description": "data of stratum.audit.entry: the entry, as GET /audit-events gives it.",
@@ -8696,6 +8885,7 @@
                 "stratum.gateway.unhealthy",
                 "stratum.gateway.recovered",
                 "stratum.user.created",
+                "stratum.user.pending",
                 "stratum.user.deactivated",
                 "stratum.audit.entry"
               ]
@@ -8991,6 +9181,81 @@
           "DatasetInstanceId",
           "ColumnDefinition"
         ]
+      },
+      "UserApproval": {
+        "type": "object",
+        "description": "People who signed in with SSO and wait for approval: they get in, in this team.",
+        "required": [
+          "ids",
+          "team_id"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "team_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "member",
+              "team_manager",
+              "auditor",
+              "admin",
+              "owner"
+            ],
+            "default": "member"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UserRejection": {
+        "type": "object",
+        "description": "People who signed in with SSO and wait for approval: they do not get in.",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          }
+        },
+        "additionalProperties": false
+      },
+      "UserDecision": {
+        "type": "object",
+        "required": [
+          "users"
+        ],
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/User"
+            }
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -9783,6 +10048,75 @@
                       },
                       "data": {
                         "$ref": "#/components/schemas/WebhookUserCreatedData"
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Taken. Any 2xx is; anything else is tried again, 410 turns the webhook off."
+          }
+        }
+      }
+    },
+    "stratum.user.pending": {
+      "post": {
+        "summary": "Someone signed in with the organization's SSO and waits for approval.",
+        "operationId": "event_user_pending",
+        "parameters": [
+          {
+            "name": "webhook-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "v1,<base64 HMAC-SHA256 of id.timestamp.body>; two, space-separated, for a day after a rotation."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WebhookEvent"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "stratum.user.pending"
+                        ]
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/WebhookUserPendingData"
                       }
                     },
                     "required": [

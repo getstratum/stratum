@@ -31,6 +31,7 @@ export default function SsoPage() {
     setForm({
       kind: p?.kind ?? 'google', issuer: p?.kind === 'oidc' ? p.issuer : '', clientId: p?.clientId ?? '',
       clientSecret: '', domains: (p?.domains ?? []).join(', '), enforce: p?.enforce ?? false, enabled: p?.enabled ?? true,
+      provision: p?.provision ?? 'none',
     })
   }, [])
   useEffect(() => { load() }, [load])
@@ -46,7 +47,7 @@ export default function SsoPage() {
           kind: form.kind, issuer: form.kind === 'oidc' ? form.issuer : undefined, clientId: form.clientId,
           clientSecret: form.clientSecret || undefined,
           domains: form.domains.split(/[\s,]+/).map(s => s.trim()).filter(Boolean),
-          enforce: form.enforce, enabled: form.enabled,
+          enforce: form.enforce, enabled: form.enabled, provision: form.provision,
         }),
       })
       const d = await res.json()
@@ -91,6 +92,7 @@ export default function SsoPage() {
         <p className="text-sm" data-testid="sso-state">
           {p.enabled ? L('Activo para {domains}', { domains: p.domains.join(', ') }) : L('Apagado para {domains}', { domains: p.domains.join(', ') })}
           {p.enforce ? L(', y la contraseña ya no sirve (salvo para los Owners).') : L('; la contraseña sigue sirviendo.')}
+          {p.provision === 'pending' ? L(' Quien entra sin estar en Usuarios espera aprobación.') : ''}
         </p>
       )}
 
@@ -119,6 +121,16 @@ export default function SsoPage() {
         </Field>
         <Field label={L('Dominios')} hint={L('Los del correo de las personas, separados por comas: acme.com, acme.com.uy. Un correo público (gmail.com, outlook.com…) solo se acepta con la consola en localhost, para probar.')}>
           <Input value={form.domains} onChange={e => set('domains', e.target.value)} placeholder="acme.com" />
+        </Field>
+        <Field label={L('Quien entra y todavía no está en Usuarios')}
+          hint={form.provision === 'pending'
+            ? L('Queda en Usuarios sin acceso ni equipo, hasta que un Owner o un Admin apruebe su ingreso y le asigne un equipo. Mientras tanto no usa la consola, las aplicaciones ni los gateways.')
+            : L('No entra: hay que dar de alta a la persona o invitarla antes.')}>
+          <select value={form.provision} onChange={e => set('provision', e.target.value)} data-testid="sso-provision"
+            className="w-full h-10 bg-raised border border-border rounded-md px-3 text-sm text-strong">
+            <option value="none">{L('No entra')}</option>
+            <option value="pending">{L('Queda pendiente de aprobación')}</option>
+          </select>
         </Field>
         <label className="flex items-start gap-2.5 text-sm text-default">
           <input type="checkbox" className="mt-0.5 h-4 w-4" checked={form.enabled} onChange={e => set('enabled', e.target.checked)} />

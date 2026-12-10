@@ -319,6 +319,133 @@ function AccessBadges({ user }) {
   )
 }
 
+// ── People who signed in with SSO and wait for approval (migration 065) ──────
+function Approvals({ people, teams, canManage, onDone }) {
+  const pending  = people.filter(u => u.approval === 'pending')
+  const rejected = people.filter(u => u.approval === 'rejected')
+  const [showRejected, setShowRejected] = useState(false)
+  const [picked,  setPicked]  = useState([])
+  const [teamId,  setTeamId]  = useState('')
+  const [role,    setRole]    = useState('member')
+  const [refusing, setRefusing] = useState(false)
+  const [reason,  setReason]  = useState('')
+  const [busy,    setBusy]    = useState(false)
+  const [error,   setError]   = useState('')
+
+  const shown = showRejected ? [...pending, ...rejected] : pending
+  const toggle = (id) => setPicked(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id])
+  const allPicked = pending.length > 0 && pending.every(u => picked.includes(u.id))
+  const when = (at) => at ? new Date(at).toLocaleString(intlLocale(), { dateStyle: 'short', timeStyle: 'short' }) : ''
+
+  async function decide(action) {
+    if (action === 'approve' && !teamId) return setError(L('Elige el equipo de las personas que apruebas.'))
+    setBusy(true); setError('')
+    try {
+      const res = await fetch('/api/users/approvals', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(action === 'approve' ? { action, ids: picked, teamId, role } : { action, ids: picked, reason: reason || null }),
+      })
+      const d = await res.json()
+      if (!res.ok) { setError(d.message ?? L('No se pudo guardar.')); return }
+      setPicked([]); setRefusing(false); setReason('')
+      onDone()
+    } catch { setError(L('Error de conexión')) }
+    finally { setBusy(false) }
+  }
+
+  return (
+    <div className="bg-card border border-border rounded-[10px] mb-4" data-testid="approvals">
+      <div className="px-5 pt-4 pb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <p className="text-xs font-semibold text-muted uppercase tracking-wide">
+          {L('Esperan aprobación ({n})', { n: pending.length })}
+        </p>
+        <p className="text-xs text-subtle basis-full">
+          {L('Entraron con el SSO de la organización y todavía no tienen acceso. Al aprobarlas eliges su equipo.')}
+        </p>
+        {rejected.length > 0 && (
+          <button onClick={() => setShowRejected(v => !v)} data-testid="approvals-show-rejected"
+            className="text-xs text-muted hover:text-default underline underline-offset-2">
+            {showRejected ? L('Ocultar las rechazadas') : L('Ver las rechazadas ({n})', { n: rejected.length })}
+          </button>
+        )}
+      </div>
+      {shown.length > 0 && (
+        <ul className="divide-y divide-border">
+          {canManage && pending.length > 1 && (
+            <li className="px-5 py-2 text-xs text-muted">
+              <label className="inline-flex items-center gap-2">
+                <input type="checkbox" className="h-4 w-4" checked={allPicked} data-testid="approvals-all"
+                  onChange={() => setPicked(allPicked ? picked.filter(id => !pending.some(u => u.id === id)) : [...new Set([...picked, ...pending.map(u => u.id)])])} />
+                {L('Todas las pendientes')}
+              </label>
+            </li>
+          )}
+          {shown.map(u => (
+            <li key={u.id} className="px-5 py-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" data-testid="approval-row">
+              {canManage && (
+                <input type="checkbox" className="h-4 w-4" checked={picked.includes(u.id)} onChange={() => toggle(u.id)}
+                  aria-label={L('Elegir a {email}', { email: u.email })} />
+              )}
+              <div className="min-w-0">
+                <div className="font-semibold text-strong truncate">{u.name}</div>
+                <div className="text-xs text-muted truncate">{u.email}</div>
+              </div>
+              <span className={`text-xs ${u.approval === 'rejected' ? 'text-err' : 'text-subtle'}`}>
+                {u.approval === 'rejected'
+                  ? L('Rechazada el {date}', { date: when(u.approval_at) }) + (u.approval_reason ? ` · ${u.approval_reason}` : '')
+                  : L('Entró el {date}', { date: when(u.approval_at) })}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {canManage && picked.length > 0 && (
+        <div className="px-5 py-3 border-t border-border flex flex-wrap items-end gap-3" data-testid="approvals-actions">
+          {!refusing ? (
+            <>
+              <label className="text-xs text-muted flex flex-col gap-1 min-w-[180px]">
+                {L('Equipo *')}
+                <select value={teamId} onChange={e => setTeamId(e.target.value)} data-testid="approvals-team"
+                  className="h-10 bg-raised border border-border rounded-md px-3 text-sm text-strong">
+                  <option value="">{L('Elegir…')}</option>
+                  {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </label>
+              <label className="text-xs text-muted flex flex-col gap-1 min-w-[160px]">
+                {L('Rol')}
+                <select value={role} onChange={e => setRole(e.target.value)} data-testid="approvals-role"
+                  className="h-10 bg-raised border border-border rounded-md px-3 text-sm text-strong">
+                  <option value="member">{ROLE_LABEL.member}</option>
+                  <option value="team_manager">{ROLE_LABEL.team_manager}</option>
+                </select>
+              </label>
+              <Btn onClick={() => decide('approve')} disabled={busy || !teamId} data-testid="approvals-approve">
+                {L('Aprobar ({n})', { n: picked.length })}
+              </Btn>
+              <Btn variant="secondary" onClick={() => { setRefusing(true); setError('') }} disabled={busy} data-testid="approvals-reject">
+                {L('Rechazar…')}
+              </Btn>
+            </>
+          ) : (
+            <>
+              <label className="text-xs text-muted flex flex-col gap-1 flex-1 min-w-[200px]">
+                {L('Motivo (opcional, queda en la auditoría)')}
+                <input value={reason} onChange={e => setReason(e.target.value)} maxLength={500} data-testid="approvals-reason"
+                  className="h-10 bg-raised border border-border rounded-md px-3 text-sm text-strong" />
+              </label>
+              <Btn variant="danger" onClick={() => decide('reject')} disabled={busy} data-testid="approvals-reject-confirm">
+                {L('Rechazar ({n})', { n: picked.length })}
+              </Btn>
+              <Btn variant="secondary" onClick={() => setRefusing(false)} disabled={busy}>{L('Cancelar')}</Btn>
+            </>
+          )}
+          {error && <p role="alert" className="basis-full text-xs text-err">{error}</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function UsersPage() {
   const [users,     setUsers]     = useState([])
@@ -350,7 +477,10 @@ export default function UsersPage() {
 
   useEffect(() => { load() }, [load])
 
-  const filtered = users.filter(u => {
+  // Who waits for approval (or was refused) is not one of the people yet.
+  const waiting = users.filter(u => u.approval)
+  const people  = users.filter(u => !u.approval)
+  const filtered = people.filter(u => {
     const matchSearch = !search ||
       u.name?.toLowerCase().includes(search.toLowerCase()) ||
       u.email?.toLowerCase().includes(search.toLowerCase()) ||
@@ -480,7 +610,7 @@ export default function UsersPage() {
         <div>
           <h1 className="text-[26px] font-semibold text-strong tracking-tight">{L('Usuarios')}</h1>
           <p className="text-sm text-muted mt-0.5">
-            {L('{length} usuarios · {length2} equipos', { length: users.length, length2: teams.length })}</p>
+            {L('{length} usuarios · {length2} equipos', { length: people.length, length2: teams.length })}</p>
         </div>
         {canManage && (
           <div className="flex gap-2">
@@ -515,6 +645,8 @@ export default function UsersPage() {
           </ul>
         </div>
       )}
+
+      {waiting.length > 0 && <Approvals people={waiting} teams={teams} canManage={canManage} onDone={load} />}
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3 mb-4">

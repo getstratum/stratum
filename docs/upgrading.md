@@ -31,6 +31,17 @@ Back up the database before you upgrade.
   (`prompt=login`; Google, `prompt=select_account`) and takes the account
   chosen there.
 
+- **People waiting for approval** (migration 065, additive): with SSO set
+  to *Queda pendiente de aprobación*, someone of the provider's domains
+  who is not in Usuarios and signs in is created inactive, without a team,
+  until an Owner or Admin approves them with a team
+  ([SSO](console/sso.md#people-waiting-for-approval)). The default is as
+  before: nobody is created. `GET /api/v1/users` returns them, with
+  `approval` (`pending`, `rejected`); a script that counted inactive people
+  may want to leave those out. New: `POST /api/v1/users/approvals`,
+  `POST /api/v1/users/rejections` and the webhook event
+  `stratum.user.pending`.
+
 ## From 1.1 to 1.2
 
 - **`GET /v1/models` lists custom providers' models.** The control plane

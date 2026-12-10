@@ -1,5 +1,5 @@
 export const dynamic = 'force-dynamic'
-import { route, readJson, json, badRequest, forbidden, assertTeamInScope, withTransaction } from '../../../../lib/route.js'
+import { route, readJson, json, badRequest, forbidden, conflict, assertTeamInScope, withTransaction } from '../../../../lib/route.js'
 import { assignableRoles, ROLES } from '../../../../lib/authz.js'
 import { hashPassword, passwordProblem } from '../../../../lib/password.js'
 import { USER_COLUMNS, newApiKey, loadManagedUser, assertAnotherOwner } from '../../../../lib/users.js'
@@ -48,6 +48,11 @@ export const PATCH = route('users.manage', async (req, { session, db: pool, para
     if (body.isActive !== undefined) {
       if (typeof body.isActive !== 'boolean') throw badRequest(L('isActive tiene que ser true o false.'))
       if (self && !body.isActive) throw forbidden(L('No puedes desactivarte a ti mismo.'))
+      // Someone who signed in with SSO gets in by approval, with a team
+      // (POST /api/users/approvals), not by being turned on here.
+      if (body.isActive && target.approval) {
+        throw conflict(L('Esta persona espera aprobación: apruébala desde Usuarios, con un equipo.'))
+      }
       if (target.role === 'owner' && !body.isActive) await assertAnotherOwner(db, session.orgId, target.id)
       // Turning someone back on counts against the plan (ADR-0020); the lock
       // above is the one people's limit uses.

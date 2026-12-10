@@ -37,6 +37,7 @@ export const EVENT_TYPES = tr({
   'stratum.gateway.unhealthy':      M('Un gateway lleva más de 10 minutos sin sincronizar con la consola.'),
   'stratum.gateway.recovered':      M('Un gateway volvió a sincronizar.'),
   'stratum.user.created':           M('Se dio de alta una persona.'),
+  'stratum.user.pending':           M('Alguien entró con el SSO de la organización y espera aprobación.'),
   'stratum.user.deactivated':       M('Se desactivó a una persona.'),
   'stratum.audit.entry':            M('Cada entrada de la auditoría de la consola (para un SIEM sin conector).'),
 })
@@ -220,10 +221,14 @@ export async function emitForAudit(db, row) {
   await emit(db, row.org_id, 'stratum.audit.entry', entry, { subject: row.action })
   if (row.result !== 'ok') return
   const d = row.details ?? {}
-  if (row.action === 'user.create') {
+  // Approving someone who signed in with SSO is when they are given access.
+  if (row.action === 'user.create' || row.action === 'user.approve') {
     await emit(db, row.org_id, 'stratum.user.created', {
       user_id: row.target_id, email: d.email ?? null, role: d.role ?? null, team_id: d.teamId ?? null, by: row.actor_label,
     }, { subject: row.target_id })
+  }
+  if (row.action === 'user.pending') {
+    await emit(db, row.org_id, 'stratum.user.pending', { user_id: row.target_id, email: d.email ?? null }, { subject: row.target_id })
   }
   if (row.action === 'user.update' && d.isActive === false) {
     await emit(db, row.org_id, 'stratum.user.deactivated', { user_id: row.target_id, email: d.email ?? null, by: row.actor_label }, { subject: row.target_id })

@@ -19,7 +19,10 @@ export const USER_COLUMNS = `
   -- notices in it, and each person's, for what goes to them.
   (SELECT o.locale FROM organizations o WHERE o.id = u.org_id) AS org_locale,
   COALESCE(u.locale, (SELECT o.locale FROM organizations o WHERE o.id = u.org_id), 'es') AS effective_locale,
-  t.id AS team_id, t.name AS team_name`
+  t.id AS team_id, t.name AS team_name,
+  -- Someone who signed in with SSO and waits for approval (migration 065):
+  -- 'pending' or 'rejected'; null for everyone else.
+  u.approval, u.approval_reason, u.approval_at`
 
 export function newApiKey(prefix) {
   const raw = `${prefix}${randomBytes(24).toString('hex')}`
@@ -44,7 +47,7 @@ export async function loadManagedUser(db, session, id) {
   if (!isUuid(id)) throw notFound(L('Usuario no encontrado.'))
   const { rows } = await db.query(
     `SELECT u.id, u.email, u.role, COALESCE(u.is_active, true) AS is_active,
-            u.team_id::text AS team_id
+            u.team_id::text AS team_id, u.approval
        FROM users u WHERE u.id = $1 AND u.org_id = $2`,
     [id, session.orgId])
   const u = rows[0]

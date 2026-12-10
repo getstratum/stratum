@@ -21,6 +21,7 @@ const SHOWN = {
   expired: 'expired', provider_error: 'provider', token_refused: 'provider', bad_token: 'provider',
   no_email: 'account', unverified_email: 'account', other_domain: 'account', not_workspace: 'account',
   unknown_user: 'account', no_console: 'no_console', no_app_access: 'account',
+  pending: 'pending', rejected: 'rejected',
 }
 
 export const GET = publicRoute(async (req) => {
@@ -65,6 +66,14 @@ export const GET = publicRoute(async (req) => {
       } catch (again) {
         return failed(err.login, 'provider_error', again.message, err.email)
       }
+    }
+    // Someone new, created waiting for approval (the provider's provision
+    // 'pending'): the Owners and Admins see it in Users, and webhooks hear it.
+    if (err.code === 'pending' && err.created) {
+      await audit(db, {
+        req, orgId: err.login.org_id, actor: err.email, action: 'user.pending',
+        targetType: 'user', targetId: err.userId, details: { email: err.email, method: 'sso' },
+      })
     }
     return failed(err.login, err.code, err.message, err.email)
   }

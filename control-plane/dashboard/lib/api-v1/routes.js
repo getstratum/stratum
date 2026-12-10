@@ -67,6 +67,7 @@ import * as teams from '../../app/api/teams/route.js'
 import * as team from '../../app/api/teams/[id]/route.js'
 import * as users from '../../app/api/users/route.js'
 import * as user from '../../app/api/users/[id]/route.js'
+import * as approvals from '../../app/api/users/approvals/route.js'
 import { renameKeys, snake } from './http.js'
 
 const AGENT_USAGE = ['requests_month', 'tokens_month', 'cost_month', 'last_request_at', 'agent_version', 'tasks_30d']
@@ -195,6 +196,11 @@ export const OPERATIONS = [
   { id: 'updateUser', method: 'PATCH', path: '/users/{id}', run: [user, 'PATCH'], camel: true, ifMatch: 'getUser' },
   { id: 'deleteUserKey', method: 'DELETE', path: '/users/{id}/key', run: [user, 'POST'],
     body: () => ({ action: 'remove-key' }), noContent: true },
+  // People who signed in with SSO and wait for approval (migration 065).
+  { id: 'approveUsers', method: 'POST', path: '/users/approvals', run: [approvals, 'POST'],
+    body: (b) => ({ action: 'approve', ids: b?.ids, teamId: b?.team_id, role: b?.role }) },
+  { id: 'rejectUsers', method: 'POST', path: '/users/rejections', run: [approvals, 'POST'],
+    body: (b) => ({ action: 'reject', ids: b?.ids, reason: b?.reason }) },
 ]
 
 // Legacy routes that take the object's id in the query (?id=), not the path.
