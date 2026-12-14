@@ -5692,9 +5692,10 @@
             "enum": [
               "header",
               "github_app",
-              "google_sa"
+              "google_sa",
+              "sso_person"
             ],
-            "description": "header: one header and its value; github_app: a GitHub App's installation token, asked for by the gateways (ADR-0025); google_sa: a Google service account with domain-wide delegation, acting for the person of each request (ADR-0026)."
+            "description": "header: one header and its value; github_app: a GitHub App's installation token, asked for by the gateways (ADR-0025); google_sa: a Google service account with domain-wide delegation, acting for the person of each request (ADR-0026). sso_person: each person's own account, granted when they sign in with the organization's SSO (ADR-0027)."
           },
           "auth_header": {
             "type": [
@@ -5751,6 +5752,16 @@
               "null"
             ],
             "description": "google_sa: its client ID, the one authorized for domain-wide delegation in the Google Admin console."
+          },
+          "person_scopes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "sso_person: the scopes the server needs from each person's account."
           },
           "secret_hint": {
             "type": [
@@ -7015,6 +7026,13 @@
                   },
                   "enabled": {
                     "type": "boolean"
+                  },
+                  "data_scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Scopes asked for with every sign-in besides signing in, for MCP servers whose credential is each person's own account (ADR-0027); empty: none."
                   },
                   "updated_at": {
                     "type": "string",

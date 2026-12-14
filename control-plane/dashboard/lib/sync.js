@@ -246,7 +246,7 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
     // the ones turned on, with their credential.
     mcpServers = await q(`
       SELECT name, url, auth_kind, auth_header, secret_encrypted, description,
-             github_app_id, github_installation_id, github_api_url, google_scopes, google_subject, always_on FROM mcp_servers
+             github_app_id, github_installation_id, github_api_url, google_scopes, google_subject, always_on, person_scopes FROM mcp_servers
        WHERE org_id = $1 AND enabled ORDER BY name
     `, [orgId])
 
@@ -327,6 +327,11 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
           warn(`[sync] cannot decrypt the GitHub App key of MCP server ${s.name}: ${e.message}`)
           return []
         }
+      }
+      if (s.auth_kind === 'sso_person') {
+        // Each person's own account (ADR-0027): no secret goes; gateways ask
+        // the console for the token of the person of each call.
+        return [{ name: s.name, url: s.url, ...(s.description ? { description: s.description } : {}), person_account: { scopes: s.person_scopes ?? [] } }]
       }
       if (s.auth_kind === 'google_sa') {
         // A Google service account (ADR-0026): its key goes to the gateways,

@@ -8,6 +8,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { Field, Input, Btn } from '../../components/Modal'
 import { usePermissions } from '../../components/usePermissions'
 import { L, tr, M } from '../../lib/i18n.js'
+import { GOOGLE_SCOPES } from '../../lib/google-scopes.js'
+
+// Gmail, Drive, Calendar, Docs, Sheets, Slides and Tasks: the scopes of
+// Google's MCP servers, for the people's own accounts (ADR-0027).
+const ALL_GOOGLE = [...new Set(Object.values(GOOGLE_SCOPES).flat())].sort()
+const isGoogleIssuer = (f) => f.kind === 'google' || /^https:\/\/accounts\.google\.com\/?$/.test(f.issuer.trim())
 
 const KINDS = tr([
   { id: 'google', label: M('Google Workspace') },
@@ -31,7 +37,7 @@ export default function SsoPage() {
     setForm({
       kind: p?.kind ?? 'google', issuer: p?.kind === 'oidc' ? p.issuer : '', clientId: p?.clientId ?? '',
       clientSecret: '', domains: (p?.domains ?? []).join(', '), enforce: p?.enforce ?? false, enabled: p?.enabled ?? true,
-      provision: p?.provision ?? 'none',
+      provision: p?.provision ?? 'none', dataScopes: (p?.dataScopes ?? []).join('\n'),
     })
   }, [])
   useEffect(() => { load() }, [load])
@@ -48,6 +54,7 @@ export default function SsoPage() {
           clientSecret: form.clientSecret || undefined,
           domains: form.domains.split(/[\s,]+/).map(s => s.trim()).filter(Boolean),
           enforce: form.enforce, enabled: form.enabled, provision: form.provision,
+          dataScopes: form.dataScopes.split(/[\s,]+/).filter(Boolean),
         }),
       })
       const d = await res.json()
@@ -93,6 +100,7 @@ export default function SsoPage() {
           {p.enabled ? L('Activo para {domains}', { domains: p.domains.join(', ') }) : L('Apagado para {domains}', { domains: p.domains.join(', ') })}
           {p.enforce ? L(', y la contraseña ya no sirve (salvo para los Owners).') : L('; la contraseña sigue sirviendo.')}
           {p.provision === 'pending' ? L(' Quien entra sin estar en Usuarios espera aprobación.') : ''}
+          {p.dataScopes?.length ? L(' Al entrar, cada persona da acceso a sus datos ({n} permisos).', { n: p.dataScopes.length }) : ''}
         </p>
       )}
 
@@ -131,6 +139,18 @@ export default function SsoPage() {
             <option value="none">{L('No entra')}</option>
             <option value="pending">{L('Queda pendiente de aprobación')}</option>
           </select>
+        </Field>
+        <Field label={L('Pedir también acceso a los datos de la persona')}
+          hint={L('Scopes, uno por línea. Al entrar, el proveedor le pide a cada persona permiso para estos datos (su correo, sus archivos, su calendario), una sola vez. Los servidores MCP con la credencial «La cuenta de cada persona» los usan en su nombre. Vacío: solo se pide entrar, y quien ya dio permiso lo pierde. El proveedor tiene que ser el dueño de los datos: Google directamente, no a través de otro proveedor como Auth0.')}>
+          <textarea value={form.dataScopes} onChange={e => set('dataScopes', e.target.value)} rows={4} data-testid="sso-data-scopes"
+            className="w-full bg-raised border border-border rounded-md px-3 py-2 text-xs font-mono text-strong"
+            placeholder="https://www.googleapis.com/auth/gmail.readonly" />
+          {isGoogleIssuer(form) && (
+            <button type="button" className="mt-1.5 text-xs text-accent hover:underline" data-testid="sso-google-scopes"
+              onClick={() => set('dataScopes', ALL_GOOGLE.join('\n'))}>
+              {L('Proponer los de Google Workspace (Gmail, Drive, Calendar, Docs, Sheets, Slides, Tasks)')}
+            </button>
+          )}
         </Field>
         <label className="flex items-start gap-2.5 text-sm text-default">
           <input type="checkbox" className="mt-0.5 h-4 w-4" checked={form.enabled} onChange={e => set('enabled', e.target.checked)} />

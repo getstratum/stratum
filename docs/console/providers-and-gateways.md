@@ -179,6 +179,20 @@ console's own changes mean for an organization:
   4. In Stratum: **Ingreso con SSO** with Google, the domains, and
      **Exigir SSO**; then the server here, with the key and the scopes; and
      in each team's policy, the tools it may use (`gmail/*`).
+- Or the credential is **each person's own account**
+  ([ADR-0027](../adr/0027-mcp-server-credentials-each-persons-own-account.md)),
+  granted when they sign in with the organization's SSO, with **Pedir
+  también acceso a los datos de la persona** in
+  [Ingreso con SSO](sso.md#access-to-each-persons-own-data):
+  - **What you configure:** the scopes the server needs (the console
+    proposes the ones each Google server asks for). No secret is kept for
+    the server.
+  - **Whom it acts for:** the person of each call, with the token of what
+    they granted. Gateways ask the console for it and keep it until it
+    expires; an agent alone is refused.
+  - **When it fails:** a person without a grant that covers the scopes, or
+    whose grant the provider refused, gets 403 `mcp_consent_required`, and
+    the portal asks them to sign in again. Gateways 1.4 or later.
 - The console never calls a server. Test one from an agent through a gateway.
 - Turned off, gateways stop serving it with the next sync. A server that a
   policy allows cannot be deleted.

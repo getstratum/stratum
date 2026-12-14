@@ -23,7 +23,7 @@ import { L } from '../../../lib/i18n.js'
 
 export const COLUMNS = `id, name, description, url, auth_kind, auth_header, secret_hint,
   github_app_id, github_installation_id, github_api_url,
-  google_scopes, google_subject, google_client_email, google_client_id, always_on, enabled, updated_by, updated_at`
+  google_scopes, google_subject, google_client_email, google_client_id, person_scopes, always_on, enabled, updated_by, updated_at`
 // What each server offers, as the gateways last reported it (ADR-0016, from 0.9).
 const CATALOG = `tools, tools_error, tools_at`
 
@@ -52,6 +52,10 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
   const kind = f.authKind ?? 'header'
   const app = kind === 'github_app'
   const google = kind === 'google_sa'
+  const person = kind === 'sso_person'
+  if (person && !f.personScopes) throw badRequest(L('Indica los scopes que necesita el servidor.'))
+  if (!person && f.personScopes) throw badRequest(L('Esos scopes son de la cuenta de cada persona: authKind sso_person.'))
+  if (person && (f.secret || f.authHeader)) throw badRequest(L('Con la cuenta de cada persona no hay encabezado: el gateway usa el permiso de quien pide.'))
   if (app && (!f.githubAppId || !f.githubInstallationId || !f.privateKey)) throw badRequest(L('Una GitHub App necesita su ID, el de la instalación y la clave privada.'))
   if (!app && f.privateKey) throw badRequest(L('La clave privada es de una GitHub App: authKind github_app.'))
   if (google && (!f.googleKey || !f.googleScopes)) throw badRequest(L('Una cuenta de servicio de Google necesita su clave (JSON) y los scopes delegados.'))
@@ -64,14 +68,14 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
     const { rows: [row] } = await db.query(`
       INSERT INTO mcp_servers (id, org_id, name, description, url, auth_kind, auth_header, secret_encrypted, secret_hint,
                                github_app_id, github_installation_id, github_api_url,
-                               google_scopes, google_subject, google_client_email, google_client_id, enabled, updated_by, always_on)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+                               google_scopes, google_subject, google_client_email, google_client_id, enabled, updated_by, always_on, person_scopes)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
       RETURNING ${COLUMNS}`,
       [id, session.orgId, f.name, f.description ?? '', f.url, kind, kind === 'header' ? f.authHeader ?? null : null,
        secret ? encrypt(secret) : null, secret ? hint : null,
        app ? f.githubAppId : null, app ? f.githubInstallationId : null, app ? f.githubApiUrl ?? null : null,
        google ? f.googleScopes : null, google ? f.googleSubject ?? null : null, google ? f.googleClientEmail : null, google ? f.googleClientId : null,
-       f.enabled ?? true, session.email, f.alwaysOn ?? false])
+       f.enabled ?? true, session.email, f.alwaysOn ?? false, person ? f.personScopes : null])
     // Gateways get people's emails from now on (ADR-0026).
     if (google) await resyncPeople(db, session.orgId, { always: true })
     await audit(db, { req, session, action: 'mcp_server.create', targetType: 'mcp_server', targetId: f.name,
@@ -79,7 +83,9 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
         ? { url: f.url, authKind: 'github_app', githubAppId: f.githubAppId, githubInstallationId: f.githubInstallationId, githubApiUrl: f.githubApiUrl ?? null, key: f.privateKeyHint }
         : google
           ? { url: f.url, authKind: 'google_sa', serviceAccount: f.googleClientEmail, googleScopes: f.googleScopes, googleSubject: f.googleSubject ?? null, key: f.googleKeyHint }
-          : { url: f.url, authHeader: f.authHeader ?? null } })
+          : person
+            ? { url: f.url, authKind: 'sso_person', personScopes: f.personScopes }
+            : { url: f.url, authHeader: f.authHeader ?? null } })
     return json({ server: row }, 201)
   } catch (err) {
     if (err.code === '23505') throw conflict(L('Ya hay un servidor MCP llamado {name}.', { name: f.name }))

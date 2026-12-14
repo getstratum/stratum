@@ -62,6 +62,7 @@ const SYNC_TOKEN = {
   'internal/sync/route.js:GET':     'gateways fetch their configuration',
   'internal/usage/route.js:POST':   'gateways report what each request consumed (ADR-0009)',
   'internal/mcp-catalog/route.js:POST': 'gateways report the tools of each MCP server (ADR-0016)',
+  'internal/person-token/route.js:POST': 'gateways ask for the token of a person\'s own account (ADR-0027)',
 }
 
 function routeFiles(dir) {

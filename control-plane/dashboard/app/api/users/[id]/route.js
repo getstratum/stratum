@@ -7,6 +7,8 @@ import { revokeUserSessions } from '../../../../lib/session.js'
 import { audit } from '../../../../lib/audit.js'
 import { assertRoom } from '../../../../lib/org-limits.js'
 import { parseLocale } from '../../../../lib/locale.js'
+import { revokeGrants } from '../../../../lib/person-grants.js'
+import { providerConfig } from '../../../../lib/sso.js'
 import { L } from '../../../../lib/i18n.js'
 
 async function reload(db, id) {
@@ -19,7 +21,7 @@ export const PATCH = route('users.manage', async (req, { session, db: pool, para
   const body = await readJson(req)
   // One transaction, serialized per organization: two owners demoting each
   // other at the same time must not leave the organization without one.
-  const id = await withTransaction(pool, async (db) => {
+  const done = await withTransaction(pool, async (db) => {
     await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`org-users:${session.orgId}`])
     const target = await loadManagedUser(db, session, params.id)
     const self = target.id === session.userId
@@ -113,9 +115,11 @@ export const PATCH = route('users.manage', async (req, { session, db: pool, para
         ...(changed.locale ? { locale: body.locale } : {}),
       },
     })
-    return target.id
+    return { id: target.id, off: changed.isActive && !body.isActive }
   })
-  return json(await reload(pool, id))
+  // Deactivated: their access to their own data ends too (ADR-0027).
+  if (done.off) await revokeGrants(pool, { orgId: session.orgId, userIds: [done.id], providerConfig })
+  return json(await reload(pool, done.id))
 })
 
 // POST /api/users/:id  { action: 'rotate-key' | 'remove-key' }

@@ -35,7 +35,24 @@ const HEADER_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/
 const RESERVED = new Set(['host', 'content-length', 'content-type', 'accept', 'connection', 'transfer-encoding',
   'mcp-session-id', 'mcp-protocol-version', 'last-event-id', 'cookie'])
 
-export const AUTH_KINDS = ['header', 'github_app', 'google_sa']
+export const AUTH_KINDS = ['header', 'github_app', 'google_sa', 'sso_person']
+// A scope as providers write them: Google's URLs, Microsoft Graph's
+// (https://graph.microsoft.com/Mail.Send, or Mail.Send), openid's words.
+const ANY_SCOPE_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/
+
+/**
+ * The scopes of each person's own account (ADR-0027): an array or a text,
+ * one per line or space; 1 to 30.
+ */
+export function personScopes(v) {
+  const list = Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[\s,]+/) : null
+  if (!list) throw badRequest(L('Los scopes: una lista, uno por línea.'))
+  const out = [...new Set(list.map(s => String(s).trim()).filter(Boolean))].sort()
+  const bad = out.find(s => !ANY_SCOPE_RE.test(s))
+  if (bad) throw badRequest(L('{scope} no es un scope válido.', { scope: bad.slice(0, 80) }))
+  if (!out.length || out.length > 30) throw badRequest(L('Los scopes: entre 1 y 30.'))
+  return out
+}
 const SCOPE_RE = /^https:\/\/www\.googleapis\.com\/auth\/[a-z0-9._-]{1,100}$/
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -142,7 +159,7 @@ export function serverFields(body, { create = false } = {}) {
     out.alwaysOn = body.alwaysOn
   }
   if (body.authKind !== undefined) {
-    if (!AUTH_KINDS.includes(body.authKind)) throw badRequest(L('authKind: header, github_app o google_sa.'))
+    if (!AUTH_KINDS.includes(body.authKind)) throw badRequest(L('authKind: header, github_app, google_sa o sso_person.'))
     out.authKind = body.authKind
   }
   for (const [k, label] of [['githubAppId', L('El ID de la GitHub App')], ['githubInstallationId', L('El ID de la instalación')]]) {
@@ -174,6 +191,7 @@ export function serverFields(body, { create = false } = {}) {
     out.googleClientId = k.clientId
   }
   if (body.googleScopes !== undefined) out.googleScopes = googleScopes(body.googleScopes)
+  if (body.personScopes !== undefined) out.personScopes = personScopes(body.personScopes)
   if (body.googleSubject !== undefined) {
     if (body.googleSubject === null || body.googleSubject === '') {
       out.googleSubject = null

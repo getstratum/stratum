@@ -339,6 +339,50 @@ test('mcp servers with a Google service account: the key never shown; gateways g
   await sql('DELETE FROM sso_providers WHERE org_id = $1', [A.id])
 })
 
+test('serverFields: each person\'s own account, its scopes', () => {
+  const f = serverFields({ authKind: 'sso_person', personScopes: `${GMAIL[1]}\n${GMAIL[0]}, ${GMAIL[0]}` })
+  assert.deepEqual([f.authKind, f.personScopes], ['sso_person', [...GMAIL].sort()])
+  assert.deepEqual(serverFields({ personScopes: ['Mail.Send', 'https://graph.microsoft.com/Calendars.Read'] }).personScopes,
+    ['Mail.Send', 'https://graph.microsoft.com/Calendars.Read'].sort(), 'Microsoft Graph\'s too')
+  assert.throws(() => serverFields({ personScopes: [] }), /entre 1 y 30/)
+  assert.throws(() => serverFields({ personScopes: ['a b<'] }), /no es un scope/)
+  assert.throws(() => serverFields({ personScopes: 3 }), /una lista/)
+})
+
+test('mcp servers with each person\'s own account: no secret; gateways get the scopes; moving between kinds', { skip }, async () => {
+  const syncOf = async () => {
+    const client = await db.connect()
+    try {
+      return JSON.parse(JSON.stringify(await buildSyncResponse(client, { orgId: A.id, sinceVersion: 0, syncIntervalS: 30, decrypt: decryptSecret, warn: () => {} })))
+    } finally { client.release() }
+  }
+  const base = { name: 'gmail-own', url: 'https://gmailmcp.googleapis.com/mcp/v1' }
+  assert.equal((await call('mcp-servers', 'POST', { as: A.admin, body: { ...base, authKind: 'sso_person' } })).status, 400, 'no scopes')
+  assert.equal((await call('mcp-servers', 'POST', { as: A.admin, body: { ...base, personScopes: GMAIL } })).status, 400, 'scopes without the kind')
+  assert.equal((await call('mcp-servers', 'POST', { as: A.admin, body: { ...base, authKind: 'sso_person', personScopes: GMAIL, secret: 'Bearer x' } })).status, 400, 'no secret')
+  const created = await call('mcp-servers', 'POST', { as: A.admin, body: { ...base, authKind: 'sso_person', personScopes: GMAIL } })
+  assert.equal(created.status, 201, JSON.stringify(created.body))
+  const s = created.body.server
+  assert.deepEqual([s.auth_kind, s.person_scopes, s.secret_hint, s.auth_header], ['sso_person', [...GMAIL].sort(), null, null])
+  assert.deepEqual((await syncOf()).mcp_servers.find(x => x.name === 'gmail-own'),
+    { name: 'gmail-own', url: base.url, person_account: { scopes: [...GMAIL].sort() } })
+
+  // Scopes changed; a header refused while it is this kind.
+  const sc = await call('mcp-servers/[id]', 'PATCH', { as: A.admin, params: { id: s.id }, body: { personScopes: GMAIL.slice(0, 1) } })
+  assert.deepEqual([sc.status, sc.body.server.person_scopes], [200, GMAIL.slice(0, 1)])
+  assert.equal((await call('mcp-servers/[id]', 'PATCH', { as: A.admin, params: { id: s.id }, body: { secret: 'Bearer x', authHeader: 'Authorization' } })).status, 400)
+  // To a header: the scopes go.
+  const toHeader = await call('mcp-servers/[id]', 'PATCH', { as: A.admin, params: { id: s.id }, body: { authKind: 'header', authHeader: 'Authorization', secret: 'Bearer t' } })
+  assert.deepEqual([toHeader.status, toHeader.body.server.auth_kind, toHeader.body.server.person_scopes], [200, 'header', null])
+  assert.equal((await call('mcp-servers/[id]', 'PATCH', { as: A.admin, params: { id: s.id }, body: { personScopes: GMAIL } })).status, 400)
+  assert.equal((await call('mcp-servers/[id]', 'PATCH', { as: A.admin, params: { id: s.id }, body: { authKind: 'sso_person' } })).status, 400, 'back needs its scopes')
+  // Back: the header's secret goes.
+  const back = await call('mcp-servers/[id]', 'PATCH', { as: A.admin, params: { id: s.id }, body: { authKind: 'sso_person', personScopes: GMAIL } })
+  assert.deepEqual([back.status, back.body.server.auth_kind, back.body.server.secret_hint, back.body.server.auth_header], [200, 'sso_person', null, null])
+  assert.equal((await sql('SELECT secret_encrypted FROM mcp_servers WHERE id = $1', [s.id]))[0].secret_encrypted, null)
+  assert.equal((await call('mcp-servers/[id]', 'DELETE', { as: A.admin, params: { id: s.id } })).status, 200)
+})
+
 test('a server always available in applications: kept, shown and sent to gateways only when on', { skip }, async () => {
   assert.throws(() => serverFields({ alwaysOn: 'yes' }), /alwaysOn/)
   const made = await call('mcp-servers', 'POST', { as: A.admin, body: { name: 'agenda', url: 'https://mcp.agenda/mcp', alwaysOn: true } })
