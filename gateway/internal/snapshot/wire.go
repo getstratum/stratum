@@ -134,6 +134,16 @@ type WireMCPServer struct {
 	// AlwaysOn: applications offer it without the person choosing it
 	// (GET /v1/stratum/mcp says so; from 1.3).
 	AlwaysOn bool `json:"always_on,omitempty"`
+	// PersonAccount: the server's credential is each person's own account,
+	// granted when they signed in with the organization's SSO (ADR-0027,
+	// from 1.4): the gateway asks the console for the person's token.
+	PersonAccount *WirePersonAccount `json:"person_account,omitempty"`
+}
+
+// WirePersonAccount: the scopes the server needs from each person's
+// account. The console checks them against what the person granted.
+type WirePersonAccount struct {
+	Scopes []string `json:"scopes"`
 }
 
 // WireGoogleServiceAccount is a Google service account's JSON key, the
