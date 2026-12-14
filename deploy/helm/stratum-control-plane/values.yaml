@@ -76,6 +76,10 @@ console:
   # project's feed, a URL of your own, or "off" without internet access
   # (then: stratum-admin catalog-update --file).
   modelCatalogUrl: ""
+  # Connector feed (docs/adr/0028-connectors-mcp-server-packages-per-provider.md):
+  # empty for the project's feed, a URL of your own, or "off" without
+  # internet access (then: stratum-admin connectors-update --file).
+  connectorCatalogUrl: ""
   # Public address of the console (https): the links in alert messages and
   # the issuer when applications sign people in with their console account
   # (OIDC, docs/console/applications.md). Empty: no links, and no OIDC.

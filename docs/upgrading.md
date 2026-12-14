@@ -21,6 +21,16 @@ Back up the database before you upgrade.
   this credential: older ones send no token and the server refuses their
   calls. Nothing changes until the scopes are set in **Ingreso con SSO**.
 
+- **Connectors** (migration 069, additive;
+  [ADR-0028](adr/0028-connectors-mcp-server-packages-per-provider.md)):
+  packages of MCP servers per provider, starting with Google Workspace.
+  The control plane reads a new feed once a day, `catalog/connectors.json`
+  from the repository; set `STRATUM_CONNECTOR_CATALOG_URL`
+  (`console.connectorCatalogUrl` in the chart) to a mirror, or `off` and
+  apply it with `stratum-admin connectors-update --file`. Nothing is
+  installed until an Owner does it. `GET /api/v1/mcp-servers` adds
+  `connector_id`, `connector_app` and `own_description`.
+
 ## From 1.2 to 1.3
 
 - **Consumo has an MCP tab, and models leave tool calls out.** An MCP tool

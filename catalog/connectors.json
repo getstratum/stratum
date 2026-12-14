@@ -1,0 +1,149 @@
+{
+  "schema": 1,
+  "updated": "2026-12-14",
+  "connectors": [
+    {
+      "id": "google-workspace",
+      "version": 1,
+      "name": "Google Workspace",
+      "guide": "https://github.com/getstratum/stratum/blob/main/docs/connectors/google-workspace.md",
+      "apps": [
+        {
+          "name": "gmail",
+          "title": "Gmail",
+          "url": "https://gmailmcp.googleapis.com/mcp/v1",
+          "description": {
+            "es": "Correo de la persona en Gmail: buscar y leer mensajes e hilos, redactar borradores y enviar correos.",
+            "en": "The person's Gmail: search and read messages and threads, draft and send email."
+          },
+          "scopes": [
+            "https://www.googleapis.com/auth/gmail.compose",
+            "https://www.googleapis.com/auth/gmail.modify",
+            "https://www.googleapis.com/auth/gmail.readonly"
+          ],
+          "apis": [
+            "gmailmcp.googleapis.com",
+            "gmail.googleapis.com"
+          ],
+          "default": true
+        },
+        {
+          "name": "calendar",
+          "title": "Google Calendar",
+          "url": "https://calendarmcp.googleapis.com/mcp/v1",
+          "description": {
+            "es": "Agenda de la persona en Google Calendar: ver eventos de un día o rango, buscar horarios libres, crear y cambiar eventos.",
+            "en": "The person's Google Calendar: see events for a day or range, find free time, create and change events."
+          },
+          "scopes": [
+            "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+            "https://www.googleapis.com/auth/calendar.events",
+            "https://www.googleapis.com/auth/calendar.events.freebusy",
+            "https://www.googleapis.com/auth/calendar.events.readonly"
+          ],
+          "apis": [
+            "calendarmcp.googleapis.com",
+            "calendar-json.googleapis.com"
+          ],
+          "default": true
+        },
+        {
+          "name": "drive",
+          "title": "Google Drive",
+          "url": "https://drivemcp.googleapis.com/mcp/v1",
+          "description": {
+            "es": "Archivos de la persona en Google Drive: buscar, listar y leer archivos y carpetas.",
+            "en": "The person's Google Drive: search, list and read files and folders."
+          },
+          "scopes": [
+            "https://www.googleapis.com/auth/drive.file",
+            "https://www.googleapis.com/auth/drive.readonly"
+          ],
+          "apis": [
+            "drivemcp.googleapis.com",
+            "drive.googleapis.com"
+          ],
+          "default": true
+        },
+        {
+          "name": "docs",
+          "title": "Google Docs",
+          "url": "https://docsmcp.googleapis.com/mcp/v1",
+          "description": {
+            "es": "Documentos de Google Docs de la persona: leer, crear y editar documentos.",
+            "en": "The person's Google Docs: read, create and edit documents."
+          },
+          "scopes": [
+            "https://www.googleapis.com/auth/documents",
+            "https://www.googleapis.com/auth/documents.readonly",
+            "https://www.googleapis.com/auth/drive.file",
+            "https://www.googleapis.com/auth/drive.readonly"
+          ],
+          "apis": [
+            "docsmcp.googleapis.com",
+            "docs.googleapis.com"
+          ],
+          "default": false
+        },
+        {
+          "name": "sheets",
+          "title": "Google Sheets",
+          "url": "https://sheetsmcp.googleapis.com/mcp/v1",
+          "description": {
+            "es": "Hojas de cálculo de Google Sheets de la persona: leer rangos, crear hojas y escribir valores.",
+            "en": "The person's Google Sheets: read ranges, create spreadsheets and write values."
+          },
+          "scopes": [
+            "https://www.googleapis.com/auth/drive.file",
+            "https://www.googleapis.com/auth/drive.readonly",
+            "https://www.googleapis.com/auth/spreadsheets",
+            "https://www.googleapis.com/auth/spreadsheets.readonly"
+          ],
+          "apis": [
+            "sheetsmcp.googleapis.com",
+            "sheets.googleapis.com"
+          ],
+          "default": false
+        },
+        {
+          "name": "slides",
+          "title": "Google Slides",
+          "url": "https://slidesmcp.googleapis.com/mcp/v1",
+          "description": {
+            "es": "Presentaciones de Google Slides de la persona: leer, crear y editar diapositivas.",
+            "en": "The person's Google Slides: read, create and edit presentations."
+          },
+          "scopes": [
+            "https://www.googleapis.com/auth/drive.file",
+            "https://www.googleapis.com/auth/drive.readonly",
+            "https://www.googleapis.com/auth/presentations",
+            "https://www.googleapis.com/auth/presentations.readonly"
+          ],
+          "apis": [
+            "slidesmcp.googleapis.com",
+            "slides.googleapis.com"
+          ],
+          "default": false
+        },
+        {
+          "name": "tasks",
+          "title": "Google Tasks",
+          "url": "https://tasksmcp.googleapis.com/mcp/v1",
+          "description": {
+            "es": "Tareas de la persona en Google Tasks: ver listas y tareas, crearlas y marcarlas como hechas.",
+            "en": "The person's Google Tasks: see lists and tasks, create them and mark them done."
+          },
+          "scopes": [
+            "https://www.googleapis.com/auth/tasks",
+            "https://www.googleapis.com/auth/tasks.readonly"
+          ],
+          "apis": [
+            "tasksmcp.googleapis.com",
+            "tasks.googleapis.com"
+          ],
+          "default": false
+        }
+      ]
+    }
+  ]
+}

@@ -23,7 +23,8 @@ import { L } from '../../../lib/i18n.js'
 
 export const COLUMNS = `id, name, description, url, auth_kind, auth_header, secret_hint,
   github_app_id, github_installation_id, github_api_url,
-  google_scopes, google_subject, google_client_email, google_client_id, person_scopes, always_on, enabled, updated_by, updated_at`
+  google_scopes, google_subject, google_client_email, google_client_id, person_scopes, always_on, enabled, updated_by, updated_at,
+  connector_id, connector_app, own_description`
 // What each server offers, as the gateways last reported it (ADR-0016, from 0.9).
 const CATALOG = `tools, tools_error, tools_at`
 

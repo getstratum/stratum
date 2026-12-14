@@ -4,6 +4,7 @@
 // Google Workspace, or any OpenID Connect provider (Microsoft Entra ID,
 // Okta...). Only Owners change it; Admins and Auditors see it.
 
+import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { Field, Input, Btn } from '../../components/Modal'
 import { usePermissions } from '../../components/usePermissions'
@@ -28,11 +29,15 @@ export default function SsoPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [connectors, setConnectors] = useState([])
 
   const load = useCallback(async () => {
     const res = await fetch('/api/sso')
     const d = res.ok ? await res.json() : { provider: null, callbackUrl: null }
     setData(d)
+    // Connectors this provider can install (ADR-0028).
+    const c = await fetch('/api/connectors').then(r => (r.ok ? r.json() : null)).catch(() => null)
+    setConnectors((c?.connectors ?? []).filter(x => x.ssoMatches && !x.installed))
     const p = d.provider
     setForm({
       kind: p?.kind ?? 'google', issuer: p?.kind === 'oidc' ? p.issuer : '', clientId: p?.clientId ?? '',
@@ -103,6 +108,13 @@ export default function SsoPage() {
           {p.dataScopes?.length ? L(' Al entrar, cada persona da acceso a sus datos ({n} permisos).', { n: p.dataScopes.length }) : ''}
         </p>
       )}
+
+      {connectors.map(c => (
+        <p key={c.id} className="text-sm bg-accent-light rounded-[10px] px-4 py-3" data-testid="sso-connector">
+          {L('Con este proveedor puedes instalar {name}: sus aplicaciones (correo, agenda, archivos…) quedan listas con la cuenta de cada persona.', { name: c.name })}{' '}
+          <Link href="/mcp" className="text-accent underline underline-offset-2">{L('Instalarlo en Herramientas MCP')}</Link>
+        </p>
+      ))}
 
       <fieldset disabled={!canManage || saving} className="bg-card border border-border rounded-[10px] p-5 space-y-4">
         <Field label={L('Proveedor')}>

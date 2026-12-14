@@ -181,6 +181,10 @@ kubectl -n stratum exec <pod> -c control-plane -- \
   node scripts/stratum-admin.mjs catalog-update --file /tmp/models.json
 ```
 
+The connector feed (ADR-0028) works the same way:
+`console.connectorCatalogUrl=off`, then `catalog/connectors.json` with
+`stratum-admin connectors-update --file`.
+
 ## Single-zone and development clusters
 
 Replicas are spread across zones with `DoNotSchedule`. On a cluster whose

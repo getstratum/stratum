@@ -28,6 +28,7 @@ import { GOOGLE_ISSUER, callbackUrl, parseDomains, parseIssuer, providerConfig, 
 import { resyncPeople } from '../../../lib/sync.js'
 import { revokeGrants } from '../../../lib/person-grants.js'
 import { personScopes } from '../../../lib/mcp.js'
+import { ssoChanged } from '../../../lib/connectors.js'
 import { L } from '../../../lib/i18n.js'
 
 const shape = (r) => r && ({
@@ -110,15 +111,26 @@ export const PUT = route('sso.manage', async (req, { session, db }) => {
   if (current?.data_scopes?.length && !r.data_scopes?.length) {
     await revokeGrants(db, { orgId: session.orgId, providerConfig })
   }
+  await turnOffConnectors(req, session, db)
   secret = ''
   return json({ provider: shape(r), callbackUrl: callbackUrl() })
 })
+
+// A connector's servers of each person's account need this provider
+// (ADR-0028): another one, or none, turns them off.
+async function turnOffConnectors(req, session, db) {
+  const off = await ssoChanged(db, session.orgId)
+  if (off.length) {
+    await audit(db, { req, session, action: 'connector.servers_off', targetType: 'sso_provider', targetId: session.orgId, details: { servers: off } })
+  }
+}
 
 export const DELETE = route('sso.manage', async (req, { session, db }) => {
   // Revoked first: revoking at the provider needs its client.
   await revokeGrants(db, { orgId: session.orgId, providerConfig })
   const { rowCount } = await db.query('DELETE FROM sso_providers WHERE org_id = $1', [session.orgId])
   if (rowCount) {
+    await turnOffConnectors(req, session, db)
     await resyncPeople(db, session.orgId)
     await audit(db, { req, session, action: 'sso.delete', targetType: 'sso_provider', targetId: session.orgId })
   }
