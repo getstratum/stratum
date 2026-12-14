@@ -13,6 +13,7 @@ import (
 	"github.com/getstratum/stratum/gateway/internal/ghapp"
 	"github.com/getstratum/stratum/gateway/internal/gsa"
 	"github.com/getstratum/stratum/gateway/internal/guardrail"
+	"github.com/getstratum/stratum/gateway/internal/pii"
 )
 
 // Key is an active developer API key.
@@ -57,8 +58,11 @@ type Policy struct {
 	// the organization's guardrails that are on and check that stage.
 	Guardrails []GuardrailUse
 	PIIAction  string // off | log | redact | block
-	DLPAction  string // off | log | redact | block
-	Revoked    bool
+	// PIITypes: the action of a kind of personal data that differs from
+	// PIIAction (normalized; only kinds the gateway detects).
+	PIITypes  map[string]string
+	DLPAction string // off | log | redact | block
+	Revoked   bool
 }
 
 // AliasTarget is one model a model alias may go to (ADR-0015).
@@ -323,6 +327,7 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 			MCPTools:           toSet(p.MCPTools),
 			Guardrails:         guardrailUses(p.Guardrails, s.guardrails),
 			PIIAction:          normalizeAction(p.PIIAction),
+			PIITypes:           piiTypes(p.PIITypes),
 			DLPAction:          normalizeAction(p.DLPAction),
 			Revoked:            p.Revoked,
 		}
@@ -494,6 +499,21 @@ func toSet(list []string) map[string]struct{} {
 		}
 	}
 	return m
+}
+
+// piiTypes keeps the kinds of personal data the gateway detects, with
+// their actions normalized; nil when none.
+func piiTypes(m map[string]string) map[string]string {
+	var out map[string]string
+	for _, t := range pii.PersonalTypes {
+		if a, ok := m[t]; ok {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[t] = normalizeAction(a)
+		}
+	}
+	return out
 }
 
 func normalizeAction(a string) string {

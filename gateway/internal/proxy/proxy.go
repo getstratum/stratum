@@ -695,10 +695,19 @@ func pickProvider(snap *snapshot.Snapshot, pol snapshot.Policy, found bool, mode
 }
 
 // applyContentRules runs the policy's PII and DLP actions on the outgoing
-// body. Blocking rules run first, then redaction, then log-only scans.
+// body. Blocking rules run first, then redaction, then log-only scans. A
+// kind of personal data may have an action of its own (PIITypes): mail
+// addresses only logged, so a model can write to them, while documents are
+// blocked. The body is the whole conversation, tool results included.
 func applyContentRules(body []byte, pol snapshot.Policy) ([]byte, []string, *policy.Violation) {
 	byAction := map[string][]string{}
-	byAction[pol.PIIAction] = append(byAction[pol.PIIAction], pii.PersonalTypes...)
+	for _, t := range pii.PersonalTypes {
+		a := pol.PIIAction
+		if own, ok := pol.PIITypes[t]; ok {
+			a = own
+		}
+		byAction[a] = append(byAction[a], t)
+	}
 	byAction[pol.DLPAction] = append(byAction[pol.DLPAction], pii.SecretTypes...)
 
 	var found []string
