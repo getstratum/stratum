@@ -7,6 +7,11 @@
  *                    enforce?, enabled?, provision?: "none" | "pending" }
  *                  → the provider (Owner)
  *
+ * dataScopes (ADR-0027, migration 068): scopes asked for with every
+ * sign-in besides signing in (Gmail, Drive...), offline: each person's grant
+ * is kept for MCP servers whose credential is their own account. Turned off
+ * ([] or null), every grant is revoked.
+ *
  * provision "pending" (migration 065): someone of those domains who is not
  * in Users yet and signs in is created waiting for approval, without a team
  * (POST /api/users/approvals); "none": only people already created get in.
@@ -21,11 +26,14 @@ import { audit } from '../../../lib/audit.js'
 import { encryptSecret, secretHint, decryptSecret } from '../../../lib/secrets.js'
 import { GOOGLE_ISSUER, callbackUrl, parseDomains, parseIssuer, providerConfig, providerProblem, refusedPublicDomains } from '../../../lib/sso.js'
 import { resyncPeople } from '../../../lib/sync.js'
+import { revokeGrants } from '../../../lib/person-grants.js'
+import { personScopes } from '../../../lib/mcp.js'
 import { L } from '../../../lib/i18n.js'
 
 const shape = (r) => r && ({
   kind: r.kind, issuer: r.issuer, clientId: r.client_id, clientSecretHint: secretHint(decryptSecret(r.client_secret_encrypted)),
-  domains: r.domains, enforce: r.enforce, enabled: r.enabled, provision: r.provision ?? 'none', updatedAt: r.updated_at,
+  domains: r.domains, enforce: r.enforce, enabled: r.enabled, provision: r.provision ?? 'none', dataScopes: r.data_scopes ?? [],
+  updatedAt: r.updated_at,
 })
 
 export const GET = route('sso.read', async (req, { session, db }) => {
@@ -52,6 +60,8 @@ export const PUT = route('sso.manage', async (req, { session, db }) => {
   if (body.provision !== undefined && !['none', 'pending'].includes(body.provision)) {
     throw badRequest(L('provision tiene que ser none o pending.'))
   }
+  const dataScopes = body.dataScopes === undefined ? undefined
+    : body.dataScopes === null || (Array.isArray(body.dataScopes) && !body.dataScopes.length) || (typeof body.dataScopes === 'string' && !body.dataScopes.trim()) ? [] : personScopes(body.dataScopes)
   const { rows: [current] } = await db.query('SELECT * FROM sso_providers WHERE org_id = $1', [session.orgId])
   let secret = typeof body.clientSecret === 'string' ? body.clientSecret.trim() : ''
   if (!secret && !current) throw badRequest(L('Falta el client secret.'))
@@ -75,27 +85,38 @@ export const PUT = route('sso.manage', async (req, { session, db }) => {
   }
 
   const enc = secret ? encryptSecret(secret) : current.client_secret_encrypted
+  // Another provider or another client: the grants were given to the old one.
+  if (current && (current.issuer !== iss || current.client_id !== clientId)) {
+    await revokeGrants(db, { orgId: session.orgId, providerConfig })
+  }
   const { rows: [r] } = await db.query(
-    `INSERT INTO sso_providers (org_id, kind, issuer, client_id, client_secret_encrypted, domains, enforce, enabled, provision)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    `INSERT INTO sso_providers (org_id, kind, issuer, client_id, client_secret_encrypted, domains, enforce, enabled, provision, data_scopes)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      ON CONFLICT (org_id) DO UPDATE SET kind = EXCLUDED.kind, issuer = EXCLUDED.issuer, client_id = EXCLUDED.client_id,
        client_secret_encrypted = EXCLUDED.client_secret_encrypted, domains = EXCLUDED.domains,
-       enforce = EXCLUDED.enforce, enabled = EXCLUDED.enabled, provision = EXCLUDED.provision, updated_at = now()
+       enforce = EXCLUDED.enforce, enabled = EXCLUDED.enabled, provision = EXCLUDED.provision,
+       data_scopes = EXCLUDED.data_scopes, updated_at = now()
      RETURNING *`,
     [session.orgId, kind, iss, clientId, enc, domains, body.enforce ?? current?.enforce ?? false, body.enabled ?? current?.enabled ?? true,
-      body.provision ?? current?.provision ?? 'none'])
+      body.provision ?? current?.provision ?? 'none', dataScopes ?? current?.data_scopes ?? null])
   await audit(db, { req, session, action: 'sso.update', targetType: 'sso_provider', targetId: session.orgId,
-    details: { kind, issuer: iss, domains, enforce: r.enforce, enabled: r.enabled, provision: r.provision, secretChanged: Boolean(secret), people: n } })
+    details: { kind, issuer: iss, domains, enforce: r.enforce, enabled: r.enabled, provision: r.provision, dataScopes: r.data_scopes ?? [], secretChanged: Boolean(secret), people: n } })
   // Whether gateways get people's emails for a Google service account
   // depends on SSO being enforced, and for which domains (ADR-0026).
   if (current?.enforce !== r.enforce || current?.enabled !== r.enabled || String(current?.domains) !== String(r.domains)) {
     await resyncPeople(db, session.orgId)
+  }
+  // No data scopes any more: the grants end (ADR-0027).
+  if (current?.data_scopes?.length && !r.data_scopes?.length) {
+    await revokeGrants(db, { orgId: session.orgId, providerConfig })
   }
   secret = ''
   return json({ provider: shape(r), callbackUrl: callbackUrl() })
 })
 
 export const DELETE = route('sso.manage', async (req, { session, db }) => {
+  // Revoked first: revoking at the provider needs its client.
+  await revokeGrants(db, { orgId: session.orgId, providerConfig })
   const { rowCount } = await db.query('DELETE FROM sso_providers WHERE org_id = $1', [session.orgId])
   if (rowCount) {
     await resyncPeople(db, session.orgId)

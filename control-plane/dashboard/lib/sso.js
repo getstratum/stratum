@@ -28,6 +28,7 @@ import { badRequest } from './route.js'
 import { decryptSecret } from './secrets.js'
 import { issuer as consoleIssuer } from './oidc.js'
 import { L } from './i18n.js'
+import { needsConsent, saveGrant } from './person-grants.js'
 
 export const GOOGLE_ISSUER = 'https://accounts.google.com'
 export const LOGIN_MINUTES = 10
@@ -112,7 +113,7 @@ export async function providerFor(db, email) {
   if (!domain) return null
   const { rows: [p] } = await db.query(
     `SELECT s.org_id::text AS org_id, s.kind, s.issuer, s.client_id, s.client_secret_encrypted, s.domains, s.enforce,
-            s.provision
+            s.provision, s.data_scopes
        FROM sso_providers s JOIN organizations o ON o.id = s.org_id
       WHERE s.enabled AND o.status = 'active' AND $1 = ANY(s.domains)
       LIMIT 1`, [domain])
@@ -253,6 +254,7 @@ export function provenEmail(claims, provider) {
  * second time, it is asked to sign in again (Google: to pick an account).
  */
 const promptFor = (p) => (p.kind === 'google' ? 'select_account' : 'login')
+const isGoogle = (iss) => /^https:\/\/accounts\.google\.com\/?$/.test(iss)
 
 export async function startSso(db, { email, interaction = null, again = false, fetchImpl = fetch }) {
   const p = await providerFor(db, email)
@@ -270,14 +272,25 @@ export async function startSso(db, { email, interaction = null, again = false, f
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + make_interval(mins => $9))`,
     [sha256(state), sha256(browser), p.org_id, nonce, verifier, email.trim().toLowerCase(), interaction, again ? promptFor(p) : null, LOGIN_MINUTES])
   const u = new URL(doc.authorization_endpoint)
+  // The data scopes (ADR-0027): asked for with the sign-in, offline, so the
+  // person grants them on the same screen and the grant lasts.
+  const data = p.data_scopes ?? []
+  const scope = ['openid', 'email', 'profile', ...data]
+  if (data.length && !isGoogle(p.issuer)) scope.push('offline_access')
   const q = {
-    response_type: 'code', client_id: p.client_id, redirect_uri: cb, scope: 'openid email profile',
+    response_type: 'code', client_id: p.client_id, redirect_uri: cb, scope: [...new Set(scope)].join(' '),
     state, nonce, code_challenge: b64url(createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256',
     login_hint: email.trim().toLowerCase(),
   }
+  if (data.length && isGoogle(p.issuer)) Object.assign(q, { access_type: 'offline', include_granted_scopes: 'true' })
   // Google: offer only accounts of the organization's domain.
   if (p.kind === 'google') q.hd = domainOf(email)
-  if (again) q.prompt = promptFor(p)
+  // A provider gives a refresh token only on consent: asked when there is no
+  // grant that works and covers the scopes.
+  const prompts = []
+  if (again) prompts.push(promptFor(p))
+  if (data.length && await needsConsent(db, p.org_id, email, data)) prompts.push('consent')
+  if (prompts.length) q.prompt = prompts.join(' ')
   for (const [k, v] of Object.entries(q)) u.searchParams.set(k, v)
   return { redirect: u.toString(), browser }
 }
@@ -304,7 +317,7 @@ export async function finishSso(db, { state, code, error, browser, fetchImpl = f
   if (typeof code !== 'string' || !code || code.length > 4096) throw Object.assign(new SsoError('provider_error', L('no code')), result)
 
   const { rows: [p] } = await db.query(
-    `SELECT org_id::text AS org_id, kind, issuer, client_id, client_secret_encrypted, domains, provision
+    `SELECT org_id::text AS org_id, kind, issuer, client_id, client_secret_encrypted, domains, provision, data_scopes
        FROM sso_providers WHERE org_id = $1 AND enabled`, [login.org_id])
   if (!p) throw Object.assign(new SsoError('expired', 'the provider was turned off'), result)
   const doc = await providerConfig(p.issuer, fetchImpl)
@@ -340,12 +353,20 @@ export async function finishSso(db, { state, code, error, browser, fetchImpl = f
     `SELECT u.id::text AS id, u.org_id::text AS org_id, u.email, u.role, u.team_id::text AS team_id,
             COALESCE(u.is_active, true) AS is_active, u.approval
        FROM users u WHERE u.org_id = $1 AND lower(u.email) = $2`, [p.org_id, email])
+  // The grant of the data scopes (ADR-0027), for someone who may use it now
+  // or once approved.
+  const keep = async (userId) => {
+    if (p.data_scopes?.length) await saveGrant(db, { orgId: p.org_id, userId, issuer: p.issuer, tokens, requested: p.data_scopes })
+  }
+  if (user?.approval === 'pending') await keep(user.id)
   if (user?.approval) throw Object.assign(new SsoError(user.approval, email), result, { email, userId: user.id })
   if (!user && p.provision === 'pending') {
     const created = await createPending(db, p.org_id, email, claims)
+    if (created) await keep(created)
     if (created) throw Object.assign(new SsoError('pending', email), result, { email, userId: created, created: true })
   }
   if (!user || !user.is_active) throw Object.assign(new SsoError('unknown_user', email), result, { email })
+  await keep(user.id)
   // The provider vouched for this email: a Google service account may act
   // for them (ADR-0026, lib/sync.js). The first time, gateways hear it.
   await db.query(

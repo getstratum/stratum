@@ -29,7 +29,7 @@ export const PATCH = route('providers.manage', async (req, { session, db, params
   if (body.name !== undefined) throw badRequest(L('El nombre no cambia: lo usan los agentes y las políticas. Crea otro servidor.'))
   const f = serverFields(body)
   const { rows: [now] } = await db.query(
-    `SELECT auth_kind, auth_header, secret_hint, github_app_id, github_installation_id, google_scopes, enabled
+    `SELECT auth_kind, auth_header, secret_hint, github_app_id, github_installation_id, google_scopes, person_scopes, enabled
        FROM mcp_servers WHERE id = $1 AND org_id = $2`,
     [id, session.orgId])
   if (!now) throw notFound(L('Servidor MCP no encontrado.'))
@@ -43,6 +43,7 @@ export const PATCH = route('providers.manage', async (req, { session, db, params
   // What another kind of credential leaves behind goes when the kind changes.
   const clearApp = () => { for (const col of ['github_app_id', 'github_installation_id', 'github_api_url']) put(col, null) }
   const clearGoogle = () => { for (const col of ['google_scopes', 'google_subject', 'google_client_email', 'google_client_id']) put(col, null) }
+  const clearPerson = () => put('person_scopes', null)
   if ('description' in f) put('description', f.description)
   if ('url' in f) put('url', f.url)
   if ('enabled' in f) put('enabled', f.enabled)
@@ -53,13 +54,14 @@ export const PATCH = route('providers.manage', async (req, { session, db, params
   if (kind !== 'google_sa' && (f.googleKey || f.googleScopes || f.googleSubject)) {
     throw badRequest(L('La clave y los scopes son de una cuenta de servicio de Google: authKind google_sa.'))
   }
+  if (kind !== 'sso_person' && f.personScopes) throw badRequest(L('Esos scopes son de la cuenta de cada persona: authKind sso_person.'))
   if (kind === 'github_app') {
     // A GitHub App (ADR-0025): its ids and its key; a key kept stays.
     if ('secret' in f || 'authHeader' in f) throw badRequest(L('Con una GitHub App la credencial es su clave privada, no un encabezado.'))
     const appId = f.githubAppId ?? now.github_app_id
     const inst = f.githubInstallationId ?? now.github_installation_id
     if (!appId || !inst || !(f.privateKey || (!moved && now.secret_hint))) throw badRequest(L('Una GitHub App necesita su ID, el de la instalación y la clave privada.'))
-    if (moved) { put('auth_kind', 'github_app'); put('auth_header', null); clearGoogle() }
+    if (moved) { put('auth_kind', 'github_app'); put('auth_header', null); clearGoogle(); clearPerson() }
     put('github_app_id', appId)
     put('github_installation_id', inst)
     if ('githubApiUrl' in f) put('github_api_url', f.githubApiUrl)
@@ -71,13 +73,23 @@ export const PATCH = route('providers.manage', async (req, { session, db, params
     if (!scopes?.length || !(f.googleKey || (!moved && now.secret_hint))) {
       throw badRequest(L('Una cuenta de servicio de Google necesita su clave (JSON) y los scopes delegados.'))
     }
-    if (moved) { put('auth_kind', 'google_sa'); put('auth_header', null); clearApp() }
+    if (moved) { put('auth_kind', 'google_sa'); put('auth_header', null); clearApp(); clearPerson() }
     put('google_scopes', scopes)
     if ('googleSubject' in f) put('google_subject', f.googleSubject)
     if (f.googleKey) {
       put('secret_encrypted', encrypt(f.googleKey)); put('secret_hint', f.googleKeyHint)
       put('google_client_email', f.googleClientEmail); put('google_client_id', f.googleClientId)
     }
+  } else if (kind === 'sso_person') {
+    // Each person's own account (ADR-0027): the scopes it needs, no secret here.
+    if ('secret' in f || 'authHeader' in f) throw badRequest(L('Con la cuenta de cada persona no hay encabezado: el gateway usa el permiso de quien pide.'))
+    const scopes = f.personScopes ?? (moved ? null : now.person_scopes)
+    if (!scopes?.length) throw badRequest(L('Indica los scopes que necesita el servidor.'))
+    if (moved) {
+      put('auth_kind', 'sso_person'); put('auth_header', null); put('secret_encrypted', null); put('secret_hint', null)
+      clearApp(); clearGoogle()
+    }
+    put('person_scopes', scopes)
   } else {
     // From an App or a service account to a header: its key goes, unless a value comes.
     const header = 'authHeader' in f ? f.authHeader : moved ? null : now.auth_header
@@ -87,6 +99,7 @@ export const PATCH = route('providers.manage', async (req, { session, db, params
       put('auth_kind', 'header')
       clearApp()
       clearGoogle()
+      clearPerson()
       if (!('secret' in f)) { put('secret_encrypted', null); put('secret_hint', null) }
     }
     if ('authHeader' in f || moved) put('auth_header', header)

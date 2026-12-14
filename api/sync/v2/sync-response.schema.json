@@ -223,6 +223,15 @@
             "scopes": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^https://www\\.googleapis\\.com/auth/" }, "description": "The scopes delegated to it in the Google Admin console." },
             "subject": { "type": "string", "description": "The mailbox an agent alone acts as. Absent: such calls are refused." }
           }
+        },
+        "person_account": {
+          "type": "object",
+          "required": ["scopes"],
+          "additionalProperties": false,
+          "description": "The server's credential is each person's own account, granted when they sign in with the organization's SSO (ADR-0027): gateways from 1.4 ask the control plane (POST /api/internal/person-token, with the sync token) for the access token of the person of each request and send it as Authorization: Bearer. No grant: 403 mcp_consent_required. An agent alone is refused. Older gateways ignore it, and the server answers them 401. Control planes before 1.4 do not send it.",
+          "properties": {
+            "scopes": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "The scopes the server needs from each person's account." }
+          }
         }
       }
     },

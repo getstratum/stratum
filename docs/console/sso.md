@@ -86,6 +86,50 @@ Calendar ([providers and gateways](providers-and-gateways.md#mcp-tools-adr-0016)
 ADR-0026). Gateways get the email of people this provider vouched for (they
 signed in with it at least once), and only while SSO is enforced.
 
+## Access to each person's own data
+
+**Pedir también acceso a los datos de la persona** (migration 068,
+[ADR-0027](../adr/0027-mcp-server-credentials-each-persons-own-account.md)):
+scopes, one per line, asked for with every sign-in besides signing in. The
+provider shows them on its consent screen once, and the person grants
+them there: their mail, their files, their calendar. An MCP server whose
+credential is **La cuenta de cada persona** then acts as that person, with
+what they granted ([providers and gateways](providers-and-gateways.md#mcp-tools-adr-0016)).
+For Google, the console proposes the scopes of Google's MCP servers.
+
+| | |
+|---|---|
+| What is asked | The scopes, and offline access: Google, `access_type=offline` and `include_granted_scopes=true`; any other provider, the scope `offline_access`. The consent screen (`prompt=consent`) only when the person has no grant that covers the scopes or the provider refused theirs; otherwise the sign-in is as before. |
+| What is kept | The provider's refresh token and the current access token, encrypted with `STRATUM_ENCRYPTION_KEY`, and the scopes it granted. Someone waiting for approval grants too; their grant is used once they are approved. |
+| Who refreshes it | Only the console, with the grant's row locked: refresh tokens never leave it, and a provider that rotates them never sees two refreshes at once. Gateways ask the console for the access token (`POST /api/internal/person-token`, with their sync token) and keep it until two minutes before it expires. |
+| When the provider refuses it | Revoked by the person, a changed password, a test grant past its days: the call is refused (`mcp_consent_required`) and the next sign-in shows the consent screen again. |
+| When it ends | Deactivating or rejecting the person, emptying the scopes, changing the provider or its client, and removing SSO delete the grants and revoke them at the provider (Google's revoke endpoint, or the provider's `revocation_endpoint`). |
+
+The provider has to be the one that holds the data. Google's data needs
+Google itself as the provider (**Google Workspace**, or *Otro proveedor*
+with the issuer `https://accounts.google.com`); a provider in front of it,
+such as Auth0 with a Google connection, gives tokens for itself, not for
+Google's APIs.
+
+Google, step by step:
+
+1. In the Google Cloud project of the SSO client, enable the MCP services
+   and the product APIs (`gmailmcp.googleapis.com gmail.googleapis.com`,
+   and so on), and in **Google Auth Platform → Data access**, add the
+   scopes. Gmail's and Drive's are restricted: with audience **Internal**
+   (a Workspace's own people) no verification is needed.
+2. Mark the client as *used by an AI-powered agent* if Google asks for it.
+3. In **Ingreso con SSO**: *Proponer los de Google Workspace*, or only the
+   scopes your servers need. Save.
+4. In **Servidores MCP**: each Google server with the credential **La cuenta
+   de cada persona**, and its scopes (the console proposes them by URL).
+
+To try it with a personal Gmail account: a console on `localhost`,
+*Otro proveedor* with the issuer `https://accounts.google.com`, the domain
+`gmail.com`, and a client whose audience is **External** in *Testing* with
+your account as a test user. Google warns that the app is not verified,
+and its test grants last seven days.
+
 ## Other providers (OpenID Connect)
 
 **Ingreso con SSO** → *Otro proveedor*: the issuer (its configuration must

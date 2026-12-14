@@ -1,6 +1,6 @@
 # ADR-0027: An MCP server's credential can be each person's own account, granted when they sign in
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-14
 
 ## Context

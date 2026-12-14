@@ -9,7 +9,8 @@ import { assignableRoles, ROLES } from '../../../../lib/authz.js'
 import { USER_COLUMNS } from '../../../../lib/users.js'
 import { audit } from '../../../../lib/audit.js'
 import { assertRoom } from '../../../../lib/org-limits.js'
-import { MAX_PENDING } from '../../../../lib/sso.js'
+import { revokeGrants } from '../../../../lib/person-grants.js'
+import { MAX_PENDING, providerConfig } from '../../../../lib/sso.js'
 import { L } from '../../../../lib/i18n.js'
 
 export const POST = route('users.manage', async (req, { session, db: pool }) => {
@@ -62,6 +63,8 @@ export const POST = route('users.manage', async (req, { session, db: pool }) => 
     return found
   })
 
+  // Whoever is rejected keeps no access to their data (ADR-0027).
+  if (action === 'reject') await revokeGrants(pool, { orgId: session.orgId, userIds: ids, providerConfig })
   // After the transaction: audit() swallows its own errors, and one inside
   // it would turn the COMMIT into a silent rollback.
   for (const u of done) {

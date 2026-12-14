@@ -11,6 +11,16 @@ every pod), by `make up` with Docker Compose, or by you with the
 ([chart README](../deploy/helm/stratum-control-plane/README.md#migrations)).
 Back up the database before you upgrade.
 
+## From 1.3 to 1.4
+
+- **An MCP server's credential can be each person's own account**
+  (migration 068, additive;
+  [ADR-0027](adr/0027-mcp-server-credentials-each-persons-own-account.md)):
+  SSO can ask for data scopes with the sign-in, and the console keeps each
+  person's grant. Upgrade the gateways before turning on a server with
+  this credential: older ones send no token and the server refuses their
+  calls. Nothing changes until the scopes are set in **Ingreso con SSO**.
+
 ## From 1.2 to 1.3
 
 - **Consumo has an MCP tab, and models leave tool calls out.** An MCP tool

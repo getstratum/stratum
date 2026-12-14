@@ -402,9 +402,20 @@ test('people, alerts and model routes', { skip }, async () => {
   const approved = await v1('POST', '/users/approvals', { token, body: { ids: waiting.slice(0, 2), team_id: A.team } })
   assert.equal(approved.status, 200, JSON.stringify(approved.body))
   assert.deepEqual(approved.body.users.map(x => [x.is_active, x.approval, x.team_id]), [[true, null, A.team], [true, null, A.team]])
+  // Whoever is rejected or turned off loses the grant to their data (ADR-0027).
+  const grant = (id) => sql(`INSERT INTO person_grants (user_id, org_id, issuer, refresh_token_encrypted) VALUES ($1, $2, 'https://accounts.google.com', 'x')`, [id, A.id])
+  const granted = async (id) => (await sql('SELECT count(*)::int AS n FROM person_grants WHERE user_id = $1', [id]))[0].n
+  await grant(waiting[2])
+  await grant(waiting[1])
   const rejected = await v1('POST', '/users/rejections', { token, body: { ids: [waiting[2]], reason: 'no es de acá' } })
   assert.equal(rejected.status, 200, JSON.stringify(rejected.body))
   assert.equal(rejected.body.users[0].approval, 'rejected')
+  assert.equal(await granted(waiting[2]), 0)
+  assert.equal(await granted(waiting[1]), 1)
+  assert.equal((await v1('PATCH', `/users/${waiting[1]}`, { token, body: { name: 'Beto' } })).status, 200)
+  assert.equal(await granted(waiting[1]), 1, 'another change keeps it')
+  assert.equal((await v1('PATCH', `/users/${waiting[1]}`, { token, body: { is_active: false } })).status, 200)
+  assert.equal(await granted(waiting[1]), 0)
   assert.equal((await v1('POST', '/users/rejections', { token, body: { ids: [waiting[0]] } })).status, 409, 'no longer waiting')
   assert.equal((await v1('PATCH', `/users/${waiting[2]}`, { token, body: { is_active: true } })).status, 409, 'approved with a team, not turned on')
 
