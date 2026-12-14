@@ -50,6 +50,13 @@ type UsageSink interface {
 	Add(usage.Record)
 }
 
+// PersonTokens gives the token of a person's own account for an MCP server
+// (ADR-0027, package persontoken).
+type PersonTokens interface {
+	Token(ctx context.Context, person, server string) (string, error)
+	Forget(person, server string)
+}
+
 type Handler struct {
 	Holder          *snapshot.Holder
 	Quota           quota.Enforcer
@@ -58,6 +65,9 @@ type Handler struct {
 	Client          *http.Client
 	MaxRequestBytes int64
 	MaxAudioBytes   int64 // a transcription's body (ADR-0018); at least MaxRequestBytes
+	// PersonTokens: the tokens of people's own accounts, for MCP servers
+	// whose credential is each person's (ADR-0027); nil without a control plane.
+	PersonTokens PersonTokens
 	// GuardStreamChars: the characters of a streamed answer held and
 	// checked at a time by guardrails that block answers (ADR-0024); 500
 	// when 0.

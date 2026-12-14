@@ -134,7 +134,14 @@ type MCPServer struct {
 	GoogleSubject string
 	// AlwaysOn: applications offer it without the person choosing it.
 	AlwaysOn bool
+	// PersonScopes, when its credential is each person's own account
+	// (ADR-0027): the gateway asks the console for the token of the person
+	// of each call (package persontoken), not Credentials.
+	PersonScopes []string
 }
+
+// PersonAccount says the server's credential is each person's own account.
+func (m MCPServer) PersonAccount() bool { return len(m.PersonScopes) > 0 }
 
 // ActsForPeople says the server's credential is a person's: a call needs
 // whom it is for (Credentials' subject).
@@ -239,6 +246,13 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 			} else {
 				srv.Google = acc
 				srv.GoogleSubject = strings.ToLower(strings.TrimSpace(g.Subject))
+			}
+		}
+		if p := m.PersonAccount; p != nil {
+			if len(p.Scopes) == 0 {
+				srv.AppProblem = "the MCP server's credential is each person's own account, with no scopes"
+			} else {
+				srv.PersonScopes = slices.Clone(p.Scopes)
 			}
 		}
 		s.mcp[name] = srv

@@ -32,6 +32,7 @@ import (
 	"github.com/getstratum/stratum/gateway/internal/mcpcatalog"
 	"github.com/getstratum/stratum/gateway/internal/metrics"
 	"github.com/getstratum/stratum/gateway/internal/otlpmetrics"
+	"github.com/getstratum/stratum/gateway/internal/persontoken"
 	"github.com/getstratum/stratum/gateway/internal/proxy"
 	"github.com/getstratum/stratum/gateway/internal/quota"
 	"github.com/getstratum/stratum/gateway/internal/resilience"
@@ -207,6 +208,14 @@ func serve() int {
 	}
 	if pusher != nil {
 		px.Usage = pusher
+	}
+	// People's own accounts for MCP servers (ADR-0027): their tokens come
+	// from the console, which keeps and refreshes the grants.
+	if cfg.Mode == config.ModeControlPlane {
+		px.PersonTokens = &persontoken.Client{
+			URL: cfg.CPURL, SyncToken: cfg.SyncToken, UserAgent: userAgent(),
+			HTTP: &http.Client{Timeout: 30 * time.Second},
+		}
 	}
 	// External decision services (ADR-0014).
 	var decider *decision.Client

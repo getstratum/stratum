@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/getstratum/stratum/gateway/internal/decision"
+	"github.com/getstratum/stratum/gateway/internal/persontoken"
 	"github.com/getstratum/stratum/gateway/internal/policy"
 	"github.com/getstratum/stratum/gateway/internal/snapshot"
 	"github.com/getstratum/stratum/gateway/internal/usage"
@@ -325,6 +326,49 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 	if credErr != nil {
 		err = credErr
 	}
+	// Each person's own account (ADR-0027): the token of what the person of
+	// the call granted, from the console. A call needs a person; listing
+	// tools does not (Google lists them without a token), so without a
+	// grant it goes as it is.
+	person, personTok := "", ""
+	if err == nil && srv.PersonAccount() {
+		person = userID
+		if person == "" && !strings.HasPrefix(key.ID, "agent:") {
+			person = key.ID
+		}
+		var v *policy.Violation
+		switch {
+		case person == "" && len(calls) > 0:
+			v = &policy.Violation{Status: http.StatusForbidden, Code: "mcp_person_required",
+				Message: "the MCP server " + name + " acts with each person's own account: an agent alone cannot call it"}
+		case person != "" && h.PersonTokens == nil:
+			err = errors.New("a person's own account needs a control plane")
+		case person != "":
+			tok, terr := h.PersonTokens.Token(r.Context(), person, name)
+			switch {
+			case terr == nil:
+				personTok = tok
+			case len(calls) == 0:
+				// Not a call: it goes without the person's token.
+				h.Log.Debug("mcp person token", "server", name, "err", terr)
+			case errors.Is(terr, persontoken.ErrConsentRequired):
+				v = &policy.Violation{Status: http.StatusForbidden, Code: "mcp_consent_required",
+					Message: "the person has not granted access to their account for the MCP server " + name + ": they sign in again to grant it"}
+			case errors.Is(terr, persontoken.ErrNotAllowed):
+				v = &policy.Violation{Status: http.StatusForbidden, Code: "mcp_person_not_allowed",
+					Message: "the person may not use applications"}
+			default:
+				err = terr
+			}
+		}
+		if v != nil {
+			for i, m := range calls {
+				report(name+"/"+m.Params.Name, v.Status, v.Code, append(callLabels(m), checks[i].labels...)...)
+			}
+			fail(v)
+			return
+		}
+	}
 	if err != nil {
 		// The server's credential could not be had (a GitHub App's token,
 		// ADR-0025; a person's from a Google service account, ADR-0026):
@@ -339,6 +383,9 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 	}
 	for k, v := range creds {
 		req.Header.Set(k, v)
+	}
+	if personTok != "" {
+		req.Header.Set("Authorization", "Bearer "+personTok)
 	}
 	if h.UserAgent != "" {
 		req.Header.Set("User-Agent", h.UserAgent)
@@ -358,6 +405,10 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer res.Body.Close()
 	status = res.StatusCode
+	if personTok != "" && res.StatusCode == http.StatusUnauthorized {
+		// The server refused the person's token: asked for again next time.
+		h.PersonTokens.Forget(person, name)
+	}
 	if status >= 400 {
 		reason = "upstream_status"
 	}

@@ -292,6 +292,26 @@ func TestMCPServerWithAGitHubApp(t *testing.T) {
 	}
 }
 
+func TestMCPServerWithEachPersonsOwnAccount(t *testing.T) {
+	st := &State{MCP: []WireMCPServer{
+		{Name: "gmail", URL: "https://gmailmcp.googleapis.com/mcp/v1", PersonAccount: &WirePersonAccount{Scopes: []string{"https://www.googleapis.com/auth/gmail.compose"}}},
+		{Name: "mal", URL: "https://gmailmcp.googleapis.com/mcp/v1", PersonAccount: &WirePersonAccount{}},
+	}}
+	s := Build(st, time.Now())
+	g, _ := s.MCP("gmail")
+	if !g.PersonAccount() || g.ActsForPeople() || g.AppProblem != "" {
+		t.Fatalf("gmail: %+v", g)
+	}
+	// Its own headers only: the person's token comes from the console, per call.
+	if h, err := g.Credentials(context.Background(), ""); err != nil || h["Authorization"] != "" {
+		t.Fatalf("gmail credentials: %v %v", h, err)
+	}
+	bad, _ := s.MCP("mal")
+	if _, err := bad.Credentials(context.Background(), ""); err == nil || bad.PersonAccount() {
+		t.Fatalf("mal: %v", err)
+	}
+}
+
 func TestMCPServerWithAGoogleServiceAccountAndPeopleEmails(t *testing.T) {
 	k, _ := rsa.GenerateKey(rand.Reader, 2048)
 	der, _ := x509.MarshalPKCS8PrivateKey(k)

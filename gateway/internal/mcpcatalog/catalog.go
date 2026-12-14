@@ -160,6 +160,9 @@ func fingerprint(servers []snapshot.MCPServer) string {
 		if s.GitHubApp != nil {
 			fmt.Fprintf(h, "app=%s\x00", s.GitHubApp.Fingerprint())
 		}
+		if s.PersonAccount() {
+			fmt.Fprintf(h, "person=%s\x00", strings.Join(s.PersonScopes, " "))
+		}
 		h.Write([]byte{1})
 	}
 	return hex.EncodeToString(h.Sum(nil))
