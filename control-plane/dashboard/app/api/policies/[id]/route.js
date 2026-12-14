@@ -44,7 +44,8 @@ export const PATCH = route('policies.manage', async (req, { session, db, params 
       mcp_tools              = COALESCE($17::text[], mcp_tools),
       pii_action             = COALESCE($18, pii_action),
       dlp_action             = COALESCE($19, dlp_action),
-      guardrails             = COALESCE($20::jsonb, guardrails)
+      guardrails             = COALESCE($20::jsonb, guardrails),
+      pii_type_actions              = COALESCE($22::jsonb, pii_type_actions)
     WHERE id = $6 AND org_id = $7
     RETURNING *
   `, [f.name ?? null, f.allowedModels ?? null, f.maxTokensPerRequest ?? null,
@@ -54,7 +55,7 @@ export const PATCH = route('policies.manage', async (req, { session, db, params 
       'peopleInstructions' in f, f.peopleInstructions ?? null,
       'defaultModel' in f, f.defaultModel ?? null, f.mcpTools ?? null,
       f.piiAction ?? null, f.dlpAction ?? null, f.guardrails ? JSON.stringify(f.guardrails) : null,
-      'monthlyTokenQuota' in f])
+      'monthlyTokenQuota' in f, f.piiTypeActions ? JSON.stringify(f.piiTypeActions) : null])
   if (!rows[0]) throw notFound(L('Política no encontrada.'))
   await audit(db, { req, session, action: 'policy.update', targetType: 'policy', targetId: id, details: f })
   return json(rows[0])

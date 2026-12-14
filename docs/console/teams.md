@@ -43,7 +43,12 @@ data (`pii_action`) and with credentials (`dlp_action`): *No revisar*
 it carried), *Ocultar antes de enviar* (`redact`: each one is replaced by
 `[REDACTED:TYPE]`) or *Bloquear el pedido* (`block`: refused, 403
 `sensitive_data_detected`). Requests, and its CSV (*Sensitive data*), name
-the kinds found, never the data. Detection is by pattern: it catches the
+the kinds found, never the data. *Una acción distinta por tipo de dato
+personal* (`pii_type_actions`, migration 070, gateways 1.4) gives a kind
+an action of its own: mail addresses only logged, so the model can write
+to someone or answer a mail (Gmail's tool results are full of them), while
+ID documents and cards are blocked. The rule covers the whole
+conversation, tool results included. Detection is by pattern: it catches the
 usual shapes, not everything sensitive, and a request's attachments (an
 audio, an image) are not read.
 

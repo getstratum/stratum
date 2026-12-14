@@ -7,7 +7,7 @@ import { describe } from './providers.js'
 import { defaultModelField } from './default-model.js'
 import { mcpToolsField } from './mcp.js'
 import { policyGuardrailsField } from './guardrails.js'
-import { CONTENT_ACTIONS } from './sensitive.js'
+import { CONTENT_ACTIONS, PII_TYPES } from './sensitive.js'
 import { L } from './i18n.js'
 
 function optionalNumber(v, label, { integer = false } = {}) {
@@ -30,6 +30,21 @@ export const PEOPLE_INSTRUCTIONS_MAX = 2000
 function contentAction(v, label) {
   if (!CONTENT_ACTIONS.includes(v)) throw badRequest(L('{label}: off, log, redact o block.', { label }))
   return v
+}
+
+/**
+ * An action per kind of personal data that differs from pii_action
+ * (migration 070): { email: 'log', ci_uy: 'block' }. null or {}: none.
+ */
+function piiTypeActionsField(v) {
+  if (v === null) return {}
+  if (typeof v !== 'object' || Array.isArray(v)) throw badRequest(L('piiTypeActions: un objeto con una acción por tipo de dato.'))
+  const out = {}
+  for (const [k, a] of Object.entries(v)) {
+    if (!PII_TYPES.includes(k)) throw badRequest(L('{type} no es un tipo de dato personal: {types}.', { type: String(k).slice(0, 40), types: PII_TYPES.join(', ') }))
+    out[k] = contentAction(a, k)
+  }
+  return out
 }
 
 /** The editable fields present in `body`, validated. Absent fields are undefined. */
@@ -93,6 +108,7 @@ export function policyFields(body) {
   if (body.defaultModel !== undefined) out.defaultModel = defaultModelField(body.defaultModel)
   if (body.piiAction !== undefined) out.piiAction = contentAction(body.piiAction, L('Datos personales'))
   if (body.dlpAction !== undefined) out.dlpAction = contentAction(body.dlpAction, L('Credenciales'))
+  if (body.piiTypeActions !== undefined) out.piiTypeActions = piiTypeActionsField(body.piiTypeActions)
   // MCP tools its teams may call, "server/*" or "server/tool" (ADR-0016).
   if (body.mcpTools !== undefined) out.mcpTools = mcpToolsField(body.mcpTools)
   // External guardrails it uses, in order (ADR-0024); that each exists is

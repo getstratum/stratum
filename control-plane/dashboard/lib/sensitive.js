@@ -12,6 +12,10 @@ export const DATA_TYPES = tr({
 
 export const typeLabel = (t) => DATA_TYPES[t] ?? t
 
+// The kinds of personal data, which pii_type_actions may give an action of its own
+// (migration 070); api_key is DLP's.
+export const PII_TYPES = ['email', 'phone', 'credit_card', 'ssn', 'ci_uy', 'ip_address']
+
 // What a policy does with them (migration 013): pii_action and dlp_action.
 export const CONTENT_ACTIONS = ['off', 'log', 'redact', 'block']
 

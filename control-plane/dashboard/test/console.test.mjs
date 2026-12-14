@@ -426,6 +426,36 @@ test('policies: instructions for people travel to gateways, trimmed, and can be 
   await sql('UPDATE teams SET policy_id = NULL WHERE id = $1', [team])
 })
 
+test('policies: an action per kind of personal data travels to gateways; absent, none is sent', { skip }, async () => {
+  const created = await call('policies', 'POST', { as: A.owner, body: { name: 'Por tipo', allowAllModels: true, piiAction: 'redact', piiTypeActions: { email: 'log', ci_uy: 'block' } } })
+  assert.equal(created.status, 201, JSON.stringify(created.body))
+  assert.deepEqual(created.body.pii_type_actions, { email: 'log', ci_uy: 'block' })
+  const id = created.body.id
+  const [{ team_id: team }] = await sql(`SELECT team_id FROM users WHERE org_id = $1 AND role = 'team_manager'`, [A.id])
+  await sql('UPDATE teams SET policy_id = $1 WHERE id = $2', [id, team])
+  const synced = async () => {
+    const client = await db.connect()
+    try {
+      return (await buildSyncResponse(client, { orgId: A.id, sinceVersion: 0, syncIntervalS: 30, decrypt: decryptSecret, warn: () => {} }))
+        .policies.find(p => p.team_id === team)
+    } finally {
+      client.release()
+    }
+  }
+  let p = await synced()
+  assert.deepEqual([p.pii_action, p.pii_type_actions], ['redact', { email: 'log', ci_uy: 'block' }])
+  for (const body of [{ piiTypeActions: { api_key: 'log' } }, { piiTypeActions: { email: 'mask' } }, { piiTypeActions: ['email'] }]) {
+    assert.equal((await call('policies/[id]', 'PATCH', { as: A.owner, params: { id }, body })).status, 400, JSON.stringify(body))
+  }
+  let r = await call('policies/[id]', 'PATCH', { as: A.owner, params: { id }, body: { name: 'Por tipo 2' } })
+  assert.deepEqual(r.body.pii_type_actions, { email: 'log', ci_uy: 'block' }, 'absent stays')
+  r = await call('policies/[id]', 'PATCH', { as: A.owner, params: { id }, body: { piiTypeActions: null } })
+  assert.deepEqual(r.body.pii_type_actions, {})
+  p = await synced()
+  assert.equal('pii_type_actions' in p, false, 'none: not sent, as before')
+  await sql('UPDATE teams SET policy_id = NULL WHERE id = $1', [team])
+})
+
 test('models: the catalog lists aliases', { skip }, async () => {
   const r = await call('models', 'GET', { as: A.auditor })
   assert.equal(r.status, 200)

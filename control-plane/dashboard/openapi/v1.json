@@ -6516,6 +6516,67 @@
               "null"
             ]
           },
+          "pii_type_actions": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "email": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "log",
+                  "redact",
+                  "block"
+                ]
+              },
+              "phone": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "log",
+                  "redact",
+                  "block"
+                ]
+              },
+              "credit_card": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "log",
+                  "redact",
+                  "block"
+                ]
+              },
+              "ssn": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "log",
+                  "redact",
+                  "block"
+                ]
+              },
+              "ci_uy": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "log",
+                  "redact",
+                  "block"
+                ]
+              },
+              "ip_address": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "log",
+                  "redact",
+                  "block"
+                ]
+              }
+            },
+            "description": "An action per kind of personal data that differs from pii_action (migration 070): mail addresses only logged while ID documents are blocked, say. A kind not named takes pii_action."
+          },
           "pii_types": {
             "type": [
               "array",
@@ -6665,6 +6726,70 @@
           },
           "dlp_action": {
             "type": "string"
+          },
+          "pii_type_actions": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "email": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "log",
+                  "redact",
+                  "block"
+                ]
+              },
+              "phone": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "log",
+                  "redact",
+                  "block"
+                ]
+              },
+              "credit_card": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "log",
+                  "redact",
+                  "block"
+                ]
+              },
+              "ssn": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "log",
+                  "redact",
+                  "block"
+                ]
+              },
+              "ci_uy": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "log",
+                  "redact",
+                  "block"
+                ]
+              },
+              "ip_address": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "log",
+                  "redact",
+                  "block"
+                ]
+              }
+            },
+            "description": "An action per kind of personal data that differs from pii_action (migration 070): mail addresses only logged while ID documents are blocked, say. A kind not named takes pii_action. null or {}: none."
           },
           "guardrails": {
             "type": "array",

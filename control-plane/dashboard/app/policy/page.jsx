@@ -6,7 +6,7 @@ import { formatCost, formatCostCompact, formatTokens, nf } from '../../lib/forma
 import { namesOf, allowedBy } from '../../lib/catalog'
 import { KINDS, KIND_LABELS } from '../../lib/model-kind'
 import { usePermissions } from '../../components/usePermissions'
-import { CONTENT_ACTIONS, ACTION_LABELS } from '../../lib/sensitive'
+import { CONTENT_ACTIONS, ACTION_LABELS, PII_TYPES, typeLabel } from '../../lib/sensitive'
 import { L, M } from '../../lib/i18n.js'
 
 // The same limit as lib/policies.js (not imported: that module is the server's).
@@ -118,6 +118,7 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
     mcpTools:            policy?.mcp_tools               ?? [],
     piiAction:           policy?.pii_action              ?? 'off',
     dlpAction:           policy?.dlp_action              ?? 'off',
+    piiTypeActions:            policy?.pii_type_actions               ?? {},
     guardrails:          policy?.guardrails              ?? [],
   })
   const [saving, setSaving] = useState(false)
@@ -405,6 +406,24 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
               </Select>
             </Field>
           </div>
+          {/* An action per kind of personal data (migration 070). */}
+          <details className="text-sm" open={Object.keys(form.piiTypeActions).length > 0} data-testid="policy-pii-types">
+            <summary className="cursor-pointer text-xs text-accent">{L('Una acción distinta por tipo de dato personal')}</summary>
+            <p className="text-xs text-subtle mt-2">
+              {L('Por ejemplo, solo registrar los emails, para que el modelo pueda escribirle a alguien o responder un correo (los resultados de Gmail están llenos de direcciones), y bloquear cédulas y tarjetas. Lo que no cambies sigue la acción de arriba. Gateways 1.4 o posterior; los anteriores usan la de arriba para todos.')}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
+              {PII_TYPES.map(t => (
+                <Field key={t} label={typeLabel(t)}>
+                  <Select value={form.piiTypeActions[t] ?? ''} data-testid={`policy-pii-${t}`}
+                    onChange={e => set('piiTypeActions', Object.fromEntries(Object.entries({ ...form.piiTypeActions, [t]: e.target.value }).filter(([, a]) => a)))}>
+                    <option value="">{L('Como los demás ({action})', { action: ACTION_LABELS[form.piiAction] })}</option>
+                    {CONTENT_ACTIONS.map(a => <option key={a} value={a}>{ACTION_LABELS[a]}</option>)}
+                  </Select>
+                </Field>
+              ))}
+            </div>
+          </details>
         </fieldset>
 
         {guardrails.length > 0 && <Guardrails guardrails={guardrails} uses={form.guardrails} onChange={u => set('guardrails', u)} />}
@@ -615,7 +634,7 @@ export default function PolicyPage() {
                 <div data-testid="policy-sensitive-summary">
                   <div className="text-xs text-muted mb-2">{L('Datos sensibles')}</div>
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                    <span><span className="text-muted">{L('Personales:')}</span> <span className={(policy.pii_action ?? 'off') === 'off' ? 'text-muted' : 'text-strong'}>{ACTION_LABELS[policy.pii_action ?? 'off']}</span></span>
+                    <span><span className="text-muted">{L('Personales:')}</span> <span className={(policy.pii_action ?? 'off') === 'off' ? 'text-muted' : 'text-strong'}>{ACTION_LABELS[policy.pii_action ?? 'off']}</span>{Object.keys(policy.pii_type_actions ?? {}).length > 0 && <span className="text-muted">{L(' (con excepciones: {types})', { types: Object.entries(policy.pii_type_actions).map(([t, a]) => `${typeLabel(t)}: ${ACTION_LABELS[a]}`).join(', ') })}</span>}</span>
                     <span><span className="text-muted">{L('Credenciales:')}</span> <span className={(policy.dlp_action ?? 'off') === 'off' ? 'text-muted' : 'text-strong'}>{ACTION_LABELS[policy.dlp_action ?? 'off']}</span></span>
                   </div>
                 </div>

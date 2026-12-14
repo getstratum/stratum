@@ -21,6 +21,12 @@ Back up the database before you upgrade.
   this credential: older ones send no token and the server refuses their
   calls. Nothing changes until the scopes are set in **Ingreso con SSO**.
 
+- **An action per kind of personal data** (migration 070, additive):
+  `pii_type_actions` in policies (API v1 and the sync), set in the policy
+  dialog. Upgrade the gateways before relying on it: older ones apply
+  `pii_action` to every kind. The column `pii_types` of policies
+  (migration 010) is a different thing and stays unused.
+
 - **Connectors** (migration 069, additive;
   [ADR-0028](adr/0028-connectors-mcp-server-packages-per-provider.md)):
   packages of MCP servers per provider, starting with Google Workspace.
