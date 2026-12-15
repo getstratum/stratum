@@ -373,6 +373,29 @@ func TestContentRules(t *testing.T) {
 	}
 }
 
+// A kind of personal data with an action of its own (pii_types): mail
+// addresses only logged, so a model can write to them (Gmail's tool
+// results are full of them), while documents stay blocked and phones
+// hidden; the rest follows pii_action.
+func TestContentRulesPerKind(t *testing.T) {
+	pol := `{"id":"p1","team_id":"t1","version":1,"allow_all_models":true,"pii_action":"redact","dlp_action":"block",
+	  "pii_types":{"email":"log","ci_uy":"block","nonsense":"block"}}`
+	e := newEnv(t, pol, time.Minute)
+	body := `{"model":"openai/gpt-4o","messages":[{"role":"user","content":"reply to the sender"},` +
+		`{"role":"tool","tool_call_id":"c1","content":"From: ana@acme.com, phone +598 99 123 456"}]}`
+	if res := e.post("/v1/chat/completions", devKey, body); res.StatusCode != 200 {
+		t.Fatalf("status %d", res.StatusCode)
+	}
+	tool := e.up.body["messages"].([]any)[1].(map[string]any)["content"].(string)
+	if !strings.Contains(tool, "ana@acme.com") || strings.Contains(tool, "99 123 456") {
+		t.Fatalf("email logged, phone hidden: %q", tool)
+	}
+	res := e.post("/v1/chat/completions", devKey, `{"model":"openai/gpt-4o","messages":[{"role":"user","content":"mi cédula es 1.234.567-2"}]}`)
+	if res.StatusCode != 403 || errCode(t, res) != "sensitive_data_detected" {
+		t.Fatalf("a document must be blocked, got %d", res.StatusCode)
+	}
+}
+
 func TestStreamingPassthroughAndUsage(t *testing.T) {
 	e := newEnv(t, allowAll, time.Minute)
 	e.up.handler = func(w http.ResponseWriter, r *http.Request) {
