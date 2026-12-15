@@ -7,6 +7,7 @@ import {
 } from 'recharts'
 import { formatCost } from '../lib/format'
 import { L, intlLocale } from '../lib/i18n.js'
+import { tokenColor } from '../lib/tokens.js'
 
 // Requests per day, one series on one axis; the cost of each day is in the
 // tooltip (two measures never share a chart with two scales).
@@ -31,11 +32,11 @@ export default function DailyChart({ data }) {
       </div>
       <ResponsiveContainer width="100%" height={180}>
         <BarChart data={data} barCategoryGap="38%">
-          <CartesianGrid vertical={false} stroke="#eef0f3" />
-          <XAxis dataKey="day" tick={{ fill: '#626a77', fontSize: 11 }} axisLine={{ stroke: '#c9ced6' }} tickLine={false} />
-          <YAxis tick={{ fill: '#626a77', fontSize: 11 }} axisLine={false} tickLine={false} width={36} allowDecimals={false} />
-          <Tooltip content={<CustomTooltip />} cursor={{ fill: '#eef0f3' }} />
-          <Bar dataKey="requests" fill="#2a78d6" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+          <CartesianGrid vertical={false} stroke={tokenColor('chart-grid')} />
+          <XAxis dataKey="day" tick={{ fill: tokenColor('subtle'), fontSize: 11 }} axisLine={{ stroke: tokenColor('border-strong') }} tickLine={false} />
+          <YAxis tick={{ fill: tokenColor('subtle'), fontSize: 11 }} axisLine={false} tickLine={false} width={36} allowDecimals={false} />
+          <Tooltip content={<CustomTooltip />} cursor={{ fill: tokenColor('chart-grid') }} />
+          <Bar dataKey="requests" fill={tokenColor('chart-1')} radius={[4, 4, 0, 0]} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
     </div>

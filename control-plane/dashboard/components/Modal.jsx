@@ -124,9 +124,9 @@ export function Select({ children, ...props }) {
 export function Btn({ variant = 'primary', className = '', ...props }) {
   const base = 'min-h-[40px] px-4 py-2 rounded-md text-sm font-medium transition-colors disabled:opacity-40'
   const v = {
-    primary:   'bg-ink hover:bg-ink-hover text-white',
+    primary:   'bg-ink hover:bg-ink-hover text-on-ink',
     secondary: 'bg-card border border-border text-default hover:bg-raised',
-    danger:    'bg-err-light border border-err/20 text-err hover:bg-red-100',
+    danger:    'bg-err-light border border-err/20 text-err hover:bg-err-hover',
   }
   return <button {...props} className={`${base} ${v[variant]} ${className}`} />
 }

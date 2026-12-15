@@ -132,7 +132,7 @@ export default function Sidebar() {
                     href={href}
                     aria-current={on ? 'page' : undefined}
                     className={`block px-2.5 py-2 rounded-md text-sm text-strong transition-colors ${
-                      on ? 'bg-card font-semibold shadow-[0_0_0_1px_#d5d9e0]' : 'hover:bg-card/60'
+                      on ? 'bg-card font-semibold shadow-navring' : 'hover:bg-card/60'
                     }`}
                   >
                     {label}

@@ -7,6 +7,7 @@ import {
 import { formatCost, formatTokens } from '../lib/format'
 import { toCSV, downloadCSV, PROVIDER_COLUMNS, MODEL_COLUMNS } from '../lib/csv'
 import { L, intlLocale } from '../lib/i18n.js'
+import { chartSeries, tokenColor } from '../lib/tokens.js'
 
 function ExportBtn({ onClick }) {
   return (
@@ -23,7 +24,8 @@ function ExportBtn({ onClick }) {
 }
 
 // Categorical slots in fixed order (see app/usage/page.jsx).
-const COLORS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#9aa3b0']
+// The series' colors (app/tokens.css), read as the page draws.
+const colors = () => [...chartSeries(), tokenColor('chart-other')]
 
 // ─── Provider breakdown ───────────────────────────────────────────────────────
 
@@ -44,6 +46,7 @@ function ProviderTooltip({ active, payload }) {
 }
 
 export function ProviderChart({ data }) {
+  const COLORS = colors()
   if (!data?.length) return (
     <div className="flex items-center justify-center h-48 text-sm text-muted">{L('Sin datos en este período')}</div>
   )
@@ -62,11 +65,11 @@ export function ProviderChart({ data }) {
         <div className="flex items-center justify-between mb-4"><div className="text-xs font-semibold text-muted uppercase tracking-widest">{L('Costo por proveedor')}</div><ExportBtn onClick={() => { const ts=new Date().toISOString().slice(0,10); downloadCSV(toCSV(data,PROVIDER_COLUMNS),`stratum-providers-${ts}.csv`) }} /></div>
         <ResponsiveContainer width="100%" height={200}>
           <BarChart data={data} barGap={6}>
-            <CartesianGrid vertical={false} stroke="#eef0f3" />
-            <XAxis dataKey="provider" tick={{ fill: '#626a77', fontSize: 11 }} axisLine={false} tickLine={false} />
-            <YAxis tick={{ fill: '#626a77', fontSize: 11 }} axisLine={false} tickLine={false}
+            <CartesianGrid vertical={false} stroke={tokenColor('chart-grid')} />
+            <XAxis dataKey="provider" tick={{ fill: tokenColor('subtle'), fontSize: 11 }} axisLine={false} tickLine={false} />
+            <YAxis tick={{ fill: tokenColor('subtle'), fontSize: 11 }} axisLine={false} tickLine={false}
               tickFormatter={v => formatCost(v)} width={72} />
-            <Tooltip content={<ProviderTooltip />} cursor={{ fill: '#eef0f3' }} />
+            <Tooltip content={<ProviderTooltip />} cursor={{ fill: tokenColor('chart-grid') }} />
             <Bar dataKey="cost" radius={[4,4,0,0]}>
               {data.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
             </Bar>
@@ -81,7 +84,7 @@ export function ProviderChart({ data }) {
           <ResponsiveContainer width={140} height={140}>
             <PieChart>
               <Pie data={donutData} cx="50%" cy="50%" innerRadius={42} outerRadius={64}
-                dataKey="value" strokeWidth={2} stroke="#fff">
+                dataKey="value" strokeWidth={2} stroke={tokenColor('card')}>
                 {donutData.map((d, i) => <Cell key={i} fill={d.color} />)}
               </Pie>
             </PieChart>
@@ -160,6 +163,7 @@ function ModelTooltip({ active, payload }) {
 }
 
 export function ModelChart({ data }) {
+  const COLORS = colors()
   if (!data?.length) return (
     <div className="flex items-center justify-center h-48 text-sm text-muted">{L('Sin datos en este período')}</div>
   )
@@ -173,12 +177,12 @@ export function ModelChart({ data }) {
         <div className="text-xs font-semibold text-muted uppercase tracking-widest mb-4">{L('Costo por modelo')}</div>
         <ResponsiveContainer width="100%" height={Math.max(180, chartData.length * 36)}>
           <BarChart data={chartData} layout="vertical" barCategoryGap="30%">
-            <CartesianGrid horizontal={false} stroke="#eef0f3" />
-            <XAxis type="number" tick={{ fill: '#626a77', fontSize: 11 }} axisLine={false}
+            <CartesianGrid horizontal={false} stroke={tokenColor('chart-grid')} />
+            <XAxis type="number" tick={{ fill: tokenColor('subtle'), fontSize: 11 }} axisLine={false}
               tickLine={false} tickFormatter={v => formatCost(v)} />
-            <YAxis type="category" dataKey="model" tick={{ fill: '#2b313c', fontSize: 11 }}
+            <YAxis type="category" dataKey="model" tick={{ fill: tokenColor('default'), fontSize: 11 }}
               axisLine={false} tickLine={false} width={160} />
-            <Tooltip content={<ModelTooltip />} cursor={{ fill: '#eef0f3' }} />
+            <Tooltip content={<ModelTooltip />} cursor={{ fill: tokenColor('chart-grid') }} />
             <Bar dataKey="cost" radius={[0,4,4,0]}>
               {chartData.map((d, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
             </Bar>

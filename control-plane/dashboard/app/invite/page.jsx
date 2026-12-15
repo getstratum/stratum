@@ -129,7 +129,7 @@ export default function InvitePage() {
                 )}
                 {error && <p role="alert" className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
                 <button type="submit" disabled={busy || (!inv.sso && (!password || !again))}
-                  className="w-full bg-ink hover:bg-ink-hover disabled:opacity-40 text-white font-semibold rounded-lg py-2.5 text-sm transition-colors shadow-sm">
+                  className="w-full bg-ink hover:bg-ink-hover disabled:opacity-40 text-on-ink font-semibold rounded-lg py-2.5 text-sm transition-colors shadow-sm">
                   {busy ? L('Creando tu cuenta…') : L('Aceptar la invitación')}
                 </button>
               </form>

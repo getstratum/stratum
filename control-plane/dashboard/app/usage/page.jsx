@@ -4,12 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts'
 import { co2, energy, water, middle, METHOD_URL } from '../../lib/impacts/format'
 import { L, tr, intlLocale, M } from '../../lib/i18n.js'
+import { tokenColor } from '../../lib/tokens.js'
 
 // Categorical slots in fixed order (validated: adjacent CVD ΔE ≥ 9.1 on the
 // light surface). Three are under 3:1 on white, so the table below always
 // carries the same numbers. "Otros" is a neutral, never a sixth hue.
-const SLOTS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4']
-const OTHER = '#9aa3b0'
+// Five series get a color each (chart-1 to chart-5 in app/tokens.css); the rest, chart-other.
+const SLOTS = 5
+const other = () => tokenColor('chart-other')
 const OTHER_KEY = '__otros'
 
 const DIMS = tr([
@@ -97,7 +99,7 @@ function ago(t) {
 
 function Tile({ label, value, note, tone }) {
   return (
-    <div className={`flex flex-col gap-1.5 p-[18px] rounded-[10px] border ${tone === 'warn' ? 'bg-[#fffaf2] border-[#f0d9b5]' : 'bg-card border-border'}`}>
+    <div className={`flex flex-col gap-1.5 p-[18px] rounded-[10px] border ${tone === 'warn' ? 'bg-warn-tile border-warn-tile-border' : 'bg-card border-border'}`}>
       <span className="text-[13px] text-muted">{label}</span>
       <span className="text-[26px] font-semibold text-strong tabular">{value}</span>
       {note && <span className={`text-xs ${tone === 'warn' ? 'text-warn' : 'text-muted'}`}>{note}</span>}
@@ -174,7 +176,7 @@ export default function UsagePage() {
     if (!data) return null
     const value = r => (shown === 'tokens' ? r.tokens_in + r.tokens_out : shown === 'co2' ? middle(r.impact.gwp_g) ?? 0 : r[shown])
     const ranked = [...data.rows].sort((a, b) => value(b) - value(a))
-    const top = ranked.slice(0, SLOTS.length).filter(r => value(r) > 0).map(r => r.key ?? 'null')
+    const top = ranked.slice(0, SLOTS).filter(r => value(r) > 0).map(r => r.key ?? 'null')
     const names = Object.fromEntries(data.rows.map(r => [r.key ?? 'null', r.label]))
     names[OTHER_KEY] = 'Otros'
     const { from, to } = range(period)
@@ -189,14 +191,14 @@ export default function UsagePage() {
       row[k] = (row[k] ?? 0) + d[shown]
     }
     const series = [...top, ...(other ? [OTHER_KEY] : [])]
-    return { days, series, names, color: k => (k === OTHER_KEY ? OTHER : SLOTS[top.indexOf(k)]) }
+    return { days, series, names, color: k => (k === OTHER_KEY ? other() : tokenColor(`chart-${top.indexOf(k) + 1}`)) }
   }, [data, shown, period])
 
   const t = data?.totals
   const dims = DIMS.filter(d => d.id !== filter?.kind && !(APART[filter?.kind] ?? []).includes(d.id))
 
   const tabBtn = (on) => `min-h-[36px] px-3 rounded-md text-[13px] border ${
-    on ? 'bg-ink border-ink text-white' : 'bg-card border-border-strong text-strong hover:bg-raised'}`
+    on ? 'bg-ink border-ink text-on-ink' : 'bg-card border-border-strong text-strong hover:bg-raised'}`
 
   return (
     <div className="px-4 py-6 md:px-10 md:py-8 max-w-screen-xl space-y-5">
@@ -291,14 +293,14 @@ export default function UsagePage() {
             <div className="h-[220px]" role="img" aria-label={L('{label} por día, apilado por {v2}. La tabla de abajo tiene los mismos datos.', { label: METRICS.find(m => m.id === shown).label, v2: dimOf(by).one.toLowerCase() })}>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chart.days} margin={{ top: 4, right: 4, left: 0, bottom: 0 }} barCategoryGap="20%">
-                  <CartesianGrid vertical={false} stroke="#eef0f3" />
-                  <XAxis dataKey="day" tickLine={false} axisLine={{ stroke: '#c9ced6' }} tick={{ fontSize: 11, fill: '#626a77' }}
+                  <CartesianGrid vertical={false} stroke={tokenColor('chart-grid')} />
+                  <XAxis dataKey="day" tickLine={false} axisLine={{ stroke: tokenColor('border-strong') }} tick={{ fontSize: 11, fill: tokenColor('subtle') }}
                     tickFormatter={d => String(Number(d.slice(8, 10)))} interval="preserveStartEnd" minTickGap={8} />
-                  <YAxis tickLine={false} axisLine={false} width={64} tick={{ fontSize: 11, fill: '#626a77' }}
+                  <YAxis tickLine={false} axisLine={false} width={64} tick={{ fontSize: 11, fill: tokenColor('subtle') }}
                     tickFormatter={v => metricText(shown, v)} allowDecimals={shown === 'cost' || shown === 'co2'} />
-                  <Tooltip cursor={{ fill: '#eef0f3' }} content={<ChartTooltip metric={shown} names={chart.names} />} />
+                  <Tooltip cursor={{ fill: tokenColor('chart-grid') }} content={<ChartTooltip metric={shown} names={chart.names} />} />
                   {chart.series.map((k, i) => (
-                    <Bar key={k} dataKey={k} stackId="a" fill={chart.color(k)} stroke="#ffffff" strokeWidth={1}
+                    <Bar key={k} dataKey={k} stackId="a" fill={chart.color(k)} stroke={tokenColor('card')} strokeWidth={1}
                       radius={i === chart.series.length - 1 ? [4, 4, 0, 0] : 0} isAnimationActive={false} />
                   ))}
                 </BarChart>
@@ -333,7 +335,7 @@ export default function UsagePage() {
               <tbody>
                 {data.rows.map(r => {
                   const k = r.key ?? 'null'
-                  const swatch = chart?.series.includes(k) ? chart.color(k) : chart?.series.includes(OTHER_KEY) ? OTHER : null
+                  const swatch = chart?.series.includes(k) ? chart.color(k) : chart?.series.includes(OTHER_KEY) ? other() : null
                   return (
                     <tr key={k} className="border-t border-border">
                       <td className="px-5 py-2.5">
