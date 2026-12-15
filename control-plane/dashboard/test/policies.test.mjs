@@ -12,6 +12,14 @@ test('a policy says what its gateways do with personal data and with credentials
   }
 })
 
+test('an action per kind of personal data: known kinds, known actions; null clears', () => {
+  assert.deepEqual(policyFields({ piiTypeActions: { email: 'log', credit_card: 'block' } }), { piiTypeActions: { email: 'log', credit_card: 'block' } })
+  assert.deepEqual(policyFields({ piiTypeActions: null }), { piiTypeActions: {} })
+  assert.throws(() => policyFields({ piiTypeActions: { api_key: 'log' } }), /no es un tipo de dato personal/)
+  assert.throws(() => policyFields({ piiTypeActions: { email: 'mask' } }), /email: off, log, redact o block/)
+  assert.throws(() => policyFields({ piiTypeActions: 'email' }), /piiTypeActions/)
+})
+
 test('a policy may have no monthly quota: null, empty or 0; absent leaves it as it is', () => {
   assert.deepEqual(policyFields({ monthlyTokenQuota: 500000 }), { monthlyTokenQuota: 500000 })
   for (const none of [null, '', 0, '0']) assert.deepEqual(policyFields({ monthlyTokenQuota: none }), { monthlyTokenQuota: null })

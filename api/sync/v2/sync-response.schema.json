@@ -149,6 +149,19 @@
         },
         "pii_action": { "$ref": "#/$defs/action" },
         "dlp_action": { "$ref": "#/$defs/action" },
+        "pii_type_actions": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "email": { "$ref": "#/$defs/action" },
+            "phone": { "$ref": "#/$defs/action" },
+            "credit_card": { "$ref": "#/$defs/action" },
+            "ssn": { "$ref": "#/$defs/action" },
+            "ci_uy": { "$ref": "#/$defs/action" },
+            "ip_address": { "$ref": "#/$defs/action" }
+          },
+          "description": "An action per kind of personal data that differs from pii_action (migration 070): mail addresses only logged while ID documents are blocked, say. Absent: pii_action for every kind. Gateways before 1.4 ignore it; control planes before 1.4 do not send it."
+        },
         "revoked": { "type": "boolean", "description": "True disables the whole team." }
       }
     },

@@ -92,6 +92,9 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
         COALESCE(p.guardrails, '[]'::jsonb)              AS guardrails,
         COALESCE(p.pii_action, 'off')                    AS pii_action,
         COALESCE(p.dlp_action, 'off')                    AS dlp_action,
+        -- An action per kind of personal data (migration 070); gateways
+        -- before 1.4 ignore it.
+        COALESCE(p.pii_type_actions, '{}'::jsonb)               AS pii_type_actions,
         p.allowed_providers,
         (p.id IS NULL OR COALESCE(p.revoked, false))     AS revoked
       FROM teams t
@@ -270,8 +273,9 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
   const out = {
     current_version:      num(version),
     next_sync_in_seconds: syncIntervalS,
-    policies: policies.map(p => ({
+    policies: policies.map(({ pii_type_actions: piiTypeActions, ...p }) => ({
       ...p,
+      ...(piiTypeActions && Object.keys(piiTypeActions).length ? { pii_type_actions: piiTypeActions } : {}),
       version:             num(p.version),
       monthly_token_quota: num(p.monthly_token_quota),
       monthly_budget_usd:  num(p.monthly_budget_usd),

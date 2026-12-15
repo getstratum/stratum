@@ -2074,4 +2074,11 @@ export default {
   "El conector cambió mientras lo mirabas. Actualiza la página.": "The connector changed while you were looking at it. Reload the page.",
   "Todavía no se leyó el catálogo de conectores: la consola lo lee unos minutos después de arrancar, o ahora con Buscar actualizaciones.": "The connector catalog has not been read yet: the console reads it a few minutes after it starts, or now with Check for updates.",
   "El catálogo de conectores está apagado (STRATUM_CONNECTOR_CATALOG_URL=off): se aplica a mano con stratum-admin connectors-update --file.": "The connector catalog is off (STRATUM_CONNECTOR_CATALOG_URL=off): apply it by hand with stratum-admin connectors-update --file.",
+  // migration 070: an action per kind of personal data
+  "Una acción distinta por tipo de dato personal": "A different action per kind of personal data",
+  "Por ejemplo, solo registrar los emails, para que el modelo pueda escribirle a alguien o responder un correo (los resultados de Gmail están llenos de direcciones), y bloquear cédulas y tarjetas. Lo que no cambies sigue la acción de arriba. Gateways 1.4 o posterior; los anteriores usan la de arriba para todos.": "For example, only log email addresses, so the model can write to someone or answer a mail (Gmail's results are full of addresses), and block ID documents and cards. What you leave as it is follows the action above. Gateways 1.4 or later; older ones use the action above for all.",
+  "Como los demás ({action})": "Like the rest ({action})",
+  " (con excepciones: {types})": " (with exceptions: {types})",
+  "piiTypeActions: un objeto con una acción por tipo de dato.": "piiTypeActions: an object with an action per kind of data.",
+  "{type} no es un tipo de dato personal: {types}.": "{type} is not a kind of personal data: {types}.",
 }
