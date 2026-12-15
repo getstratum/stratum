@@ -415,6 +415,22 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 	for i, m := range calls {
 		report(name+"/"+m.Params.Name, status, reason, append(callLabels(m), checks[i].labels...)...)
 	}
+	// A server that refuses to start a session or list its tools (a
+	// provider's API not enabled, a token it does not take) is recorded
+	// too, as the server, labeled with the method: otherwise nothing in
+	// Requests says why an application could not open it.
+	if len(calls) == 0 && status >= 400 && r.Method == http.MethodPost {
+		label := "mcp_other"
+		if len(msgs) > 0 {
+			switch msgs[0].Method {
+			case "initialize":
+				label = "mcp_initialize"
+			case "tools/list":
+				label = "mcp_tools_list"
+			}
+		}
+		report(name, status, reason, label)
+	}
 
 	for _, k := range []string{"Content-Type", "Mcp-Session-Id", "Mcp-Protocol-Version", "Cache-Control", "Www-Authenticate"} {
 		if v := res.Header.Get(k); v != "" {
