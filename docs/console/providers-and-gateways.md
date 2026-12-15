@@ -193,6 +193,28 @@ console's own changes mean for an organization:
   - **When it fails:** a person without a grant that covers the scopes, or
     whose grant the provider refused, gets 403 `mcp_consent_required`, and
     the portal asks them to sign in again. Gateways 1.4 or later.
+- **Connectors** ([ADR-0028](../adr/0028-connectors-mcp-server-packages-per-provider.md),
+  migration 069): packages of servers per provider, at the top of
+  Herramientas MCP. Google Workspace for now
+  ([its guide](../connectors/google-workspace.md)).
+  - **Installing** (Owners): offered when the organization's SSO is the
+    connector's provider. Choosing the applications and the policies that
+    allow them creates the servers (each person's own account, always
+    available), adds their scopes to the SSO and adds `app/*` to those
+    policies. A server of the same name is taken over only if you say so.
+  - **Managed servers:** their URL, credential and scopes come from the
+    connector. Turning one off, always available, its policies and a
+    description of your own stay yours. *Desvincular* makes it an ordinary
+    server.
+  - **The feed:** `catalog/connectors.json`, read once a day
+    (`STRATUM_CONNECTOR_CATALOG_URL`, or `off` and `stratum-admin
+    connectors-update --file`). Descriptions update by themselves; a new
+    application is offered; scope and URL changes wait for an Owner's
+    approval (*Aprobar* / *Rechazar*). Where a connector's servers may be
+    is fixed in the console: a feed pointing elsewhere is refused whole.
+  - **Without its SSO** (removed, or another provider), its servers turn
+    off. Uninstalling removes them, their entries in policies and the
+    data scopes no other server needs.
 - The console never calls a server. Test one from an agent through a gateway.
 - Turned off, gateways stop serving it with the next sync. A server that a
   policy allows cannot be deleted.

@@ -63,6 +63,20 @@ export async function register() {
     setInterval(refresh, 24 * 60 * 60 * 1000).unref()
   }
 
+  // The connector feed (lib/connectors.js, ADR-0028): two minutes after the
+  // start, then every 24 hours. A failure keeps the connectors as they were
+  // and is shown in Herramientas MCP.
+  const { refreshConnectors, connectorFeedUrl } = await import('./lib/connector-catalog.js')
+  if (connectorFeedUrl()) {
+    const refreshPackages = async () => {
+      const r = await refreshConnectors(getDb())
+      if (r.ok && r.changed > 0) console.log(`[connectors] ${r.changed} of ${r.connectors} connectors changed`)
+      if (!r.ok) console.error(`[connectors] connectors not updated: ${r.message}`)
+    }
+    setTimeout(refreshPackages, 2 * 60 * 1000).unref()
+    setInterval(refreshPackages, 24 * 60 * 60 * 1000).unref()
+  }
+
   // The models each organization's providers offer (lib/provider-models.js):
   // fifteen minutes after the start, then every 24 hours.
   const { refreshProviderModels } = await import('./lib/provider-models.js')

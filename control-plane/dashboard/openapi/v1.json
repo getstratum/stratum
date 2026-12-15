@@ -5763,6 +5763,24 @@
             },
             "description": "sso_person: the scopes the server needs from each person's account."
           },
+          "connector_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The connector that manages the server (ADR-0028): its URL, credential and scopes come from it; null, an ordinary server."
+          },
+          "connector_app": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which application of the connector it is."
+          },
+          "own_description": {
+            "type": "boolean",
+            "description": "The organization wrote its description: the connector's no longer replaces it."
+          },
           "secret_hint": {
             "type": [
               "string",

@@ -7,6 +7,10 @@
  *        agents and policies use it. Moving to authKind header leaves no
  *        credential unless one is sent; to github_app, the App's ids and key;
  *        to google_sa, the service account's key and scopes.
+ *        A server a connector manages (ADR-0028): its URL, credential and
+ *        scopes are the connector's; { detach: true } makes it an ordinary
+ *        server, kept as it is. A description written here wins over the
+ *        connector's (own_description).
  * DELETE /api/mcp-servers/:id — refused while a policy allows it
  */
 export const dynamic = 'force-dynamic'
@@ -27,12 +31,24 @@ export const PATCH = route('providers.manage', async (req, { session, db, params
   const id = idOf(await params)
   const body = await readJson(req)
   if (body.name !== undefined) throw badRequest(L('El nombre no cambia: lo usan los agentes y las políticas. Crea otro servidor.'))
-  const f = serverFields(body)
+  const detach = body.detach === true
+  if (body.detach !== undefined && typeof body.detach !== 'boolean') throw badRequest(L('detach tiene que ser true o false.'))
+  const { detach: _, ...fields } = body
+  const f = serverFields(fields)
   const { rows: [now] } = await db.query(
-    `SELECT auth_kind, auth_header, secret_hint, github_app_id, github_installation_id, google_scopes, person_scopes, enabled
+    `SELECT auth_kind, auth_header, secret_hint, github_app_id, github_installation_id, google_scopes, person_scopes, enabled,
+            connector_id, connector_app
        FROM mcp_servers WHERE id = $1 AND org_id = $2`,
     [id, session.orgId])
   if (!now) throw notFound(L('Servidor MCP no encontrado.'))
+  // A connector's server (ADR-0028): where it points and with what
+  // credential is the connector's, until it is detached.
+  const managed = now.connector_id && !detach
+  const CONNECTOR_FIELDS = ['url', 'authKind', 'authHeader', 'secret', 'githubAppId', 'githubInstallationId', 'githubApiUrl',
+    'privateKey', 'googleKey', 'googleScopes', 'googleSubject', 'personScopes']
+  if (managed && CONNECTOR_FIELDS.some(k => k in f)) {
+    throw badRequest(L('Lo maneja un conector: su dirección, credencial y scopes vienen de él. Desvincúlalo para cambiarlos.'))
+  }
   const kind = f.authKind ?? now.auth_kind
   const was = now.auth_kind
   const moved = kind !== was
@@ -44,7 +60,20 @@ export const PATCH = route('providers.manage', async (req, { session, db, params
   const clearApp = () => { for (const col of ['github_app_id', 'github_installation_id', 'github_api_url']) put(col, null) }
   const clearGoogle = () => { for (const col of ['google_scopes', 'google_subject', 'google_client_email', 'google_client_id']) put(col, null) }
   const clearPerson = () => put('person_scopes', null)
-  if ('description' in f) put('description', f.description)
+  if ('description' in f && managed && !f.description) {
+    // Emptied: the connector's description again.
+    const { rows: [c] } = await db.query(
+      `SELECT c.applied, COALESCE(o.locale, 'es') AS locale FROM org_connectors c JOIN organizations o ON o.id = c.org_id
+        WHERE c.org_id = $1 AND c.connector_id = $2`, [session.orgId, now.connector_id])
+    const a = c?.applied?.apps?.find(x => x.name === now.connector_app)
+    put('description', a?.description?.[c.locale] ?? a?.description?.es ?? '')
+    put('own_description', false)
+  } else if ('description' in f) {
+    put('description', f.description)
+    // Written here: it wins over the connector's.
+    if (managed) put('own_description', true)
+  }
+  if (detach && now.connector_id) { put('connector_id', null); put('connector_app', null); if (!('description' in f)) put('own_description', false) }
   if ('url' in f) put('url', f.url)
   if ('enabled' in f) put('enabled', f.enabled)
   if ('alwaysOn' in f) put('always_on', f.alwaysOn)
@@ -112,7 +141,8 @@ export const PATCH = route('providers.manage', async (req, { session, db, params
   const { secret, privateKey, privateKeyHint, googleKey, googleKeyHint, googleClientEmail, googleClientId, ...details } = f
   await audit(db, { req, session, action: 'mcp_server.update', targetType: 'mcp_server', targetId: row.name,
     details: { ...details, ...('secret' in f ? { secret: secret ? 'changed' : 'removed' } : {}), ...(privateKey ? { key: privateKeyHint } : {}),
-      ...(googleKey ? { key: googleKeyHint, serviceAccount: googleClientEmail } : {}) } })
+      ...(googleKey ? { key: googleKeyHint, serviceAccount: googleClientEmail } : {}),
+      ...(detach && now.connector_id ? { detachedFrom: now.connector_id } : {}) } })
   return json({ server: row })
 })
 

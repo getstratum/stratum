@@ -9,6 +9,7 @@ import Modal, { Field, Input, Select, Btn } from '../../components/Modal'
 import { usePermissions } from '../../components/usePermissions'
 import { L } from '../../lib/i18n.js'
 import { scopesFor } from '../../lib/google-scopes.js'
+import Connectors from './Connectors.jsx'
 
 const ago = (t) => {
   const m = Math.max(0, Math.round((Date.now() - new Date(t)) / 60_000))
@@ -63,6 +64,7 @@ function ServerModal({ server, onClose, onSaved }) {
   const wasGoogle = server?.auth_kind === 'google_sa'
   const person = form.authKind === 'sso_person'
   const wasPerson = server?.auth_kind === 'sso_person'
+  const managed = Boolean(server?.connector_id)
   const proposed = scopesFor(form.url)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -78,7 +80,12 @@ function ServerModal({ server, onClose, onSaved }) {
     setSaving(true); setError('')
     const body = { description: form.description, url: form.url, enabled: form.enabled, alwaysOn: form.alwaysOn }
     if (!editing) body.name = form.name
-    if (app) {
+    if (managed) {
+      // A connector's server (ADR-0028): only what is the organization's;
+      // the description only when written here (it then wins over the connector's).
+      delete body.url
+      if (form.description === (server.description ?? '')) delete body.description
+    } else if (app) {
       // A GitHub App (ADR-0025): its ids, and its key if one was pasted
       // (empty, the kept one stays).
       Object.assign(body, { authKind: 'github_app', githubAppId: form.githubAppId, githubInstallationId: form.githubInstallationId,
@@ -108,6 +115,17 @@ function ServerModal({ server, onClose, onSaved }) {
     onSaved()
   }
 
+  async function detach() {
+    setSaving(true); setError('')
+    const res = await fetch(`/api/mcp-servers/${server.id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ detach: true }),
+    })
+    const data = await res.json().catch(() => ({}))
+    setSaving(false)
+    if (!res.ok) return setError(data.message ?? L('No se pudo guardar.'))
+    onSaved()
+  }
+
   async function forget() {
     setSaving(true); setError('')
     const res = await fetch(`/api/mcp-servers/${server.id}`, {
@@ -130,6 +148,17 @@ function ServerModal({ server, onClose, onSaved }) {
         <Field label={L('Para qué es')} hint={L('Opcional.')}>
           <Input id="mcp-description" value={form.description} onChange={e => set('description', e.target.value)} placeholder={L('Crear y buscar tickets de soporte')} />
         </Field>
+        {managed ? (
+          <div className="bg-raised rounded-lg px-3 py-2 text-xs space-y-1" data-testid="mcp-managed">
+            <p className="text-default">{L('Lo maneja el conector {connector}: su dirección, la cuenta de cada persona como credencial y sus scopes vienen de él y se actualizan con tu aprobación.', { connector: server.connector_id })}</p>
+            <p className="font-mono text-muted break-all">{server.url}</p>
+            <p className="text-muted">{L('Si escribes una descripción, queda la tuya; vacía, vuelve la del conector.')}</p>
+            <button type="button" className="text-accent underline underline-offset-2" disabled={saving} onClick={detach} data-testid="mcp-detach">
+              {L('Desvincular: pasa a ser un servidor común, como está, y deja de actualizarse')}
+            </button>
+          </div>
+        ) : (
+        <>
         <Field label="URL" hint={L('El endpoint Streamable HTTP del servidor, como lo alcanza el gateway desde tu red. La consola nunca lo llama.')}>
           <Input id="mcp-url" value={form.url} onChange={e => set('url', e.target.value)} placeholder={L('https://mcp.tickets.interno/mcp')} />
         </Field>
@@ -223,6 +252,8 @@ function ServerModal({ server, onClose, onSaved }) {
           </div>
         </div>
         )}
+        </>
+        )}
         <label className="flex items-center gap-2 text-sm text-default">
           <input type="checkbox" className="accent-accent" checked={form.enabled} onChange={e => set('enabled', e.target.checked)} />
           {L('Encendido: los gateways lo sirven')}
@@ -289,6 +320,8 @@ export default function McpPage() {
       </header>
       {error && <p role="alert" className="text-sm text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
 
+      <Connectors canInstall={can('sso.manage')} servers={servers} onChanged={load} />
+
       <section className="bg-card border border-border rounded-[10px] overflow-x-auto" tabIndex={0} aria-label={L('Servidores MCP')} data-testid="mcp-servers">
         {servers === null ? (
           <p className="p-6 text-sm text-muted">{L('Cargando…')}</p>
@@ -309,7 +342,7 @@ export default function McpPage() {
               {servers.map(s => (
                 <tr key={s.id} className="border-b border-border last:border-0 align-top" data-testid="mcp-server">
                   <td className="px-5 py-3">
-                    <div className="font-mono text-strong">/mcp/{s.name}{s.always_on && <span className="ml-2 font-sans text-xs text-muted" data-testid="mcp-always-on-badge">{L('· siempre disponible')}</span>}</div>
+                    <div className="font-mono text-strong">/mcp/{s.name}{s.always_on && <span className="ml-2 font-sans text-xs text-muted" data-testid="mcp-always-on-badge">{L('· siempre disponible')}</span>}{s.connector_id && <span className="ml-2 font-sans text-xs text-muted" data-testid="mcp-connector-badge">{L('· del conector {connector}', { connector: s.connector_id })}</span>}</div>
                     {s.description && <div className="text-xs text-muted">{s.description}</div>}
                     <Tools s={s} />
                   </td>

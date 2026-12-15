@@ -1,6 +1,6 @@
 # ADR-0028: Connectors: packages of MCP servers per provider, kept current by a feed
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-14
 
 ## Context
