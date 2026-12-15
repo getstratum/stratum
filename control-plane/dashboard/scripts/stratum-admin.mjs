@@ -8,6 +8,7 @@
  *   node scripts/stratum-admin.mjs reset-mfa --email ana@acme.com
  *   node scripts/stratum-admin.mjs enroll-mfa --email ana@acme.com [--secret-stdin]
  *   node scripts/stratum-admin.mjs catalog-update [--file models.json | --url https://...]
+ *   node scripts/stratum-admin.mjs connectors-update [--file connectors.json | --url https://...]
  *   node scripts/stratum-admin.mjs org-list
  *   node scripts/stratum-admin.mjs org-create --name "Acme" [--plan "Empresa"] [--people 25 ...]
  *   node scripts/stratum-admin.mjs org-invite --org-id <uuid> --email ana@acme.com
@@ -129,6 +130,8 @@ const serviceTokens = await import('../lib/service-token-scopes.js')
 const totp = await import('../lib/totp.js')
 const { encryptSecret } = await import('../lib/secrets.js')
 const feed = await import('../lib/model-feed.js')
+const connectorFeed = await import('../lib/connector-feed.js')
+const connectors = await import('../lib/connector-catalog.js')
 const orgLimits = await import('../lib/org-limits.js')
 const deletion = await import('../lib/org-deletion.js')
 const orgAdmin = await import('../lib/org-admin.js')
@@ -141,6 +144,7 @@ const USAGE = 'usage: stratum-admin create-owner --email <email> [--name <name>]
               '       stratum-admin reset-mfa --email <email>\n' +
               '       stratum-admin enroll-mfa --email <email> [--secret-stdin]\n' +
               '       stratum-admin catalog-update [--file <models.json> | --url <https://...>]\n' +
+              '       stratum-admin connectors-update [--file <connectors.json> | --url <https://...>]\n' +
               '       stratum-admin org-list\n' +
               '       stratum-admin org-create --name <name> [--plan <name>] [--people <n>] ... (the limits of org-limits)\n' +
               '       stratum-admin org-invite --org-id <uuid> --email <email>\n' +
@@ -332,6 +336,28 @@ async function catalogUpdate(db, opts) {
   const r = await feed.refreshCatalog(db, { url })
   if (!r.ok) throw new Error(`Catalog not updated: ${r.message}`)
   console.log(r.applied ? `Catalog from ${url}: ${r.changed} of ${r.models} models changed.` : 'Another control plane is applying the catalog now; nothing done.')
+}
+
+// The connector feed now (ADR-0028), from a file (offline) or an address.
+async function connectorsUpdate(db, opts) {
+  if (opts.file && opts.url) throw new Error('Use --file or --url, not both.')
+  if (opts.file) {
+    const { readFile } = await import('node:fs/promises')
+    let json
+    try {
+      json = JSON.parse(await readFile(opts.file, 'utf8'))
+    } catch (err) {
+      throw new Error(`${opts.file}: ${err.message}`)
+    }
+    const parsed = connectorFeed.parseConnectorFeed(json) // throws naming the problem
+    const r = await connectors.applyConnectorFeed(db, parsed, { source: `file:${opts.file}` })
+    console.log(r.applied ? `Connectors of ${parsed.updated}: ${r.changed} of ${r.connectors} changed.` : 'Another control plane is applying the connectors now; nothing done.')
+    return
+  }
+  const url = opts.url ?? connectors.connectorFeedUrl() ?? connectors.DEFAULT_CONNECTOR_FEED_URL
+  const r = await connectors.refreshConnectors(db, { url })
+  if (!r.ok) throw new Error(`Connectors not updated: ${r.message}`)
+  console.log(r.applied ? `Connectors from ${url}: ${r.changed} of ${r.connectors} changed.` : 'Another control plane is applying the connectors now; nothing done.')
 }
 
 async function orgList(db) {
@@ -728,7 +754,7 @@ async function applySpec(db, orgId, spec) {
 
 async function main() {
   const { command, opts } = parseArgs(process.argv.slice(2))
-  if (!['create-owner', 'reset-password', 'reset-mfa', 'enroll-mfa', 'catalog-update', 'org-list', 'org-suspend', 'org-resume', 'org-limits', 'org-delete', 'org-undelete', 'org-purge', 'platform-audit', 'org-create', 'org-invite', 'platform-token-create', 'platform-token-list', 'platform-token-revoke', 'bootstrap'].includes(command)) throw new Error(USAGE)
+  if (!['create-owner', 'reset-password', 'reset-mfa', 'enroll-mfa', 'catalog-update', 'connectors-update', 'org-list', 'org-suspend', 'org-resume', 'org-limits', 'org-delete', 'org-undelete', 'org-purge', 'platform-audit', 'org-create', 'org-invite', 'platform-token-create', 'platform-token-list', 'platform-token-revoke', 'bootstrap'].includes(command)) throw new Error(USAGE)
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set.')
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
   await db.connect()
@@ -738,6 +764,7 @@ async function main() {
     else if (command === 'reset-mfa') await resetMfa(db, opts)
     else if (command === 'enroll-mfa') await enrollMfa(db, opts)
     else if (command === 'catalog-update') await catalogUpdate(db, opts)
+    else if (command === 'connectors-update') await connectorsUpdate(db, opts)
     else if (command === 'org-list') await orgList(db)
     else if (command === 'org-suspend') await orgStatus(db, opts, 'suspended')
     else if (command === 'org-resume') await orgStatus(db, opts, 'active')

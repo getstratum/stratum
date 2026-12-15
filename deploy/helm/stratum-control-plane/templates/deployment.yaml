@@ -105,6 +105,10 @@ spec:
             - name: STRATUM_MODEL_CATALOG_URL
               value: {{ . | quote }}
             {{- end }}
+            {{- with .Values.console.connectorCatalogUrl }}
+            - name: STRATUM_CONNECTOR_CATALOG_URL
+              value: {{ . | quote }}
+            {{- end }}
             {{- with include "stratum-cp.publicUrl" . }}
             - name: STRATUM_CONSOLE_URL
               value: {{ . | quote }}
