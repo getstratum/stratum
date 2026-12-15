@@ -18,7 +18,7 @@ const FATAL = tr({
   unknown_client: M('La aplicación no está registrada en la consola, o fue dada de baja.'),
   bad_redirect_uri: M('La dirección de retorno no es una de las registradas para esta aplicación.'),
 })
-const BUTTON = 'w-full bg-ink hover:bg-ink-hover disabled:opacity-40 text-white font-semibold rounded-lg py-2.5 text-sm transition-colors shadow-sm'
+const BUTTON = 'w-full bg-ink hover:bg-ink-hover disabled:opacity-40 text-on-ink font-semibold rounded-lg py-2.5 text-sm transition-colors shadow-sm'
 
 export default function AppSignIn() {
   const [interaction, setInteraction] = useState(null)

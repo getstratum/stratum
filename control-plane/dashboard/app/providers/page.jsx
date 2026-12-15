@@ -72,7 +72,7 @@ function ProviderPicker({ presets, value, onChange }) {
         {CATEGORIES.map(([c, label]) => (
           <button
             key={c} type="button" onClick={() => setCategory(c)} aria-pressed={category === c}
-            className={`text-xs px-2.5 py-1 rounded-full border ${category === c ? 'bg-ink text-white border-ink' : 'border-border text-muted hover:text-default'}`}
+            className={`text-xs px-2.5 py-1 rounded-full border ${category === c ? 'bg-ink text-on-ink border-ink' : 'border-border text-muted hover:text-default'}`}
           >
             {label} <span className="tabular opacity-70">{counts[c]}</span>
           </button>

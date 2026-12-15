@@ -125,7 +125,7 @@ export default function LoginPage() {
                 </div>
                 {error && <p role="alert" className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
                 <button type="submit" disabled={loading || redirecting || !email || !password}
-                  className="w-full bg-ink hover:bg-ink-hover disabled:opacity-40 text-white font-semibold rounded-lg py-2.5 text-sm transition-colors shadow-sm mt-2">
+                  className="w-full bg-ink hover:bg-ink-hover disabled:opacity-40 text-on-ink font-semibold rounded-lg py-2.5 text-sm transition-colors shadow-sm mt-2">
                   {redirecting ? L('Entrando…') : loading ? L('Verificando…') : L('Continuar')}
                 </button>
               </form>
@@ -154,7 +154,7 @@ export default function LoginPage() {
                 </div>
                 {error && <p role="alert" className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
                 <button type="submit" disabled={loading || redirecting || !code.trim()}
-                  className="w-full bg-ink hover:bg-ink-hover disabled:opacity-40 text-white font-semibold rounded-lg py-2.5 text-sm transition-colors shadow-sm">
+                  className="w-full bg-ink hover:bg-ink-hover disabled:opacity-40 text-on-ink font-semibold rounded-lg py-2.5 text-sm transition-colors shadow-sm">
                   {redirecting ? L('Entrando…') : loading ? L('Verificando…') : L('Ingresar')}
                 </button>
                 <button type="button" onClick={restart} className="w-full text-xs text-muted hover:text-default">

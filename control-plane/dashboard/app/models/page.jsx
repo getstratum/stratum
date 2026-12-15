@@ -257,7 +257,7 @@ function Models() {
       onClick={() => setFilter(id)}
       aria-pressed={filter === id}
       className={`min-h-[36px] px-3 rounded-full text-[13px] border ${
-        filter === id ? 'bg-ink border-ink text-white' : 'bg-card border-border-strong text-strong hover:bg-raised'
+        filter === id ? 'bg-ink border-ink text-on-ink' : 'bg-card border-border-strong text-strong hover:bg-raised'
       }`}
     >
       {label}

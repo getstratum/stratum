@@ -216,12 +216,12 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
           <div className="space-y-2 mt-1">
             <label className="flex items-center gap-2 text-sm text-strong">
               <input type="radio" name="providers" checked={form.allowedProviders === null}
-                onChange={() => set('allowedProviders', null)} className="accent-[#2448b8]" />
+                onChange={() => set('allowedProviders', null)} className="accent-accent" />
               {L('Todos los configurados')}
             </label>
             <label className="flex items-center gap-2 text-sm text-strong">
               <input type="radio" name="providers" checked={form.allowedProviders !== null}
-                onChange={() => set('allowedProviders', form.allowedProviders ?? [])} className="accent-[#2448b8]" />
+                onChange={() => set('allowedProviders', form.allowedProviders ?? [])} className="accent-accent" />
               {L('Solo estos')}
             </label>
             {form.allowedProviders !== null && (
@@ -230,7 +230,7 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
                   .map(id => ({ id, label: L('{id} (sin configurar)', { id }) }))].map(p => (
                   <label key={p.id} className="flex items-center gap-1.5 text-xs text-default border border-border rounded-md px-2 py-1">
                     <input type="checkbox" checked={form.allowedProviders.includes(p.id)}
-                      onChange={() => toggleProvider(p.id)} className="accent-[#2448b8]" />
+                      onChange={() => toggleProvider(p.id)} className="accent-accent" />
                     {p.label}
                   </label>
                 ))}
@@ -244,12 +244,12 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
           <div className="space-y-2 mt-1">
             <label className="flex items-center gap-2 text-sm text-strong">
               <input type="radio" name="models" checked={form.allowAllModels}
-                onChange={() => set('allowAllModels', true)} className="accent-[#2448b8]" />
+                onChange={() => set('allowAllModels', true)} className="accent-accent" />
               {L('Todos los modelos de esos proveedores')}
             </label>
             <label className="flex items-center gap-2 text-sm text-strong">
               <input type="radio" name="models" checked={!form.allowAllModels}
-                onChange={() => set('allowAllModels', false)} className="accent-[#2448b8]" />
+                onChange={() => set('allowAllModels', false)} className="accent-accent" />
               {L('Solo los elegidos')}
             </label>
           </div>
@@ -260,7 +260,7 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
                 {kinds.map(k => (
                   <button key={k.id} type="button" onClick={() => setKind(k.id)} aria-pressed={kind === k.id}
                     className={`min-h-[32px] px-3 rounded-full text-xs border ${kind === k.id
-                      ? 'bg-ink border-ink text-white' : 'bg-card border-border-strong text-strong hover:bg-raised'}`}>
+                      ? 'bg-ink border-ink text-on-ink' : 'bg-card border-border-strong text-strong hover:bg-raised'}`}>
                     {KIND_LABELS[k.id]}{k.chosen > 0 ? ` · ${k.chosen}` : ''}
                   </button>
                 ))}
@@ -288,7 +288,7 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
                             type="checkbox"
                             checked={checked}
                             onChange={() => toggleModel(m)}
-                            className="accent-[#2448b8]"
+                            className="accent-accent"
                           />
                           <span className="text-sm text-strong">{m.display_name}</span>
                           <span className="font-mono text-xs text-muted truncate"

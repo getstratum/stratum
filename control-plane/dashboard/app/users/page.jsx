@@ -17,7 +17,7 @@ function ApiKeyReveal({ apiKey, onClose }) {
   return (
     <Modal title={L('API key generada')} onClose={onClose} width="max-w-md">
       <div className="space-y-4">
-        <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+        <p className="text-xs text-warn bg-warn-light border border-warn-tile-border rounded-lg px-3 py-2">
           {L('⚠ Esta es la única vez que se muestra esta key. Cópiala ahora.')}
         </p>
         <div className="flex gap-2 items-center">
@@ -26,7 +26,7 @@ function ApiKeyReveal({ apiKey, onClose }) {
           </code>
           <button
             onClick={() => { navigator.clipboard.writeText(apiKey); setCopied(true); setTimeout(() => setCopied(false), 2000) }}
-            className="flex-shrink-0 bg-ink hover:bg-ink-hover text-white rounded-lg px-3 py-2 text-xs font-semibold transition-colors"
+            className="flex-shrink-0 bg-ink hover:bg-ink-hover text-on-ink rounded-lg px-3 py-2 text-xs font-semibold transition-colors"
           >
             {copied ? '✓' : L('Copiar')}
           </button>
@@ -248,7 +248,7 @@ function InviteModal({ teams, onDone, onClose }) {
               {result.link}
             </code>
             <button onClick={() => { navigator.clipboard.writeText(result.link); setCopied(true); setTimeout(() => setCopied(false), 2000) }}
-              className="flex-shrink-0 bg-ink hover:bg-ink-hover text-white rounded-lg px-3 py-2 text-xs font-semibold transition-colors">
+              className="flex-shrink-0 bg-ink hover:bg-ink-hover text-on-ink rounded-lg px-3 py-2 text-xs font-semibold transition-colors">
               {copied ? '✓' : L('Copiar')}
             </button>
           </div>
@@ -297,12 +297,12 @@ function AccessBadges({ user }) {
   return (
     <div className="flex gap-1.5 flex-wrap">
       {user.has_password && (
-        <span className="text-xs bg-blue-50 text-blue-700 border border-blue-200 rounded-full px-2 py-0.5">
+        <span className="text-xs bg-accent-light text-accent-text border border-accent/20 rounded-full px-2 py-0.5">
           {L('Consola')}{user.has_mfa ? L(' · 2 pasos') : ''}
         </span>
       )}
       {user.has_api_key && (
-        <span className="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full px-2 py-0.5">
+        <span className="text-xs bg-ok-light text-ok border border-ok/20 rounded-full px-2 py-0.5">
           {L('API key')}
         </span>
       )}

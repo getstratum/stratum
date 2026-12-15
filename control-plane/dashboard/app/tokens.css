@@ -1,0 +1,63 @@
+/*
+ * The console's colors: every one the pages use, as RGB channels ("r g b")
+ * so Tailwind can add opacity (bg-accent/10). tailwind.config.js names
+ * them for classes; charts read them with lib/tokens.js. Pages and
+ * components never write a raw color (test/tokens.test.mjs): a theme, or
+ * an organization's brand, changes these and nothing else.
+ */
+:root {
+  /* Surfaces */
+  --st-app: 246 247 249;        /* page background */
+  --st-card: 255 255 255;       /* cards, dialogs */
+  --st-raised: 243 245 248;     /* hovered rows, inputs at rest */
+  --st-nav: 238 240 243;        /* sidebar */
+  --st-nav-ring: 213 217 224;   /* the page open in the sidebar */
+
+  /* Borders */
+  --st-border: 227 230 235;
+  --st-border-strong: 201 206 214;
+
+  /* Text, darkest to lightest: all at least 4.5:1 on white and on the
+     page, sidebar and raised backgrounds (WCAG 2.2 AA; axe in the e2e). */
+  --st-strong: 22 26 34;
+  --st-default: 43 49 60;
+  --st-muted: 91 100 114;
+  --st-subtle: 98 106 119;
+
+  /* Primary actions */
+  --st-ink: 22 26 34;
+  --st-ink-hover: 43 49 60;
+  --st-on-ink: 255 255 255;
+
+  /* Links, focus, selection */
+  --st-accent: 36 72 184;
+  --st-accent-hover: 22 48 127;
+  --st-accent-light: 232 238 252;
+  --st-accent-text: 36 72 184;
+  --st-on-accent: 255 255 255;
+
+  /* Semantic: these do not change with a brand */
+  --st-ok: 23 112 63;
+  --st-ok-light: 231 244 236;
+  --st-err: 168 38 27;
+  --st-err-light: 251 234 232;
+  --st-err-hover: 254 226 226;
+  --st-warn: 138 83 0;
+  --st-warn-light: 251 241 224;
+  --st-warn-tile: 255 250 242;
+  --st-warn-tile-border: 240 217 181;
+
+  /* Charts: series in order, then "the rest" */
+  --st-chart-1: 42 120 214;
+  --st-chart-2: 235 104 52;
+  --st-chart-3: 27 175 122;
+  --st-chart-4: 237 161 0;
+  --st-chart-5: 232 123 164;
+  --st-chart-other: 154 163 176;
+  --st-chart-grid: 238 240 243;
+
+  /* Shadows and scrollbars */
+  --st-shadow: 22 26 34;
+  --st-scroll: 201 206 214;
+  --st-scroll-hover: 154 163 176;
+}

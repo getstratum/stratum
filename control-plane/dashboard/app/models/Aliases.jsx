@@ -87,7 +87,7 @@ function AliasModal({ alias, options, onClose, onSaved }) {
               {kinds.map(k => (
                 <button key={k} type="button" onClick={() => setPickedKind(k)} aria-pressed={kind === k}
                   className={`min-h-[32px] px-3 rounded-full text-xs border ${kind === k
-                    ? 'bg-ink border-ink text-white' : 'bg-card border-border-strong text-strong hover:bg-raised'}`}>
+                    ? 'bg-ink border-ink text-on-ink' : 'bg-card border-border-strong text-strong hover:bg-raised'}`}>
                   {KIND_LABELS[k]}
                 </button>
               ))}
