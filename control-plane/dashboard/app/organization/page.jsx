@@ -46,7 +46,7 @@ function Language({ org, canManage, onSaved }) {
     }
   }
   return (
-    <section className="bg-card border border-border rounded-[10px] mt-6 px-5 py-4" data-testid="language">
+    <section className="bg-card border border-border rounded-card mt-6 px-5 py-4" data-testid="language">
       <h2 className="text-base font-semibold text-strong mb-1">{L('Idioma')}</h2>
       <p className="text-xs text-muted mb-3">
         {L('El de la consola, el portal y Stratum Enterprise para quienes no eligieron uno en Mi cuenta.')}
@@ -114,7 +114,7 @@ export default function OrganizationPage() {
             {org.name} · <span className={`font-semibold ${STATUS[org.status]?.cls ?? ''}`}>{STATUS[org.status]?.text ?? org.status}</span>
           </p>
 
-          <section className="bg-card border border-border rounded-[10px] mt-6" data-testid="plan">
+          <section className="bg-card border border-border rounded-card mt-6" data-testid="plan">
             <div className="px-5 pt-5 pb-3 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-base font-semibold text-strong">
                 {org.plan ? L('Plan {plan}', { plan: org.plan }) : L('Tu plan')}
@@ -182,7 +182,7 @@ export default function OrganizationPage() {
           <Language org={org} canManage={canManage} onSaved={locale => setOrg(o => ({ ...o, locale }))} />
 
           {org.features && (
-            <section className="bg-card border border-border rounded-[10px] mt-6 px-5 py-4" data-testid="features">
+            <section className="bg-card border border-border rounded-card mt-6 px-5 py-4" data-testid="features">
               <h2 className="text-base font-semibold text-strong mb-2">{L('Funciones incluidas')}</h2>
               {org.features.length === 0
                 ? <p className="text-sm text-muted">{L('Tu plan no incluye funciones Enterprise.')}</p>

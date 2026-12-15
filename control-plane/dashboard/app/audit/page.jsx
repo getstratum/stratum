@@ -201,7 +201,7 @@ export default function AuditPage() {
 
       <div className="mt-4 flex justify-center">
         {loading ? <span className="text-sm text-muted">{L('Cargando…')}</span> : next && (
-          <button onClick={() => load(next)} className="text-sm text-accent hover:text-accent-hover px-3 py-2">{L('Cargar más')}</button>
+          <button onClick={() => load(next)} className="text-sm text-accent-text hover:underline px-3 py-2">{L('Cargar más')}</button>
         )}
       </div>
     </div>

@@ -62,7 +62,7 @@ function ProviderPicker({ presets, value, onChange }) {
         <input
           type="search" value={query} onChange={e => setQuery(e.target.value)} aria-label={L('Buscar proveedor')}
           placeholder={L('Buscar proveedor…')}
-          className="flex-1 min-w-[12rem] h-9 px-3 rounded-md border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-accent"
+          className="flex-1 min-w-[12rem] h-9 px-3 rounded-md border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-accent-text"
         />
         <label className="flex items-center gap-1.5 text-xs text-muted">
           <input type="checkbox" checked={freeOnly} onChange={e => setFreeOnly(e.target.checked)} /> {L('Con plan gratis')}
@@ -150,7 +150,7 @@ function AddModal({ presets, existing, onClose, onSaved }) {
           <div className="text-xs text-muted space-y-1">
             {preset.docs && (
               <p>
-                <a href={preset.docs} target="_blank" rel="noopener noreferrer" className="text-accent hover:text-accent-hover">{L('Conseguir una API key de {label} ↗', { label: preset.label })}</a>
+                <a href={preset.docs} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">{L('Conseguir una API key de {label} ↗', { label: preset.label })}</a>
               </p>
             )}
             {preset.category === 'router' && (
@@ -331,7 +331,7 @@ export default function ProvidersPage() {
 
       {error && <p className="text-sm text-err bg-err-light rounded-lg px-4 py-3 mb-4">{error}</p>}
 
-      <div className="relative bg-card border border-border rounded-[10px] overflow-x-auto" tabIndex={0} role="region" aria-label={L('Proveedores')}>
+      <div className="relative bg-card border border-border rounded-card overflow-x-auto" tabIndex={0} role="region" aria-label={L('Proveedores')}>
         {loading ? (
           <p className="p-6 text-sm text-muted">{L('Cargando…')}</p>
         ) : providers.length === 0 ? (
@@ -378,7 +378,7 @@ export default function ProvidersPage() {
                               {L('{listed} del proveedor, sin precio', { listed: n.listed })}</div>
                           )}
                           <div className="text-muted tabular">{n.allowed === 1 ? L('1 permitido por alguna política') : L('{n} permitidos por alguna política', { n: n.allowed })}</div>
-                          <Link href={`/models?provider=${encodeURIComponent(p.provider)}`} className="text-accent hover:text-accent-hover">{L('Ver modelos')}</Link>
+                          <Link href={`/models?provider=${encodeURIComponent(p.provider)}`} className="text-accent-text hover:underline">{L('Ver modelos')}</Link>
                         </div>
                       )
                     })()}
@@ -393,7 +393,7 @@ export default function ProvidersPage() {
                     {canManage && (
                       <div className="flex flex-wrap justify-end gap-1">
                         {p.testable && (
-                          <button onClick={() => test(p)} className="text-xs text-accent hover:text-accent-hover px-2 py-1 rounded hover:bg-raised">{L('Probar')}</button>
+                          <button onClick={() => test(p)} className="text-xs text-accent-text hover:underline px-2 py-1 rounded hover:bg-raised">{L('Probar')}</button>
                         )}
                         <button onClick={() => setModal({ edit: p })} className="text-xs text-muted hover:text-default px-2 py-1 rounded hover:bg-raised">{L('Editar')}</button>
                         <button onClick={() => toggle(p)} className="text-xs text-muted hover:text-default px-2 py-1 rounded hover:bg-raised">

@@ -25,10 +25,10 @@ function CustomTooltip({ active, payload, label }) {
 
 export default function DailyChart({ data }) {
   return (
-    <div className="bg-card rounded-[10px] border border-border p-5 h-full">
+    <div className="bg-card rounded-card border border-border p-5 h-full">
       <div className="flex items-baseline justify-between gap-3 mb-4">
         <h2 className="text-base font-semibold text-strong">{L('Requests por día')}</h2>
-        <Link href="/usage" className="text-[13px] text-accent hover:text-accent-hover">{L('Ver consumo')}</Link>
+        <Link href="/usage" className="text-[13px] text-accent-text hover:underline">{L('Ver consumo')}</Link>
       </div>
       <ResponsiveContainer width="100%" height={180}>
         <BarChart data={data} barCategoryGap="38%">

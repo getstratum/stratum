@@ -166,7 +166,7 @@ export default function Aliases({ aliases, catalog, configured, policies, canMan
   }
 
   return (
-    <section aria-labelledby="aliases" className="bg-card border border-border rounded-[10px] px-5 py-4 space-y-3" data-testid="aliases">
+    <section aria-labelledby="aliases" className="bg-card border border-border rounded-card px-5 py-4 space-y-3" data-testid="aliases">
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex-1 min-w-0 space-y-1">
           <h2 id="aliases" className="text-sm font-semibold text-strong">{L('Rutas')}</h2>

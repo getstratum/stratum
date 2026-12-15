@@ -178,7 +178,7 @@ export default function MachineClientsPage() {
       </div>
 
       {data && (data.tokenEndpoint ? (
-        <div className="bg-card border border-border rounded-[10px] px-5 py-4 space-y-2">
+        <div className="bg-card border border-border rounded-card px-5 py-4 space-y-2">
           <p className="text-xs font-medium text-default">{L('Endpoint de tokens')}</p>
           <Copyable value={data.tokenEndpoint} testid="token-endpoint" />
           <p className="text-xs text-muted">
@@ -189,7 +189,7 @@ export default function MachineClientsPage() {
         <p role="status" className="text-sm text-warn">{L('OAuth necesita la dirección pública de la consola: configura STRATUM_CONSOLE_URL (en el chart, console.publicUrl).')}</p>
       ))}
 
-      <div className="bg-card border border-border rounded-[10px] divide-y divide-border">
+      <div className="bg-card border border-border rounded-card divide-y divide-border">
         {!data ? (
           <p className="px-5 py-8 text-sm text-muted">{L('Cargando…')}</p>
         ) : data.clients.length === 0 ? (

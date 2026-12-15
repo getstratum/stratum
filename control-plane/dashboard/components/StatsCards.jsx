@@ -4,7 +4,7 @@ import { L } from '../lib/i18n.js'
 
 function StatCard({ label, value, sub }) {
   return (
-    <div className="bg-card rounded-[10px] border border-border p-[18px] flex flex-col gap-1.5">
+    <div className="bg-card rounded-card border border-border p-[18px] flex flex-col gap-1.5">
       <span className="text-[13px] text-muted">{label}</span>
       <span className="text-[26px] font-semibold text-strong tabular">{value}</span>
       {sub && <span className="text-xs text-muted">{sub}</span>}

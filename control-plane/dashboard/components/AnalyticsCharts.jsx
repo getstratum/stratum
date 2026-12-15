@@ -38,7 +38,7 @@ function ProviderTooltip({ active, payload }) {
       <div className="space-y-1 text-muted">
         <div className="flex justify-between gap-6"><span>{L('Requests')}</span><span className="text-strong font-mono">{d.requests.toLocaleString(intlLocale())}</span></div>
         <div className="flex justify-between gap-6"><span>{L('Tokens')}</span><span className="text-strong font-mono">{formatTokens(d.tokens)}</span></div>
-        <div className="flex justify-between gap-6"><span>{L('Costo')}</span><span className="text-accent font-mono font-semibold">{formatCost(d.cost)}</span></div>
+        <div className="flex justify-between gap-6"><span>{L('Costo')}</span><span className="text-accent-text font-mono font-semibold">{formatCost(d.cost)}</span></div>
         <div className="flex justify-between gap-6"><span>{L('Latencia media')}</span><span className="text-strong font-mono">{d.avgLatency}ms</span></div>
       </div>
     </div>
@@ -61,7 +61,7 @@ export function ProviderChart({ data }) {
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
 
       {/* Bar chart — cost + requests */}
-      <div className="bg-card border border-border rounded-[10px] p-5">
+      <div className="bg-card border border-border rounded-card p-5">
         <div className="flex items-center justify-between mb-4"><div className="text-xs font-semibold text-muted uppercase tracking-widest">{L('Costo por proveedor')}</div><ExportBtn onClick={() => { const ts=new Date().toISOString().slice(0,10); downloadCSV(toCSV(data,PROVIDER_COLUMNS),`stratum-providers-${ts}.csv`) }} /></div>
         <ResponsiveContainer width="100%" height={200}>
           <BarChart data={data} barGap={6}>
@@ -78,7 +78,7 @@ export function ProviderChart({ data }) {
       </div>
 
       {/* Donut — cost share */}
-      <div className="bg-card border border-border rounded-[10px] p-5">
+      <div className="bg-card border border-border rounded-card p-5">
         <div className="text-xs font-semibold text-muted uppercase tracking-widest mb-4">{L('Distribución del costo')}</div>
         <div className="flex items-center gap-4">
           <ResponsiveContainer width={140} height={140}>
@@ -104,7 +104,7 @@ export function ProviderChart({ data }) {
       </div>
 
       {/* Stats table */}
-      <div className="bg-card border border-border rounded-[10px] overflow-x-auto relative lg:col-span-2" tabIndex={0} role="region" aria-label={L('Resumen por proveedor')}>
+      <div className="bg-card border border-border rounded-card overflow-x-auto relative lg:col-span-2" tabIndex={0} role="region" aria-label={L('Resumen por proveedor')}>
         <table className="stack w-full min-w-[640px] text-sm">
           <thead>
             <tr className="text-xs text-muted uppercase tracking-widest bg-raised border-b border-border">
@@ -156,7 +156,7 @@ function ModelTooltip({ active, payload }) {
         <div className="flex justify-between gap-6"><span>{L('Requests')}</span><span className="text-strong font-mono">{d.requests.toLocaleString(intlLocale())}</span></div>
         <div className="flex justify-between gap-6"><span>{L('Tokens de entrada')}</span><span className="text-strong font-mono">{formatTokens(d.tokensInput)}</span></div>
         <div className="flex justify-between gap-6"><span>{L('Tokens de salida')}</span><span className="text-strong font-mono">{formatTokens(d.tokensOutput)}</span></div>
-        <div className="flex justify-between gap-6"><span>{L('Costo')}</span><span className="text-accent font-mono font-semibold">{formatCost(d.cost)}</span></div>
+        <div className="flex justify-between gap-6"><span>{L('Costo')}</span><span className="text-accent-text font-mono font-semibold">{formatCost(d.cost)}</span></div>
       </div>
     </div>
   )
@@ -173,7 +173,7 @@ export function ModelChart({ data }) {
   return (
     <div className="space-y-5">
       {/* Horizontal bar — cost by model */}
-      <div className="bg-card border border-border rounded-[10px] p-5">
+      <div className="bg-card border border-border rounded-card p-5">
         <div className="text-xs font-semibold text-muted uppercase tracking-widest mb-4">{L('Costo por modelo')}</div>
         <ResponsiveContainer width="100%" height={Math.max(180, chartData.length * 36)}>
           <BarChart data={chartData} layout="vertical" barCategoryGap="30%">
@@ -191,7 +191,7 @@ export function ModelChart({ data }) {
       </div>
 
       {/* Detail table */}
-      <div className="bg-card border border-border rounded-[10px] overflow-x-auto relative" tabIndex={0} role="region" aria-label={L('Detalle por modelo')}>
+      <div className="bg-card border border-border rounded-card overflow-x-auto relative" tabIndex={0} role="region" aria-label={L('Detalle por modelo')}>
         <div className="flex items-center justify-between px-5 pt-4 pb-0"><div className="text-xs font-semibold text-muted uppercase tracking-widest">{L('Detalle por modelo')}</div><ExportBtn onClick={() => { const ts=new Date().toISOString().slice(0,10); downloadCSV(toCSV(data,MODEL_COLUMNS),`stratum-models-${ts}.csv`) }} /></div>
         <table className="stack w-full min-w-[640px] text-sm">
           <thead>

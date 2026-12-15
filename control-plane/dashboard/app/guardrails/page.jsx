@@ -117,7 +117,7 @@ function GuardrailModal({ guardrail, onClose, onSaved }) {
           </Field>
         </div>
         <label className="flex items-center gap-2 text-sm text-default">
-          <input type="checkbox" className="accent-accent" checked={form.enabled} onChange={e => set('enabled', e.target.checked)} />
+          <input type="checkbox" className="accent-accent-text" checked={form.enabled} onChange={e => set('enabled', e.target.checked)} />
           {L('Encendido: las políticas que lo usan lo aplican')}
         </label>
         {error && <p role="alert" className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
@@ -164,14 +164,14 @@ export default function GuardrailsPage() {
         <div className="space-y-1 max-w-3xl">
           <h1 className="text-[26px] font-semibold text-strong tracking-tight">{L('Guardrails')}</h1>
           <p className="text-sm text-muted">
-            {L('Servicios que revisan lo que se envía a los modelos y lo que responden: ataques a las instrucciones, contenido dañino, temas prohibidos. El gateway los consulta en cada pedido de los equipos cuya')} <Link href="/policy" className="text-accent hover:text-accent-hover underline underline-offset-2">{L('política')}</Link>{L(' los usa, después de ocultar los datos sensibles. Es el único lugar donde el texto sale hacia un tercero: cada uno dice adónde va. Llama Guard en tus servidores lo mantiene adentro.')}
+            {L('Servicios que revisan lo que se envía a los modelos y lo que responden: ataques a las instrucciones, contenido dañino, temas prohibidos. El gateway los consulta en cada pedido de los equipos cuya')} <Link href="/policy" className="text-accent-text hover:underline underline underline-offset-2">{L('política')}</Link>{L(' los usa, después de ocultar los datos sensibles. Es el único lugar donde el texto sale hacia un tercero: cada uno dice adónde va. Llama Guard en tus servidores lo mantiene adentro.')}
           </p>
         </div>
         {canManage && <Btn onClick={() => setEditing({})}>{L('+ Nuevo guardrail')}</Btn>}
       </header>
       {error && <p role="alert" className="text-sm text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
 
-      <section className="bg-card border border-border rounded-[10px] overflow-x-auto" tabIndex={0} aria-label={L('Guardrails')} data-testid="guardrails">
+      <section className="bg-card border border-border rounded-card overflow-x-auto" tabIndex={0} aria-label={L('Guardrails')} data-testid="guardrails">
         {guardrails === null ? (
           <p className="p-6 text-sm text-muted">{L('Cargando…')}</p>
         ) : guardrails.length === 0 ? (
@@ -214,7 +214,7 @@ export default function GuardrailsPage() {
                                   className={`text-xs font-semibold px-2 py-1 rounded ${g.enabled ? 'text-ok hover:bg-raised' : 'text-subtle hover:bg-raised'}`}>
                             {g.enabled ? L('● Encendido') : L('○ Apagado')}
                           </button>
-                          <button type="button" onClick={() => setEditing(g)} className="text-xs text-accent hover:text-accent-hover px-2 py-1 rounded hover:bg-raised">{L('Editar')}</button>
+                          <button type="button" onClick={() => setEditing(g)} className="text-xs text-accent-text hover:underline px-2 py-1 rounded hover:bg-raised">{L('Editar')}</button>
                           <button type="button" onClick={() => remove(g)} aria-label={L('Borrar {name}', { name: g.name })} className="text-xs text-err px-2 py-1 rounded hover:bg-err-light">{L('Borrar')}</button>
                         </>
                       ) : (

@@ -102,7 +102,7 @@ export function Field({ label, hint, children }) {
   )
 }
 
-const INPUT = 'w-full bg-card border border-border-strong rounded-md px-3 h-10 text-sm text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all'
+const INPUT = 'w-full bg-card border border-border-strong rounded-md px-3 h-10 text-sm text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent-text/30 focus:border-accent-text transition-all'
 
 // A password or a secret gets the eye to see what is typed (PasswordInput).
 export function Input({ ...props }) {
@@ -114,7 +114,7 @@ export function Select({ children, ...props }) {
   return (
     <select
       {...props}
-      className="w-full bg-card border border-border rounded-lg px-3.5 py-2.5 text-sm text-strong focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all"
+      className="w-full bg-card border border-border rounded-lg px-3.5 py-2.5 text-sm text-strong focus:outline-none focus:ring-2 focus:ring-accent-text/30 focus:border-accent-text transition-all"
     >
       {children}
     </select>
