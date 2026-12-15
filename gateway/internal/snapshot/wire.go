@@ -273,7 +273,12 @@ type WirePolicy struct {
 	Guardrails []WireGuardrailUse `json:"guardrails,omitempty"`
 	PIIAction  string             `json:"pii_action,omitempty"`
 	DLPAction  string             `json:"dlp_action,omitempty"`
-	Revoked    bool               `json:"revoked"`
+	// PIITypes: an action per kind of personal data (email, phone,
+	// credit_card, ssn, ci_uy, ip_address) that differs from PIIAction:
+	// mail addresses only logged while documents are blocked, say. Absent
+	// before 1.4: PIIAction for every kind.
+	PIITypes map[string]string `json:"pii_types,omitempty"`
+	Revoked  bool              `json:"revoked"`
 }
 
 // WireAPIKey is a developer API key. Only the SHA-256 hex digest travels;
