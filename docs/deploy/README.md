@@ -9,6 +9,9 @@
 The chart and its profiles: [deploy/helm/stratum](../../deploy/helm/stratum).
 Why this shape: [ADR-0022](../adr/0022-deployment-profiles.md).
 
+A gateway alone, on a virtual machine in a customer's network, with the
+console elsewhere: [gateway-vm.md](gateway-vm.md).
+
 Production, by platform:
 
 | Platform | Guide | Tested |

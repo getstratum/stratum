@@ -2081,4 +2081,9 @@ export default {
   " (con excepciones: {types})": " (with exceptions: {types})",
   "piiTypeActions: un objeto con una acción por tipo de dato.": "piiTypeActions: an object with an action per kind of data.",
   "{type} no es un tipo de dato personal: {types}.": "{type} is not a kind of personal data: {types}.",
+  "Cambiar entre el tema del sistema, claro y oscuro": "Switch between the system theme, light and dark",
+  "Tema: {theme}": "Theme: {theme}",
+  "sistema": "system",
+  "claro": "light",
+  "oscuro": "dark",
 }

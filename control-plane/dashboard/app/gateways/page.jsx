@@ -47,7 +47,7 @@ function Copy({ text }) {
       onClick={async () => {
         try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500) } catch {}
       }}
-      className="text-xs text-accent hover:text-accent-hover"
+      className="text-xs text-accent-text hover:underline"
     >
       {done ? L('Copiado') : L('Copiar')}
     </button>
@@ -190,7 +190,7 @@ export default function GatewaysPage() {
         </p>
       )}
 
-      <div className="relative bg-card border border-border rounded-[10px] overflow-x-auto" tabIndex={0} role="region" aria-label={L('Gateways')}>
+      <div className="relative bg-card border border-border rounded-card overflow-x-auto" tabIndex={0} role="region" aria-label={L('Gateways')}>
         {loading ? (
           <p className="p-6 text-sm text-muted">{L('Cargando…')}</p>
         ) : data.instances.length === 0 ? (

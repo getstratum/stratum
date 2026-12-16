@@ -91,3 +91,26 @@ tests:
             exp_annotations:
               summary: A Stratum gateway dropped usage records.
               description: Its buffer filled while the control plane was unreachable, or the control plane refused a batch. The console's usage and spend are missing those requests.
+
+  # The certificate for the control plane (ADR-0029): 10 days left fires,
+  # 30 days left does not.
+  - interval: 1m
+    input_series:
+      - series: 'stratum_cp_client_cert_expiry_timestamp_seconds{namespace="stratum",job="stratum-stratum-gateway-metrics",pod="gw-0"}'
+        values: '864000x10'
+    alert_rule_test:
+      - alertname: StratumGatewayControlPlaneCertificateExpiring
+        eval_time: 5m
+        exp_alerts:
+          - exp_labels: { severity: warning, namespace: stratum, job: stratum-stratum-gateway-metrics }
+            exp_annotations:
+              summary: The certificate a Stratum gateway presents to the control plane expires in less than 14 days.
+              description: Once it expires the control plane refuses the gateway (ADR-0029), which keeps serving its last configuration but gets no changes and cannot report usage. Renew the Secret in controlPlane.clientCertSecret; the gateway reads it without a restart.
+  - interval: 1m
+    input_series:
+      - series: 'stratum_cp_client_cert_expiry_timestamp_seconds{namespace="stratum",job="stratum-stratum-gateway-metrics",pod="gw-0"}'
+        values: '2592000x10'
+    alert_rule_test:
+      - alertname: StratumGatewayControlPlaneCertificateExpiring
+        eval_time: 5m
+        exp_alerts: []

@@ -101,7 +101,7 @@ function Metric({ label, children }) {
 // Spent against a limit. `tone` turns amber from 80 % and red from 100 %.
 function Meter({ label, used, limit, format, formatLimit = format, note }) {
   const pct = limit > 0 ? (used / limit) * 100 : 0
-  const tone = pct >= 100 ? 'bg-err' : pct >= 80 ? 'bg-warn' : 'bg-accent'
+  const tone = pct >= 100 ? 'bg-err' : pct >= 80 ? 'bg-warn' : 'bg-accent-text'
   const text = pct >= 100 ? 'text-err' : pct >= 80 ? 'text-warn' : 'text-muted'
   return (
     <div className="min-w-0 space-y-1.5">
@@ -149,7 +149,7 @@ export default function TeamsPage() {
     load()
   }
 
-  const action = 'min-h-[36px] px-2.5 rounded-md text-[13px] text-accent hover:bg-accent-light whitespace-nowrap disabled:opacity-40'
+  const action = 'min-h-[36px] px-2.5 rounded-md text-[13px] text-accent-text hover:bg-accent-light whitespace-nowrap disabled:opacity-40'
 
   return (
     <div className="px-4 py-6 md:px-10 md:py-8 max-w-screen-xl space-y-6">
@@ -171,7 +171,7 @@ export default function TeamsPage() {
       {loading && <p className="text-sm text-muted">{L('Cargando…')}</p>}
 
       {!loading && teams.length === 0 && (
-        <div className="bg-card border border-border rounded-[10px] px-8 py-14 text-center space-y-1">
+        <div className="bg-card border border-border rounded-card px-8 py-14 text-center space-y-1">
           <div className="text-sm font-medium text-strong">{L('Todavía no hay equipos')}</div>
           <div className="text-sm text-muted">
             {canManage
@@ -193,7 +193,7 @@ export default function TeamsPage() {
             const empty  = Number(team.members ?? 0) === 0 && Number(team.agents ?? 0) === 0
 
             return (
-              <div key={team.id} data-testid="team-row" className="bg-card border border-border rounded-[10px]">
+              <div key={team.id} data-testid="team-row" className="bg-card border border-border rounded-card">
                 <div className="px-5 py-4 flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1.5">
                     <div className="min-w-0">

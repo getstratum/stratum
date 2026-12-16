@@ -4,6 +4,8 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { L, tr, M, currentLocale } from '../lib/i18n.js'
+import { Logo } from './Logo.jsx'
+import ThemeSwitch from './ThemeSwitch.jsx'
 
 // Grouped as in the console prototype. Each entry shows only when the role
 // has its permission (GET /api/session); hiding is a convenience, the API
@@ -87,14 +89,14 @@ export default function Sidebar() {
   return (
     <>
       {/* Narrow screens: a top bar with the menu button */}
-      <div className="md:hidden flex items-center justify-between h-14 px-4 bg-nav border-b border-border">
-        <span className="text-[17px] font-semibold text-strong tracking-tight">{L('Stratum')}</span>
+      <div className="md:hidden flex items-center justify-between h-14 px-4 bg-nav text-nav-text">
+        <Logo height={18} />
         <button
           type="button"
           onClick={() => setOpen(o => !o)}
           aria-expanded={open}
           aria-controls="console-nav"
-          className="min-h-[44px] px-3 rounded-md border border-border-strong bg-card text-sm font-medium text-strong"
+          className="min-h-[44px] px-3 rounded-md bg-nav-hover text-sm font-medium text-nav-text"
         >
           {open ? L('Cerrar menú') : L('Menú')}
         </button>
@@ -102,14 +104,14 @@ export default function Sidebar() {
 
       <aside
         id="console-nav"
-        className={`${open ? 'flex' : 'hidden'} md:flex w-full md:w-60 flex-shrink-0 flex-col gap-4 bg-nav border-b md:border-b-0 md:border-r border-border px-3.5 py-5 md:overflow-y-auto`}
+        className={`${open ? 'flex' : 'hidden'} md:flex w-full md:w-60 flex-shrink-0 flex-col gap-4 bg-nav text-nav-text md:rounded-panel px-3.5 py-5 md:overflow-y-auto`}
       >
-        <div className="hidden md:block px-1.5 text-[17px] font-semibold text-strong tracking-tight">{L('Stratum')}</div>
+        <div className="hidden md:block px-1.5 pt-1 text-nav-text"><Logo height={19} /></div>
         {me && (
           <div className="px-1.5">
-            <div className="rounded-md border border-border-strong bg-card px-2.5 py-2">
-              <div className="text-sm font-semibold text-strong truncate">{me.org.name}</div>
-              <div className="text-xs text-muted">{ROLE_LABEL[me.user.role] ?? me.user.role}</div>
+            <div className="rounded-lg bg-nav-hover px-2.5 py-2">
+              <div className="text-sm font-semibold text-nav-text truncate">{me.org.name}</div>
+              <div className="text-xs text-nav-muted">{ROLE_LABEL[me.user.role] ?? me.user.role}</div>
             </div>
           </div>
         )}
@@ -117,13 +119,13 @@ export default function Sidebar() {
         <nav aria-label={L('Consola')} className="flex flex-col gap-0.5">
           {me && groups.length === 0 && (
             // An Owner or Admin without a second factor: only the account page works.
-            <p className="px-2.5 pt-3.5 text-[13px] text-muted">
-              {L('Configura la verificación en dos pasos en')} <Link href="/account" className="text-accent hover:text-accent-hover">{L('Mi cuenta')}</Link> {L('para usar la consola.')}
+            <p className="px-2.5 pt-3.5 text-[13px] text-nav-muted">
+              {L('Configura la verificación en dos pasos en')} <Link href="/account" className="text-nav-active hover:underline">{L('Mi cuenta')}</Link> {L('para usar la consola.')}
             </p>
           )}
           {groups.map(g => (
             <div key={g.group} className="flex flex-col gap-0.5">
-              <div className="px-2.5 pt-3.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-subtle">{g.group}</div>
+              <div className="px-2.5 pt-3.5 pb-1 text-[12px] font-medium text-nav-muted">{g.group}</div>
               {g.items.map(({ href, label }) => {
                 const on = isActive(path, href)
                 return (
@@ -131,8 +133,8 @@ export default function Sidebar() {
                     key={href}
                     href={href}
                     aria-current={on ? 'page' : undefined}
-                    className={`block px-2.5 py-2 rounded-md text-sm text-strong transition-colors ${
-                      on ? 'bg-card font-semibold shadow-navring' : 'hover:bg-card/60'
+                    className={`block px-2.5 py-2 rounded-md text-sm transition-colors ${
+                      on ? 'bg-nav-active text-on-nav-active font-semibold' : 'text-nav-text hover:bg-nav-hover'
                     }`}
                   >
                     {label}
@@ -144,11 +146,11 @@ export default function Sidebar() {
           {me?.links?.length > 0 && groups.length > 0 && (
             // Applications an Owner or Admin put here (Aplicaciones): they open apart.
             <div className="flex flex-col gap-0.5" data-testid="console-links">
-              <div className="px-2.5 pt-3.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-subtle">{L('Aplicaciones')}</div>
+              <div className="px-2.5 pt-3.5 pb-1 text-[12px] font-medium text-nav-muted">{L('Aplicaciones')}</div>
               {me.links.map(l => (
                 <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer"
-                   className="block px-2.5 py-2 rounded-md text-sm text-strong hover:bg-card/60 transition-colors">
-                  {l.name} <span aria-hidden="true" className="text-subtle">↗</span>
+                   className="block px-2.5 py-2 rounded-md text-sm text-nav-text hover:bg-nav-hover transition-colors">
+                  {l.name} <span aria-hidden="true" className="text-nav-muted">↗</span>
                 </a>
               ))}
             </div>
@@ -158,24 +160,25 @@ export default function Sidebar() {
         <div className="mt-auto flex flex-col gap-2 px-1.5 pt-4">
           {me && (
             <div className="flex flex-col gap-0.5">
-              <span className="text-sm font-medium text-strong truncate">{me.user.name ?? me.user.email}</span>
-              <span className="text-xs text-muted truncate">
+              <span className="text-sm font-medium text-nav-text truncate">{me.user.name ?? me.user.email}</span>
+              <span className="text-xs text-nav-muted truncate">
                 {me.user.email}{me.mfa?.enabled ? L(' · 2FA activo') : ''}
               </span>
             </div>
           )}
-          <div className="flex gap-3.5 text-[13px]">
-            <Link href="/account" className="text-accent hover:text-accent-hover">{L('Mi cuenta')}</Link>
+          <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-[13px]">
+            <Link href="/account" className="text-nav-active hover:underline">{L('Mi cuenta')}</Link>
             <button
               type="button"
               onClick={async () => {
                 await fetch('/api/session', { method: 'DELETE' })
                 window.location.href = '/login?signed_out=1'
               }}
-              className="text-accent hover:text-accent-hover"
+              className="text-nav-active hover:underline"
             >
               {L('Cerrar sesión')}
             </button>
+            <ThemeSwitch className="text-nav-muted hover:text-nav-text" />
           </div>
         </div>
       </aside>

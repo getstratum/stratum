@@ -204,6 +204,16 @@ spec:
               value: {{ .Values.controlPlane.syncInterval | quote }}
             - name: STRATUM_FULL_RESYNC_INTERVAL
               value: {{ .Values.controlPlane.fullResyncInterval | quote }}
+            {{- if .Values.controlPlane.clientCertSecret }}
+            - name: STRATUM_CP_CLIENT_CERT
+              value: /etc/stratum-cp-tls/tls.crt
+            - name: STRATUM_CP_CLIENT_KEY
+              value: /etc/stratum-cp-tls/tls.key
+            {{- end }}
+            {{- if .Values.controlPlane.caConfigMap }}
+            - name: STRATUM_CP_CA_FILE
+              value: /etc/stratum-cp-ca/ca.crt
+            {{- end }}
             {{- else }}
             - name: STRATUM_CONFIG_FILE
               value: /etc/stratum/stratum.json
@@ -263,6 +273,16 @@ spec:
               mountPath: /etc/stratum-valkey-ca
               readOnly: true
             {{- end }}
+            {{- if and (eq .Values.mode "controlPlane") .Values.controlPlane.clientCertSecret }}
+            - name: cp-tls
+              mountPath: /etc/stratum-cp-tls
+              readOnly: true
+            {{- end }}
+            {{- if and (eq .Values.mode "controlPlane") .Values.controlPlane.caConfigMap }}
+            - name: cp-ca
+              mountPath: /etc/stratum-cp-ca
+              readOnly: true
+            {{- end }}
       volumes:
         - name: state
           emptyDir:
@@ -279,6 +299,27 @@ spec:
             items:
               - key: ca.crt
                 path: ca.crt
+        {{- end }}
+        {{- if eq .Values.mode "controlPlane" }}
+        {{- with .Values.controlPlane.clientCertSecret }}
+        # Mounted whole (no subPath), so a renewal reaches the pod.
+        - name: cp-tls
+          secret:
+            secretName: {{ . }}
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+        {{- end }}
+        {{- with .Values.controlPlane.caConfigMap }}
+        - name: cp-ca
+          configMap:
+            name: {{ . }}
+            items:
+              - key: ca.crt
+                path: ca.crt
+        {{- end }}
         {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:

@@ -84,7 +84,7 @@ export default function OverviewPage() {
             onClick={() => setTab(t.id)}
             className={`px-4 py-2.5 text-sm font-medium transition-colors border-b-2 -mb-px ${
               tab === t.id
-                ? 'text-accent border-accent'
+                ? 'text-accent-text border-accent-text'
                 : 'text-muted border-transparent hover:text-default'
             }`}
           >
@@ -123,7 +123,7 @@ export default function OverviewPage() {
                   <span className="text-xs font-semibold text-muted uppercase tracking-widest">
                     {L('Últimos requests')}
                   </span>
-                  <a href="/logs" className="text-xs text-accent hover:text-accent-hover font-medium">
+                  <a href="/logs" className="text-xs text-accent-text hover:underline font-medium">
                     {L('Ver todos →')}
                   </a>
                 </div>

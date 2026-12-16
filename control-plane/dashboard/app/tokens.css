@@ -4,37 +4,47 @@
  * them for classes; charts read them with lib/tokens.js. Pages and
  * components never write a raw color (test/tokens.test.mjs): a theme, or
  * an organization's brand, changes these and nothing else.
+ *
+ * Two themes. Light is :root; dark comes with the person's choice
+ * (data-theme="dark" on <html>, lib/theme.js) or, with no choice, with
+ * their system's. Both blocks of dark are the same values.
  */
 :root {
   /* Surfaces */
-  --st-app: 246 247 249;        /* page background */
-  --st-card: 255 255 255;       /* cards, dialogs */
-  --st-raised: 243 245 248;     /* hovered rows, inputs at rest */
-  --st-nav: 238 240 243;        /* sidebar */
-  --st-nav-ring: 213 217 224;   /* the page open in the sidebar */
+  --st-app: 243 244 241;  /* page background */
+  --st-card: 255 255 255;  /* cards, dialogs */
+  --st-raised: 240 241 236;  /* hovered rows, inputs at rest */
+  --st-nav-ring: 228 230 224;  /* a ring around the active item */
+
+  /* The side bar: dark in both themes */
+  --st-nav: 13 14 16;  /* side bar */
+  --st-nav-hover: 28 31 36;  /* an item under the pointer, the organization */
+  --st-nav-text: 237 238 240;
+  --st-nav-muted: 150 156 165;  /* group names, second lines */
+  --st-nav-active: 200 245 96;  /* the page open (lime) */
+  --st-on-nav-active: 13 14 16;
 
   /* Borders */
-  --st-border: 227 230 235;
-  --st-border-strong: 201 206 214;
+  --st-border: 228 230 224;
+  --st-border-strong: 211 214 206;
 
-  /* Text, darkest to lightest: all at least 4.5:1 on white and on the
-     page, sidebar and raised backgrounds (WCAG 2.2 AA; axe in the e2e). */
-  --st-strong: 22 26 34;
-  --st-default: 43 49 60;
-  --st-muted: 91 100 114;
-  --st-subtle: 98 106 119;
+  /* Text, darkest to lightest: all at least 4.5:1 on the surfaces above (test/tokens.test.mjs) */
+  --st-strong: 13 14 16;
+  --st-default: 35 39 46;
+  --st-muted: 92 98 107;
+  --st-subtle: 98 104 111;
 
   /* Primary actions */
-  --st-ink: 22 26 34;
-  --st-ink-hover: 43 49 60;
+  --st-ink: 13 14 16;
+  --st-ink-hover: 35 39 46;
   --st-on-ink: 255 255 255;
 
-  /* Links, focus, selection */
-  --st-accent: 36 72 184;
-  --st-accent-hover: 22 48 127;
-  --st-accent-light: 232 238 252;
-  --st-accent-text: 36 72 184;
-  --st-on-accent: 255 255 255;
+  /* The brand color: a fill with dark text on it; as text, accent-text */
+  --st-accent: 200 245 96;  /* lime */
+  --st-accent-hover: 184 227 78;
+  --st-accent-light: 238 245 218;
+  --st-accent-text: 74 107 0;  /* olive in light: lime does not read on white */
+  --st-on-accent: 13 14 16;
 
   /* Semantic: these do not change with a brand */
   --st-ok: 23 112 63;
@@ -48,16 +58,147 @@
   --st-warn-tile-border: 240 217 181;
 
   /* Charts: series in order, then "the rest" */
-  --st-chart-1: 42 120 214;
-  --st-chart-2: 235 104 52;
-  --st-chart-3: 27 175 122;
-  --st-chart-4: 237 161 0;
-  --st-chart-5: 232 123 164;
-  --st-chart-other: 154 163 176;
-  --st-chart-grid: 238 240 243;
+  --st-chart-1: 35 39 46;
+  --st-chart-2: 111 160 20;
+  --st-chart-3: 47 128 237;
+  --st-chart-4: 232 116 59;
+  --st-chart-5: 176 79 194;
+  --st-chart-other: 180 185 193;
+  --st-chart-grid: 236 237 232;
 
-  /* Shadows and scrollbars */
-  --st-shadow: 22 26 34;
-  --st-scroll: 201 206 214;
-  --st-scroll-hover: 154 163 176;
+  /* Shadows and scroll bars */
+  --st-shadow: 13 14 16;
+  --st-scroll: 211 214 206;
+  --st-scroll-hover: 180 185 193;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  /* Surfaces */
+  --st-app: 13 14 16;
+  --st-card: 21 23 27;
+  --st-raised: 35 39 46;
+  --st-nav-ring: 46 51 59;
+
+  /* The side bar: dark in both themes */
+  --st-nav: 21 23 27;
+  --st-nav-hover: 35 39 46;
+  --st-nav-text: 237 238 240;
+  --st-nav-muted: 150 156 165;
+  --st-nav-active: 200 245 96;
+  --st-on-nav-active: 13 14 16;
+
+  /* Borders */
+  --st-border: 35 39 46;
+  --st-border-strong: 46 51 59;
+
+  /* Text, darkest to lightest: all at least 4.5:1 on the surfaces above (test/tokens.test.mjs) */
+  --st-strong: 245 246 247;
+  --st-default: 237 238 240;
+  --st-muted: 180 185 193;
+  --st-subtle: 154 160 169;
+
+  /* Primary actions */
+  --st-ink: 237 238 240;
+  --st-ink-hover: 255 255 255;
+  --st-on-ink: 13 14 16;
+
+  /* The brand color: a fill with dark text on it; as text, accent-text */
+  --st-accent: 200 245 96;
+  --st-accent-hover: 214 250 126;
+  --st-accent-light: 42 53 21;
+  --st-accent-text: 200 245 96;
+  --st-on-accent: 13 14 16;
+
+  /* Semantic: these do not change with a brand */
+  --st-ok: 110 219 154;
+  --st-ok-light: 19 41 28;
+  --st-err: 255 138 122;
+  --st-err-light: 58 26 23;
+  --st-err-hover: 74 31 27;
+  --st-warn: 245 196 107;
+  --st-warn-light: 43 34 19;
+  --st-warn-tile: 36 29 17;
+  --st-warn-tile-border: 74 58 28;
+
+  /* Charts: series in order, then "the rest" */
+  --st-chart-1: 200 245 96;
+  --st-chart-2: 124 196 255;
+  --st-chart-3: 255 159 107;
+  --st-chart-4: 201 167 255;
+  --st-chart-5: 110 219 154;
+  --st-chart-other: 90 96 105;
+  --st-chart-grid: 35 39 46;
+
+  /* Shadows and scroll bars */
+  --st-shadow: 0 0 0;
+  --st-scroll: 46 51 59;
+  --st-scroll-hover: 90 96 105;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    /* Surfaces */
+    --st-app: 13 14 16;
+    --st-card: 21 23 27;
+    --st-raised: 35 39 46;
+    --st-nav-ring: 46 51 59;
+
+    /* The side bar: dark in both themes */
+    --st-nav: 21 23 27;
+    --st-nav-hover: 35 39 46;
+    --st-nav-text: 237 238 240;
+    --st-nav-muted: 150 156 165;
+    --st-nav-active: 200 245 96;
+    --st-on-nav-active: 13 14 16;
+
+    /* Borders */
+    --st-border: 35 39 46;
+    --st-border-strong: 46 51 59;
+
+    /* Text, darkest to lightest: all at least 4.5:1 on the surfaces above (test/tokens.test.mjs) */
+    --st-strong: 245 246 247;
+    --st-default: 237 238 240;
+    --st-muted: 180 185 193;
+    --st-subtle: 154 160 169;
+
+    /* Primary actions */
+    --st-ink: 237 238 240;
+    --st-ink-hover: 255 255 255;
+    --st-on-ink: 13 14 16;
+
+    /* The brand color: a fill with dark text on it; as text, accent-text */
+    --st-accent: 200 245 96;
+    --st-accent-hover: 214 250 126;
+    --st-accent-light: 42 53 21;
+    --st-accent-text: 200 245 96;
+    --st-on-accent: 13 14 16;
+
+    /* Semantic: these do not change with a brand */
+    --st-ok: 110 219 154;
+    --st-ok-light: 19 41 28;
+    --st-err: 255 138 122;
+    --st-err-light: 58 26 23;
+    --st-err-hover: 74 31 27;
+    --st-warn: 245 196 107;
+    --st-warn-light: 43 34 19;
+    --st-warn-tile: 36 29 17;
+    --st-warn-tile-border: 74 58 28;
+
+    /* Charts: series in order, then "the rest" */
+    --st-chart-1: 200 245 96;
+    --st-chart-2: 124 196 255;
+    --st-chart-3: 255 159 107;
+    --st-chart-4: 201 167 255;
+    --st-chart-5: 110 219 154;
+    --st-chart-other: 90 96 105;
+    --st-chart-grid: 35 39 46;
+
+    /* Shadows and scroll bars */
+    --st-shadow: 0 0 0;
+    --st-scroll: 46 51 59;
+    --st-scroll-hover: 90 96 105;
+    color-scheme: dark;
+  }
 }

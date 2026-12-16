@@ -47,6 +47,10 @@ type Metrics struct {
 	SnapshotSharedWriteFailures atomic.Int64
 	SnapshotSharedBootstraps    atomic.Int64 // starts served from the shared copy
 
+	// When the certificate presented to the control plane expires (unix
+	// seconds); 0: the gateway presents none (ADR-0029).
+	CPClientCertExpiry atomic.Int64
+
 	// Provider failures (ADR-0010).
 	UpstreamRetries      atomic.Int64 // retries sent before the first byte
 	RetryBudgetExhausted atomic.Int64 // retries not sent: budget empty
@@ -167,6 +171,10 @@ func (m *Metrics) WriteTo(w io.Writer, now time.Time) {
 		counter(&b, "stratum_snapshot_shared_writes_total", "Snapshot versions this gateway stored in Valkey.", m.SnapshotSharedWrites.Load())
 		counter(&b, "stratum_snapshot_shared_write_failures_total", "Failed writes of the snapshot to Valkey.", m.SnapshotSharedWriteFailures.Load())
 		counter(&b, "stratum_snapshot_shared_bootstraps_total", "Starts served from the copy in Valkey because the control plane did not answer in time.", m.SnapshotSharedBootstraps.Load())
+	}
+
+	if t := m.CPClientCertExpiry.Load(); t > 0 {
+		gauge(&b, "stratum_cp_client_cert_expiry_timestamp_seconds", "When the certificate this gateway presents to the control plane expires (unix seconds).", t)
 	}
 
 	counter(&b, "stratum_upstream_retries_total", "Requests to a provider sent again before the first byte reached the client.", m.UpstreamRetries.Load())

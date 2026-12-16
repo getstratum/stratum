@@ -264,6 +264,66 @@ func TestValkeyCAFile(t *testing.T) {
 	}
 }
 
+func TestControlPlaneTLS(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "gateway-vm1"},
+		NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour),
+		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.Public(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kder, _ := x509.MarshalECPrivateKey(key)
+	other, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	oder, _ := x509.MarshalECPrivateKey(other)
+	dir := t.TempDir()
+	write := func(name string, b []byte) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	crt := write("tls.crt", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	kf := write("tls.key", pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kder}))
+	wrong := write("other.key", pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: oder}))
+	cp := func(extra map[string]string) map[string]string {
+		m := map[string]string{"STRATUM_CP_URL": "https://sync.example.com", "STRATUM_SYNC_TOKEN": "dp_sync_x", "STRATUM_INSTANCE_ID": "dp_1"}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+
+	c, err := Load(envOf(cp(map[string]string{"STRATUM_CP_CLIENT_CERT": crt, "STRATUM_CP_CLIENT_KEY": kf, "STRATUM_CP_CA_FILE": crt})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.CPClientCert != crt || c.CPClientKey != kf || c.CPRootCAs == nil {
+		t.Fatalf("not read: %+v", c)
+	}
+
+	for name, env := range map[string]map[string]string{
+		"cert without key": cp(map[string]string{"STRATUM_CP_CLIENT_CERT": crt}),
+		"key without cert": cp(map[string]string{"STRATUM_CP_CLIENT_KEY": kf}),
+		"another key":      cp(map[string]string{"STRATUM_CP_CLIENT_CERT": crt, "STRATUM_CP_CLIENT_KEY": wrong}),
+		"missing file":     cp(map[string]string{"STRATUM_CP_CLIENT_CERT": filepath.Join(dir, "nope"), "STRATUM_CP_CLIENT_KEY": kf}),
+		"CA not PEM":       cp(map[string]string{"STRATUM_CP_CA_FILE": kf}),
+		"plain http": cp(map[string]string{"STRATUM_CP_URL": "http://cp:3000", "STRATUM_CP_ALLOW_HTTP": "true",
+			"STRATUM_CP_CLIENT_CERT": crt, "STRATUM_CP_CLIENT_KEY": kf}),
+		"static mode": {"STRATUM_CONFIG_FILE": "/etc/stratum/stratum.json", "STRATUM_CP_CA_FILE": crt},
+	} {
+		if _, err := Load(envOf(env)); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
+
 func TestDecisionServices(t *testing.T) {
 	base := map[string]string{"STRATUM_CONFIG_FILE": "/etc/stratum.yaml"}
 	with := func(extra map[string]string) map[string]string {

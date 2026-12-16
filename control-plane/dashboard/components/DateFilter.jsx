@@ -77,14 +77,14 @@ export default function DateFilter({ value, onChange }) {
                 type="date"
                 value={custom.from}
                 onChange={e => setCustom(c => ({ ...c, from: e.target.value }))}
-                className="flex-1 text-xs border border-border rounded-lg px-2.5 py-2 bg-raised text-default focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/20"
+                className="flex-1 text-xs border border-border rounded-lg px-2.5 py-2 bg-raised text-default focus:outline-none focus:border-accent-text focus:ring-1 focus:ring-accent-text/20"
               />
               <span className="text-subtle text-xs">→</span>
               <input
                 type="date"
                 value={custom.to}
                 onChange={e => setCustom(c => ({ ...c, to: e.target.value }))}
-                className="flex-1 text-xs border border-border rounded-lg px-2.5 py-2 bg-raised text-default focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/20"
+                className="flex-1 text-xs border border-border rounded-lg px-2.5 py-2 bg-raised text-default focus:outline-none focus:border-accent-text focus:ring-1 focus:ring-accent-text/20"
               />
             </div>
             <button

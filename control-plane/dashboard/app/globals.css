@@ -1,9 +1,10 @@
 @import './tokens.css';
-@import '@fontsource/ibm-plex-sans/400.css';
-@import '@fontsource/ibm-plex-sans/500.css';
-@import '@fontsource/ibm-plex-sans/600.css';
-@import '@fontsource/ibm-plex-mono/400.css';
-@import '@fontsource/ibm-plex-mono/500.css';
+@import '@fontsource/geist/400.css';
+@import '@fontsource/geist/500.css';
+@import '@fontsource/geist/600.css';
+@import '@fontsource/geist/700.css';
+@import '@fontsource/geist-mono/400.css';
+@import '@fontsource/geist-mono/500.css';
 
 @tailwind base;
 @tailwind components;
@@ -14,15 +15,18 @@
 body {
   background-color: rgb(var(--st-app));
   color: rgb(var(--st-default));
-  font-family: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  font-family: Geist, 'Segoe UI', system-ui, sans-serif;
   font-size: 14px;
 }
 
 /* Plain links in running text; styled links set their own color. */
-a:not([class]) { color: rgb(var(--st-accent)); }
-a:not([class]):hover { color: rgb(var(--st-accent-hover)); }
+a:not([class]) { color: rgb(var(--st-accent-text)); }
+a:not([class]):hover { color: rgb(var(--st-strong)); }
 
-:focus-visible { outline: 2px solid rgb(var(--st-accent)); outline-offset: 2px; }
+:focus-visible { outline: 2px solid rgb(var(--st-accent-text)); outline-offset: 2px; }
+
+/* Checkboxes, radios and ranges in the brand's text color (lime is a fill). */
+input[type=checkbox], input[type=radio], input[type=range] { accent-color: rgb(var(--st-accent-text)); }
 
 /* Numbers that line up in tables and tiles */
 .tabular { font-variant-numeric: tabular-nums; }
