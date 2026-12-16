@@ -19,6 +19,7 @@ import { NextResponse } from 'next/server'
 import { getDb } from '@/lib/db'
 import { tokenRoute, isUuid } from '@/lib/route'
 import { authenticateInstance } from '@/lib/instance-auth'
+import { GENERAL, groupId } from '@/lib/gateway-groups'
 import { ConsentRequired, personToken } from '@/lib/person-grants'
 import { providerConfig } from '@/lib/sso'
 import { NAME_RE } from '@/lib/mcp'
@@ -40,9 +41,12 @@ export const POST = tokenRoute(async (req) => {
   if (!isUuid(body?.person) || typeof body?.server !== 'string' || !NAME_RE.test(body.server)) {
     return fail(400, 'invalid_request', 'person (a user id) and server (an MCP server name).')
   }
+  // Only a server available in the gateway's group (ADR-0030).
+  const group = groupId(instance.gateway_group_id)
   const { rows: [server] } = await db.query(
     `SELECT person_scopes FROM mcp_servers
-      WHERE org_id = $1 AND name = $2 AND enabled AND auth_kind = 'sso_person'`, [instance.org_id, body.server])
+      WHERE org_id = $1 AND name = $2 AND enabled AND auth_kind = 'sso_person'
+        AND (gateway_groups IS NULL OR $3::uuid = ANY(gateway_groups))`, [instance.org_id, body.server, group])
   if (!server) return fail(404, 'not_found', `No MCP server ${body.server} whose credential is each person's own account.`)
   // Who the directory lets applications act for (lib/sync.js): active, with a
   // team and access to applications.
@@ -51,6 +55,14 @@ export const POST = tokenRoute(async (req) => {
         AND COALESCE(is_active, true) AND COALESCE(app_access, true) AND team_id IS NOT NULL AND approval IS NULL`,
     [body.person, instance.org_id])
   if (!person) return fail(403, 'not_allowed', 'The person is not an active member of the organization with access to applications.')
+  // A group other than General has the people directory only while one of
+  // its agents acts for people (lib/sync.js): its gateways get people's
+  // tokens on the same terms.
+  if (group !== GENERAL) {
+    const { rows: [acts] } = await db.query(
+      `SELECT 1 FROM agents WHERE org_id = $1 AND gateway_group_id = $2 AND delegates LIMIT 1`, [instance.org_id, group])
+    if (!acts) return fail(403, 'not_allowed', 'No agent of this gateway\'s group acts for people.')
+  }
   try {
     const t = await personToken(db, { orgId: instance.org_id, userId: body.person, scopes: server.person_scopes ?? [], providerConfig })
     return NextResponse.json({ access_token: t.accessToken, expires_at: t.expiresAt.toISOString() }, { headers: { 'cache-control': 'no-store' } })

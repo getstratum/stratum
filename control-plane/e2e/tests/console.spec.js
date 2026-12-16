@@ -30,7 +30,7 @@ const TEAM = env('STRATUM_E2E_TEAM', 'Engineering')
 const SYNC_MS = Number(env('STRATUM_E2E_SYNC_TIMEOUT_S', '60')) * 1000
 const RUN = `e2e-${Date.now().toString(36)}`
 
-const created = { providerIds: [], gatewayIds: [], agentNames: [], userEmails: [] }
+const created = { providerIds: [], gatewayIds: [], agentNames: [], userEmails: [], groupIds: [] }
 
 test.describe.configure({ mode: 'serial' })
 
@@ -162,8 +162,9 @@ async function cleanup() {
   const agents = (await api('GET', '/api/agents')).body ?? []
   for (const a of agents.filter((a) => created.agentNames.includes(a.name))) {
     await api('POST', `/api/agents/${a.id}`, { action: 'remove-key' })
-    await api('PATCH', `/api/agents/${a.id}`, { isActive: false })
+    await api('PATCH', `/api/agents/${a.id}`, { isActive: false, ...(a.gateway_group_id ? { gatewayGroupId: null } : {}) })
   }
+  for (const id of created.groupIds) await api('DELETE', `/api/gateway-groups?id=${id}`)
   const users = (await api('GET', '/api/users')).body ?? []
   for (const u of users.filter((u) => created.userEmails.includes(u.email) && u.is_active)) {
     await api('PATCH', `/api/users/${u.id}`, { isActive: false })
@@ -427,6 +428,44 @@ test('agents: a new key works through the gateway, and stops working when revoke
   await expect(row).toHaveCount(0)
   await page.getByTestId('agents-show-inactive').check()
   await expect(row).toContainText('desactivado')
+})
+
+test('gateway groups: an agent in another group is refused by the gateways of General (ADR-0030)', async () => {
+  test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
+  const groupName = `${RUN}-criticas`
+  await page.goto('/gateways')
+  await page.getByTestId('group-new').click()
+  const g = dialog('Nuevo grupo de gateways')
+  await g.getByTestId('group-name').fill(groupName)
+  await g.getByTestId('group-description').fill('Datos de clientes')
+  await g.getByTestId('group-save').click()
+  await expect(page.getByTestId('gateway-group').filter({ hasText: groupName })).toBeVisible()
+  const group = ((await api('GET', '/api/gateway-groups')).body?.groups ?? []).find((x) => x.name === groupName)
+  created.groupIds.push(group.id)
+
+  // An agent made in General: its key works through the installation's
+  // gateway, which is in General.
+  const name = `${RUN}-grouped`
+  created.agentNames.push(name)
+  const team = ((await api('GET', '/api/teams')).body ?? []).find((t) => t.name === TEAM)
+  const made = await api('POST', '/api/agents', { name, teamId: team.id })
+  expect(made.status).toBe(201)
+  const key = made.body.apiKey
+  await eventually(() => callGateway(key), 200, SYNC_MS, 'the agent through a gateway of General')
+
+  // Moved to the group in its dialog: General's gateways drop its key.
+  await page.goto('/agents')
+  const row = page.getByTestId('agent-row').filter({ hasText: name })
+  await row.getByRole('button', { name: 'Editar' }).click()
+  const e = dialog('Editar agente')
+  await e.getByTestId('agent-gateway-group').selectOption(group.id)
+  await e.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(row.getByTestId('agent-group')).toContainText(groupName)
+  await eventually(() => callGateway(key), 401, SYNC_MS, 'the agent of another group through a gateway of General')
+
+  // Back in General, it works again.
+  expect((await api('PATCH', `/api/agents/${made.body.agent.id}`, { gatewayGroupId: null })).status).toBe(200)
+  await eventually(() => callGateway(key), 200, SYNC_MS, 'the agent back in General')
 })
 
 test('routes: an agent on a route answers through its next model while the first provider is down', async () => {

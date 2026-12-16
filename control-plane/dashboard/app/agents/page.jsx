@@ -184,8 +184,14 @@ function KeyReveal({ apiKey, onClose }) {
 }
 
 // ─── Create / Edit modal ──────────────────────────────────────────────────────
-function AgentModal({ agent, teams, models, aliases = [], canDelegate, onSave, onClose }) {
+const GENERAL = '00000000-0000-0000-0000-000000000000'
+
+function AgentModal({ agent, teams, models, aliases = [], canDelegate, groups = [], onSave, onClose }) {
   const isEdit = !!agent
+  // Gateway groups (ADR-0030): asked only when there is more than General,
+  // and only of whoever manages gateways (groups comes empty otherwise).
+  const pickGroup = groups.length > 1
+  const [group, setGroup] = useState(agent?.gateway_group_id ?? GENERAL)
   const [form, setForm] = useState({
     name:            agent?.name             ?? '',
     description:     agent?.description      ?? '',
@@ -213,6 +219,7 @@ function AgentModal({ agent, teams, models, aliases = [], canDelegate, onSave, o
               ...form,
               defaultModel:    form.defaultModel    || null,
               defaultProvider: form.defaultProvider || null,
+              ...(pickGroup ? { gatewayGroupId: group === GENERAL ? null : group } : {}),
             }),
         }
       )
@@ -321,6 +328,14 @@ function AgentModal({ agent, teams, models, aliases = [], canDelegate, onSave, o
           </p>
         )}
 
+        {pickGroup && (
+          <Field label={L('Grupo de gateways')} hint={L('Su key va solo a los gateways de ese grupo, con los proveedores disponibles ahí.')}>
+            <Select value={group} onChange={e => setGroup(e.target.value)} data-testid="agent-gateway-group">
+              {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </Select>
+          </Field>
+        )}
+
         {(canDelegate || form.delegates) && (
           <div className="flex items-start gap-2.5 text-sm text-default">
             <input
@@ -385,11 +400,13 @@ export default function AgentsPage() {
   const canManage = can('keys.manage')
   const full      = fixed('agents')
   const canDelegate = scope('keys.manage') === 'org'
+  const canGroup = scope('gateways.manage') === 'org'
   const canUsage  = can('usage.read')
   const [agents,    setAgents]    = useState([])
   const [teams,     setTeams]     = useState([])
   const [models,    setModels]    = useState([])
   const [aliases,   setAliases]   = useState([])
+  const [groups,    setGroups]    = useState([])
   const [loading,   setLoading]   = useState(true)
   const [modal,     setModal]     = useState(null)
   const [revealKey, setRevealKey] = useState(null)
@@ -411,6 +428,12 @@ export default function AgentsPage() {
     ])
     setAgents(a); setTeams(t); setModels(m); setAliases(al?.aliases ?? []); setLoading(false)
   }, [])
+
+  // Gateway groups, for whoever may move agents between them (ADR-0030).
+  useEffect(() => {
+    if (!canGroup) return
+    fetch('/api/gateway-groups').then(r => (r.ok ? r.json() : null)).then(g => setGroups(g?.groups ?? [])).catch(() => {})
+  }, [canGroup])
 
   useEffect(() => { load() }, [load])
 
@@ -516,6 +539,11 @@ export default function AgentsPage() {
                       {agent.agent_version}
                     </span>
                   )}
+                  {agent.gateway_group_name && (
+                    <span className="text-xs text-default border border-border rounded px-2 py-0.5" data-testid="agent-group" title={L('Su key va solo a los gateways de este grupo')}>
+                      {L('gateways: {name}', { name: agent.gateway_group_name })}
+                    </span>
+                  )}
                   {agent.delegates && (
                     <span className="text-xs text-accent-text border border-accent-text/40 rounded px-2 py-0.5" title={L('Su key puede actuar en nombre de personas (X-Stratum-User)')}>
                       {L('actúa por personas')}
@@ -576,8 +604,8 @@ export default function AgentsPage() {
         </div>
       </section>
 
-      {modal === 'create' && <AgentModal teams={teams} models={models} aliases={aliases} canDelegate={canDelegate} onSave={handleSave} onClose={() => setModal(null)} />}
-      {modal?.agent && <AgentModal agent={modal.agent} teams={teams} models={models} aliases={aliases} canDelegate={canDelegate} onSave={handleSave} onClose={() => setModal(null)} />}
+      {modal === 'create' && <AgentModal teams={teams} models={models} aliases={aliases} canDelegate={canDelegate} groups={groups} onSave={handleSave} onClose={() => setModal(null)} />}
+      {modal?.agent && <AgentModal agent={modal.agent} teams={teams} models={models} aliases={aliases} canDelegate={canDelegate} groups={groups} onSave={handleSave} onClose={() => setModal(null)} />}
       {revealKey && <KeyReveal apiKey={revealKey} onClose={() => setRevealKey(null)} />}
     </div>
   )

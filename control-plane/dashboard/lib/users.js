@@ -72,7 +72,8 @@ export async function assertAnotherOwner(db, orgId, userId) {
 export const AGENT_COLUMNS = `
   a.id, a.name, a.description, a.api_key_prefix, a.is_active, a.created_at,
   a.default_model, a.default_provider, COALESCE(a.delegates, false) AS delegates,
-  t.id AS team_id, t.name AS team_name`
+  t.id AS team_id, t.name AS team_name,
+  a.gateway_group_id, (SELECT g.name FROM gateway_groups g WHERE g.id = a.gateway_group_id) AS gateway_group_name`
 
 // An agent's fixed model (agents.default_provider / default_model): gateways
 // send every request of the agent's key there (migration 021). Empty = none.

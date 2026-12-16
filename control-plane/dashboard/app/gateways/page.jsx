@@ -1,12 +1,14 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import Modal, { Field, Input, Btn } from '../../components/Modal'
+import Modal, { Field, Input, Select, Btn } from '../../components/Modal'
 import { ignoresModelSwitch, olderThan, MODEL_SWITCH_SINCE } from '../../lib/gateway-version'
 import { formatInterval } from '../../lib/format'
 import { L, tr, M } from '../../lib/i18n.js'
 
 const API = '/api/internal/instances'
+const GROUPS = '/api/gateway-groups'
+const GENERAL = '00000000-0000-0000-0000-000000000000'
 
 const STATUS = tr({
   online:   { label: M('Sincronizado'), cls: 'text-ok' },
@@ -91,14 +93,19 @@ function TokenModal({ result, cpUrl, onClose }) {
   )
 }
 
-function RegisterModal({ onClose, onDone }) {
+// A Select straight inside a Field, so its label names it.
+const groupOptions = (groups) => groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)
+
+function RegisterModal({ groups, onClose, onDone }) {
   const [name, setName] = useState('')
+  const [group, setGroup] = useState(GENERAL)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
   async function save() {
     setSaving(true); setError('')
-    const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
+    const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, ...(group !== GENERAL ? { gateway_group_id: group } : {}) }) })
     const data = await res.json().catch(() => ({}))
     setSaving(false)
     if (!res.ok) return setError(data.message ?? L('No se pudo registrar.'))
@@ -111,6 +118,11 @@ function RegisterModal({ onClose, onDone }) {
         <Field label={L('Nombre')} hint={L('Para reconocerlo en la consola: dónde corre, por ejemplo ar-prod o pc-local.')}>
           <Input value={name} onChange={e => setName(e.target.value)} placeholder="ar-prod" autoFocus />
         </Field>
+        {groups.length > 1 && (
+          <Field label={L('Grupo')} hint={L('Recibe solo los agentes y proveedores de su grupo.')}>
+            <Select value={group} onChange={e => setGroup(e.target.value)} data-testid="gateway-group-select">{groupOptions(groups)}</Select>
+          </Field>
+        )}
         {error && <p className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
         <div className="flex justify-end gap-2">
           <Btn variant="secondary" onClick={onClose}>{L('Cancelar')}</Btn>
@@ -118,6 +130,130 @@ function RegisterModal({ onClose, onDone }) {
         </div>
       </div>
     </Modal>
+  )
+}
+
+// A group's name and what it is for: create or edit (ADR-0030).
+function GroupModal({ group, onClose, onDone }) {
+  const [name, setName] = useState(group?.name ?? '')
+  const [description, setDescription] = useState(group?.description ?? '')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  async function save() {
+    setSaving(true); setError('')
+    const res = await fetch(group ? `${GROUPS}?id=${group.id}` : GROUPS, {
+      method: group ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, description }),
+    })
+    const data = await res.json().catch(() => ({}))
+    setSaving(false)
+    if (!res.ok) return setError(data.message ?? L('No se pudo guardar.'))
+    onDone()
+  }
+  return (
+    <Modal title={group ? L('Editar grupo') : L('Nuevo grupo de gateways')} onClose={onClose}>
+      <div className="space-y-4">
+        {!group && (
+          <p className="text-sm text-muted">
+            {L('Los gateways de un grupo reciben solo sus agentes, las políticas de los equipos de esos agentes y los proveedores, servidores MCP y guardrails disponibles en él. Las personas siguen en General.')}
+          </p>
+        )}
+        <Field label={L('Nombre')}>
+          <Input value={name} onChange={e => setName(e.target.value)} placeholder={L('Críticas')} autoFocus data-testid="group-name" />
+        </Field>
+        <Field label={L('Para qué es')} hint={L('Opcional: qué cargas van ahí, dónde corren sus gateways.')}>
+          <Input value={description} onChange={e => setDescription(e.target.value)} data-testid="group-description" />
+        </Field>
+        {error && <p className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <Btn variant="secondary" onClick={onClose}>{L('Cancelar')}</Btn>
+          <Btn onClick={save} disabled={saving || !name.trim()} data-testid="group-save">{saving ? L('Guardando…') : L('Guardar')}</Btn>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+// Moves a gateway to another group: its next sync drops what was the old
+// group's.
+function MoveModal({ gateway, groups, onClose, onDone }) {
+  const [group, setGroup] = useState(gateway.gateway_group_id ?? GENERAL)
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  async function save() {
+    setSaving(true); setError('')
+    const res = await fetch(`${API}?id=${gateway.id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'move', gateway_group_id: group === GENERAL ? null : group }),
+    })
+    const data = await res.json().catch(() => ({}))
+    setSaving(false)
+    if (!res.ok) return setError(data.message ?? L('No se pudo mover.'))
+    onDone()
+  }
+  return (
+    <Modal title={L('Mover {name}', { name: gateway.name })} onClose={onClose}>
+      <div className="space-y-4">
+        <Field label={L('Grupo')} hint={L('En su próxima sincronización recibe lo del grupo nuevo y deja lo del anterior.')}>
+          <Select value={group} onChange={e => setGroup(e.target.value)} data-testid="gateway-group-move">{groupOptions(groups)}</Select>
+        </Field>
+        {error && <p className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <Btn variant="secondary" onClick={onClose}>{L('Cancelar')}</Btn>
+          <Btn onClick={save} disabled={saving} data-testid="move-save">{saving ? L('Moviendo…') : L('Mover')}</Btn>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+// What each group holds (ADR-0030); with only General, a line that says
+// what groups are for.
+function Groups({ groups, canManage, onNew, onEdit, onDelete }) {
+  if (groups.length <= 1) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4 text-sm text-muted">
+        <p className="max-w-2xl">{L('Todos los gateways están en General y reciben todo. Un grupo aparte deja a un agente y sus proveedores solo en sus propios gateways.')}</p>
+        {canManage && <Btn variant="secondary" onClick={onNew} data-testid="group-new">{L('Nuevo grupo')}</Btn>}
+      </div>
+    )
+  }
+  return (
+    <section className="mb-6" aria-label={L('Grupos de gateways')}>
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <h2 className="text-sm font-semibold text-strong">{L('Grupos')}</h2>
+        {canManage && <Btn variant="secondary" onClick={onNew} data-testid="group-new">{L('Nuevo grupo')}</Btn>}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {groups.map(g => (
+          <div key={g.id} className="bg-card border border-border rounded-card p-4 flex flex-col gap-2" data-testid="gateway-group">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-semibold text-strong truncate">{g.name}</div>
+                {g.description && <p className="text-xs text-muted">{g.description}</p>}
+                {g.general && <p className="text-xs text-muted">{L('Las personas, y los agentes que no están en otro grupo.')}</p>}
+              </div>
+              {canManage && !g.general && (
+                <div className="flex gap-1 shrink-0">
+                  <button onClick={() => onEdit(g)} className="text-xs text-muted hover:text-default px-2 py-1 rounded hover:bg-raised">{L('Editar')}</button>
+                  <button onClick={() => onDelete(g)} className="text-xs text-err px-2 py-1 rounded hover:bg-raised">{L('Eliminar')}</button>
+                </div>
+              )}
+            </div>
+            <p className="text-xs text-muted tabular">
+              {L('{gateways} gateways ({online} sincronizados) · {agents} agentes', { gateways: g.gateways, online: g.gateways_online, agents: g.agents })}
+            </p>
+            <p className="text-xs text-muted">
+              {g.providers.length
+                ? L('Proveedores: {names}', { names: g.providers.map(p => p.display_name).join(', ') })
+                : <span className="text-warn">{L('Sin proveedores: sus agentes no llegan a ningún modelo.')}</span>}
+            </p>
+            {g.gateways === 0 && g.agents > 0 && (
+              <p className="text-xs text-warn">{L('Tiene agentes y ningún gateway: no tienen dónde correr.')}</p>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }
 
@@ -129,12 +265,14 @@ export default function GatewaysPage() {
   const [full, setFull]           = useState(null) // the plan's gateways, reached (ADR-0020)
   const [modal, setModal]         = useState(null)
   const [cpUrl, setCpUrl]         = useState('')
+  const [groups, setGroups]       = useState([])
 
   const load = useCallback(async () => {
-    const res = await fetch(API)
+    const [res, g] = await Promise.all([fetch(API), fetch(GROUPS)])
     const body = await res.json().catch(() => ({}))
     if (!res.ok) setError(body.message ?? L('No se pudieron cargar los gateways.'))
     else setData(body)
+    if (g.ok) setGroups((await g.json().catch(() => ({}))).groups ?? [])
     setLoading(false)
   }, [])
 
@@ -157,6 +295,13 @@ export default function GatewaysPage() {
     const body = await res.json().catch(() => ({}))
     if (!res.ok) return window.alert(body.message ?? L('No se pudo rotar el token.'))
     setModal({ token: body })
+    load()
+  }
+
+  async function removeGroup(g) {
+    if (!window.confirm(L('¿Eliminar el grupo {name}? Los proveedores, servidores MCP y guardrails que solo estaban en él quedan sin grupo.', { name: g.name }))) return
+    const res = await fetch(`${GROUPS}?id=${g.id}`, { method: 'DELETE' })
+    if (!res.ok) window.alert((await res.json().catch(() => ({}))).message ?? L('No se pudo eliminar.'))
     load()
   }
 
@@ -190,6 +335,11 @@ export default function GatewaysPage() {
         </p>
       )}
 
+      {!loading && (
+        <Groups groups={groups} canManage={canManage} onNew={() => setModal({ group: 'new' })}
+          onEdit={g => setModal({ group: g })} onDelete={removeGroup} />
+      )}
+
       <div className="relative bg-card border border-border rounded-card overflow-x-auto" tabIndex={0} role="region" aria-label={L('Gateways')}>
         {loading ? (
           <p className="p-6 text-sm text-muted">{L('Cargando…')}</p>
@@ -200,6 +350,7 @@ export default function GatewaysPage() {
             <thead>
               <tr className="text-left text-xs uppercase tracking-wide text-muted border-b border-border">
                 <th className="px-5 py-3 font-semibold">{L('Gateway')}</th>
+                {groups.length > 1 && <th className="px-4 py-3 font-semibold">{L('Grupo')}</th>}
                 <th className="px-4 py-3 font-semibold">{L('Estado')}</th>
                 <th className="px-4 py-3 font-semibold whitespace-nowrap">{L('Última sincronización')}</th>
                 <th className="px-4 py-3 font-semibold">{L('Versión')}</th>
@@ -218,6 +369,7 @@ export default function GatewaysPage() {
                       <div className="font-semibold text-strong">{gw.name}</div>
                       <code className="text-xs text-muted">{gw.id}</code>
                     </td>
+                    {groups.length > 1 && <td className="px-4 py-3.5 text-muted" data-testid="gateway-group-name">{gw.gateway_group_name ?? L('General')}</td>}
                     <td className={`px-4 py-3.5 text-xs font-semibold whitespace-nowrap ${st.cls}`}>● {st.label}</td>
                     <td className="px-4 py-3.5 text-muted">{ago(gw.seconds_since_sync)}</td>
                     <td className="px-4 py-3.5 text-muted tabular">
@@ -230,6 +382,7 @@ export default function GatewaysPage() {
                     <td className="px-5 py-3.5">
                       {canManage && !gw.disabled && (
                         <div className="flex justify-end gap-1">
+                          {groups.length > 1 && <button onClick={() => setModal({ move: gw })} className="text-xs text-muted hover:text-default px-2 py-1 rounded hover:bg-raised whitespace-nowrap">{L('Mover')}</button>}
                           <button onClick={() => rotate(gw)} className="text-xs text-muted hover:text-default px-2 py-1 rounded hover:bg-raised whitespace-nowrap">{L('Rotar token')}</button>
                           <button onClick={() => disable(gw)} className="text-xs text-err px-2 py-1 rounded hover:bg-raised whitespace-nowrap">{L('Dar de baja')}</button>
                         </div>
@@ -243,7 +396,9 @@ export default function GatewaysPage() {
         )}
       </div>
 
-      {modal?.register && <RegisterModal onClose={() => setModal(null)} onDone={r => { setModal({ token: r }); load() }} />}
+      {modal?.register && <RegisterModal groups={groups} onClose={() => setModal(null)} onDone={r => { setModal({ token: r }); load() }} />}
+      {modal?.group && <GroupModal group={modal.group === 'new' ? null : modal.group} onClose={() => setModal(null)} onDone={() => { setModal(null); load() }} />}
+      {modal?.move && <MoveModal gateway={modal.move} groups={groups} onClose={() => setModal(null)} onDone={() => { setModal(null); load() }} />}
       {modal?.token && <TokenModal result={modal.token} cpUrl={cpUrl} onClose={() => setModal(null)} />}
     </div>
   )

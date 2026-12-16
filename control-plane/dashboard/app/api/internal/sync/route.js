@@ -15,6 +15,7 @@
 import { NextResponse } from 'next/server'
 import { getDb } from '@/lib/db'
 import { buildSyncResponse } from '@/lib/sync'
+import { groupId } from '@/lib/gateway-groups'
 import { decryptSecret } from '@/lib/secrets'
 import { authenticateInstance, recordSync } from '@/lib/instance-auth'
 
@@ -46,12 +47,20 @@ async function handleSync(request) {
     )
   }
 
+  // A gateway that changed group (ADR-0030) and has not yet taken the
+  // configuration of its new one: everything, with what is out of the new
+  // group as revocations, so it drops the old group's keys now and not at
+  // its next full resync.
+  let since = Number.isFinite(sinceVersion) ? sinceVersion : 0
+  if (since > 0 && since < Number(instance.resync_version)) since = 0
+
   const client = await getDb().connect()
   let body
   try {
     body = await buildSyncResponse(client, {
       orgId:         instance.org_id,
-      sinceVersion:  Number.isFinite(sinceVersion) ? sinceVersion : 0,
+      group:         groupId(instance.gateway_group_id),
+      sinceVersion:  since,
       syncIntervalS: SYNC_INTERVAL_S,
       decrypt:       decryptSecret,
     })

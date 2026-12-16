@@ -53,7 +53,7 @@ function RequestFacts({ log }) {
   const cacheW = Number(log.tokens_cache_write ?? 0)
   const cacheR = Number(log.tokens_cache_read ?? 0)
   const origin = log.client_ip || log.user_agent
-  if (!log.error_message && !labels.length && !log.images && !secs && !sensitive.length && !cacheW && !cacheR && !origin) return null
+  if (!log.error_message && !labels.length && !log.images && !secs && !sensitive.length && !cacheW && !cacheR && !origin && !log.gateway_name) return null
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs mb-3" data-testid="request-facts">
       {log.error_message && (
@@ -67,6 +67,12 @@ function RequestFacts({ log }) {
           {L('Origen')} {log.client_ip && <code className="font-mono text-strong">{log.client_ip}</code>}
           {log.client_ip && log.user_agent && ' · '}
           {log.user_agent && <span className="text-strong">{log.user_agent}</span>}
+        </span>
+      )}
+      {log.gateway_name && (
+        <span className="text-muted" data-testid="request-gateway" title={L('El gateway que lo atendió, y su grupo de hoy.')}>
+          {L('Gateway')} <span className="text-strong">{log.gateway_name}</span>
+          {log.gateway_group_name && <> · <span className="text-strong">{log.gateway_group_name}</span></>}
         </span>
       )}
       {(cacheW > 0 || cacheR > 0) && (

@@ -20,6 +20,15 @@
  *     ceilings for the month (ADR-0020);
  *   - deletions, from stratum_sync_tombstones.
  *
+ * Per gateway group (ADR-0030): a gateway gets only its group's share. Its
+ * agents' keys (people's keys go to General), the policies and usage of
+ * those agents' teams (every team for General), the people directory while
+ * one of them delegates (always for General), and the provider configs,
+ * MCP servers and guardrails available there. A key, policy, person or
+ * provider config out of scope goes as a revocation without content (id
+ * only), never left out: deltas carry the moves, and a full sync does not
+ * look like keys vanishing to the gateway's guard.
+ *
  * All reads run in one REPEATABLE READ transaction, so current_version and
  * the rows come from the same snapshot of the database. Otherwise a row
  * committed between two queries could be counted in current_version but not
@@ -30,6 +39,7 @@
  */
 
 import { effectiveKind } from './model-kind.js'
+import { GENERAL, covers } from './gateway-groups.js'
 import { capabilityList, effectiveCapabilities } from './model-capabilities.js'
 
 // How long a full sync (since_version = 0) keeps sending removed keys and
@@ -45,14 +55,17 @@ const FULL_SYNC_TOMBSTONE_DAYS = 30
  * @param {number} opts.sinceVersion       0 = full sync
  * @param {number} opts.syncIntervalS
  * @param {(encrypted: string) => string} opts.decrypt  provider key decryption
+ * @param {string} [opts.group]           the gateway's group (lib/gateway-groups.js); General by default
  * @param {(msg: string) => void} [opts.warn]
  */
-export async function buildSyncResponse(client, { orgId, sinceVersion, syncIntervalS, decrypt, warn = console.error }) {
+export async function buildSyncResponse(client, { orgId, sinceVersion, syncIntervalS, decrypt, group = GENERAL, warn = console.error }) {
   const since = Number.isFinite(sinceVersion) && sinceVersion > 0 ? sinceVersion : 0
+  const general = group === GENERAL
   const q = async (sql, params) => (await client.query(sql, params)).rows
 
   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
   let version, policies, apiKeys, people, providerConfigs, tombstones, usage, usageMonth, models, aliases, mcpServers, guardrails, org
+  let scopeTeams = null, delegating = true
   try {
     ;[{ v: version }] = await q('SELECT stratum_sync_version($1)::bigint AS v', [orgId])
 
@@ -60,6 +73,17 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
     // from 1.0 refuse everything of a suspended one, and enforce the plan's
     // tokens and spend per month for every team together (ADR-0020).
     ;[org] = await q('SELECT status, limits FROM organizations WHERE id = $1', [orgId])
+
+    // A group other than General: the teams of its agents, and whether one
+    // of them delegates (then it needs the people directory).
+    if (!general) {
+      const rows = await q(
+        `SELECT team_id::text AS team_id, bool_or(COALESCE(delegates, false)) AS delegates
+           FROM agents WHERE org_id = $1 AND gateway_group_id = $2 AND team_id IS NOT NULL
+          GROUP BY team_id`, [orgId, group])
+      scopeTeams = new Set(rows.map(r => r.team_id))
+      delegating = rows.some(r => r.delegates)
+    }
 
     // One entry per team: what the gateway enforces is keyed by team. The
     // version is the newer of the policy's and the team's assignment, so a
@@ -119,7 +143,8 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
         u.key_revoked_at,
         NULL::text                                  AS default_provider,
         NULL::text                                  AS default_model,
-        false                                       AS delegates
+        false                                       AS delegates,
+        NULL::text                                  AS gateway_group
       FROM users u
       WHERE u.org_id = $2
         AND u.key_version > $1
@@ -142,7 +167,8 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
         NULLIF(a.default_provider, '')              AS default_provider,
         NULLIF(a.default_model, '')                 AS default_model,
         -- Its key may act for a person (X-Stratum-User, migration 028).
-        COALESCE(a.delegates, false)                AS delegates
+        COALESCE(a.delegates, false)                AS delegates,
+        COALESCE(a.gateway_group_id::text, '${GENERAL}') AS gateway_group
       FROM agents a
       WHERE a.org_id = $2
         AND a.key_version > $1
@@ -181,7 +207,8 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
 
     providerConfigs = await q(`
       SELECT id::text AS id, provider, display_name, api_key_encrypted, base_url,
-             extra_config, enabled, version, COALESCE(revoked, false) AS revoked
+             extra_config, enabled, version, COALESCE(revoked, false) AS revoked,
+             gateway_groups::text[] AS gateway_groups
       FROM provider_configs
       WHERE org_id = $2 AND version > $1
       ORDER BY version ASC
@@ -223,7 +250,8 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
          AND (m.deprecated_on IS NULL OR m.deprecated_on > now()::date)
          AND EXISTS (SELECT 1 FROM provider_configs pc
                       WHERE pc.org_id = $1 AND pc.provider = m.provider
-                        AND COALESCE(pc.enabled, false) AND NOT COALESCE(pc.revoked, false))
+                        AND COALESCE(pc.enabled, false) AND NOT COALESCE(pc.revoked, false)
+                        AND (pc.gateway_groups IS NULL OR $2::uuid = ANY(pc.gateway_groups)))
       UNION ALL
       SELECT pm.provider, pm.model_id, NULL, s.kind, NULL, pm.kind,
              s.vision, s.tools, NULL, NULL, pm.vision, pm.tools
@@ -236,9 +264,10 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
                             AND (m.model_id = pm.model_id OR pm.model_id = ANY(m.aliases)))
          AND EXISTS (SELECT 1 FROM provider_configs pc
                       WHERE pc.org_id = $1 AND pc.provider = pm.provider
-                        AND COALESCE(pc.enabled, false) AND NOT COALESCE(pc.revoked, false))
+                        AND COALESCE(pc.enabled, false) AND NOT COALESCE(pc.revoked, false)
+                        AND (pc.gateway_groups IS NULL OR $2::uuid = ANY(pc.gateway_groups)))
        ORDER BY 1, 2
-    `, [orgId])
+    `, [orgId, group])
 
     // Model aliases (migration 037): sent with every sync, the whole list.
     aliases = await q(`
@@ -250,15 +279,15 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
     mcpServers = await q(`
       SELECT name, url, auth_kind, auth_header, secret_encrypted, description,
              github_app_id, github_installation_id, github_api_url, google_scopes, google_subject, always_on, person_scopes FROM mcp_servers
-       WHERE org_id = $1 AND enabled ORDER BY name
-    `, [orgId])
+       WHERE org_id = $1 AND enabled AND (gateway_groups IS NULL OR $2::uuid = ANY(gateway_groups)) ORDER BY name
+    `, [orgId, group])
 
     // External guardrails (migration 061, ADR-0024): every sync, the whole
     // list of the ones turned on, with their credential.
     guardrails = await q(`
       SELECT name, kind, url, settings, secret_encrypted, timeout_ms, fail_closed FROM guardrails
-       WHERE org_id = $1 AND enabled ORDER BY name
-    `, [orgId])
+       WHERE org_id = $1 AND enabled AND (gateway_groups IS NULL OR $2::uuid = ANY(gateway_groups)) ORDER BY name
+    `, [orgId, group])
 
     await client.query('COMMIT')
   } catch (err) {
@@ -270,10 +299,15 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
   // JSON numbers.
   const num = v => (v === null || v === undefined ? null : Number(v))
 
+  // In this group's scope (ADR-0030): General holds people's keys and every
+  // team; another group, its agents and their teams.
+  const inTeams = (teamId) => general || scopeTeams.has(teamId)
+  const keyInScope = (id, keyGroup) => (id.startsWith('agent:') ? keyGroup === group : general)
+
   const out = {
     current_version:      num(version),
     next_sync_in_seconds: syncIntervalS,
-    policies: policies.map(({ pii_type_actions: piiTypeActions, ...p }) => ({
+    policies: policies.map(p => (inTeams(p.team_id) ? p : revokedPolicy(p.team_id, p.version))).map(({ pii_type_actions: piiTypeActions, ...p }) => ({
       ...p,
       ...(piiTypeActions && Object.keys(piiTypeActions).length ? { pii_type_actions: piiTypeActions } : {}),
       version:             num(p.version),
@@ -281,9 +315,14 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
       monthly_budget_usd:  num(p.monthly_budget_usd),
       max_tokens_per_request: num(p.max_tokens_per_request),
     })),
-    api_keys: apiKeys.map(k => ({ ...k, version: num(k.version) })),
-    people: people.map(({ email, ...p }) => ({ ...p, version: num(p.version), ...(email && !p.revoked ? { email } : {}) })),
-    provider_configs: providerConfigs.map(pc => {
+    api_keys: apiKeys.map(({ gateway_group: keyGroup, ...k }) => (keyInScope(k.id, keyGroup)
+      ? { ...k, version: num(k.version) }
+      : revokedKey(k.id, num(k.version)))),
+    people: people.map(({ email, ...p }) => (delegating
+      ? { ...p, version: num(p.version), ...(email && !p.revoked ? { email } : {}) }
+      : { id: p.id, team_id: '', version: num(p.version), revoked: true })),
+    provider_configs: providerConfigs.map(({ gateway_groups: groups, ...pc }) => {
+      if (!covers(groups, group)) return revokedProvider(pc.id, pc.provider, num(pc.version))
       let apiKey = null
       if (!pc.revoked && pc.enabled) {
         try {
@@ -392,32 +431,46 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
     },
     month_usage: {
       month: usageMonth,
-      teams: usage.map(u => ({ team_id: u.team_id, tokens: num(u.tokens), cost_usd: num(u.cost_usd) })),
+      teams: usage.filter(u => inTeams(u.team_id)).map(u => ({ team_id: u.team_id, tokens: num(u.tokens), cost_usd: num(u.cost_usd) })),
     },
   }
 
   for (const t of tombstones) {
     const v = num(t.version)
     if (t.kind === 'api_key') {
-      out.api_keys.push({ id: t.object_id, key_hash: '', team_id: '', label: null, version: v, created_at: null, revoked: true, key_revoked_at: null })
+      out.api_keys.push(revokedKey(t.object_id, v))
     } else if (t.kind === 'team') {
-      out.policies.push({
-        id: '', team_id: t.object_id, version: v, updated_at: null,
-        allowed_models: [], allow_all_models: false, monthly_token_quota: null, monthly_budget_usd: null,
-        max_tokens_per_request: null, people_instructions: '',
-        pii_action: 'off', dlp_action: 'off', allowed_providers: null, revoked: true,
-      })
+      out.policies.push(revokedPolicy(t.object_id, v))
     } else if (t.kind === 'person') {
       out.people.push({ id: t.object_id, team_id: '', version: v, revoked: true })
     } else if (t.kind === 'provider_config') {
-      out.provider_configs.push({
-        id: t.object_id, provider: t.provider || 'unknown', display_name: null, api_key: null,
-        base_url: null, extra_config: {}, enabled: false, version: v, revoked: true,
-      })
+      out.provider_configs.push(revokedProvider(t.object_id, t.provider, v))
     }
     // 'policy': only keeps current_version from going backwards.
   }
   return out
+}
+
+// What gateways get for something gone, or out of their group: the id
+// and nothing else.
+function revokedKey(id, version) {
+  return { id, key_hash: '', team_id: '', label: null, version, created_at: null, revoked: true, key_revoked_at: null }
+}
+
+function revokedPolicy(teamId, version) {
+  return {
+    id: '', team_id: teamId, version, updated_at: null,
+    allowed_models: [], allow_all_models: false, monthly_token_quota: null, monthly_budget_usd: null,
+    max_tokens_per_request: null, people_instructions: '',
+    pii_action: 'off', dlp_action: 'off', allowed_providers: null, revoked: true,
+  }
+}
+
+function revokedProvider(id, provider, version) {
+  return {
+    id, provider: provider || 'unknown', display_name: null, api_key: null,
+    base_url: null, extra_config: {}, enabled: false, version, revoked: true,
+  }
 }
 
 /**

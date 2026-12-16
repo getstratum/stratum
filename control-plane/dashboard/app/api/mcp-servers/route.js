@@ -19,12 +19,13 @@ import { audit } from '../../../lib/audit.js'
 import { encryptSecret, secretHint } from '../../../lib/secrets.js'
 import { serverFields } from '../../../lib/mcp.js'
 import { resyncPeople } from '../../../lib/sync.js'
+import { readGroupList } from '../../../lib/gateway-groups.js'
 import { L } from '../../../lib/i18n.js'
 
 export const COLUMNS = `id, name, description, url, auth_kind, auth_header, secret_hint,
   github_app_id, github_installation_id, github_api_url,
   google_scopes, google_subject, google_client_email, google_client_id, person_scopes, always_on, enabled, updated_by, updated_at,
-  connector_id, connector_app, own_description`
+  connector_id, connector_app, own_description, gateway_groups::text[] AS gateway_groups`
 // What each server offers, as the gateways last reported it (ADR-0016, from 0.9).
 const CATALOG = `tools, tools_error, tools_at`
 
@@ -49,7 +50,10 @@ export const GET = route('providers.read', async (req, { session, db }) => {
 })
 
 export const POST = route('providers.manage', async (req, { session, db }) => {
-  const f = serverFields(await readJson(req), { create: true })
+  // Where it is available (ADR-0030): gatewayGroups, null for every group.
+  const { gatewayGroups, ...body } = await readJson(req)
+  const groups = await readGroupList(db, session.orgId, gatewayGroups)
+  const f = serverFields(body, { create: true })
   const kind = f.authKind ?? 'header'
   const app = kind === 'github_app'
   const google = kind === 'google_sa'
@@ -69,14 +73,15 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
     const { rows: [row] } = await db.query(`
       INSERT INTO mcp_servers (id, org_id, name, description, url, auth_kind, auth_header, secret_encrypted, secret_hint,
                                github_app_id, github_installation_id, github_api_url,
-                               google_scopes, google_subject, google_client_email, google_client_id, enabled, updated_by, always_on, person_scopes)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+                               google_scopes, google_subject, google_client_email, google_client_id, enabled, updated_by, always_on, person_scopes,
+                               gateway_groups)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21::uuid[])
       RETURNING ${COLUMNS}`,
       [id, session.orgId, f.name, f.description ?? '', f.url, kind, kind === 'header' ? f.authHeader ?? null : null,
        secret ? encrypt(secret) : null, secret ? hint : null,
        app ? f.githubAppId : null, app ? f.githubInstallationId : null, app ? f.githubApiUrl ?? null : null,
        google ? f.googleScopes : null, google ? f.googleSubject ?? null : null, google ? f.googleClientEmail : null, google ? f.googleClientId : null,
-       f.enabled ?? true, session.email, f.alwaysOn ?? false, person ? f.personScopes : null])
+       f.enabled ?? true, session.email, f.alwaysOn ?? false, person ? f.personScopes : null, groups])
     // Gateways get people's emails from now on (ADR-0026).
     if (google) await resyncPeople(db, session.orgId, { always: true })
     await audit(db, { req, session, action: 'mcp_server.create', targetType: 'mcp_server', targetId: f.name,
@@ -85,8 +90,8 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
         : google
           ? { url: f.url, authKind: 'google_sa', serviceAccount: f.googleClientEmail, googleScopes: f.googleScopes, googleSubject: f.googleSubject ?? null, key: f.googleKeyHint }
           : person
-            ? { url: f.url, authKind: 'sso_person', personScopes: f.personScopes }
-            : { url: f.url, authHeader: f.authHeader ?? null } })
+            ? { url: f.url, authKind: 'sso_person', personScopes: f.personScopes, ...(groups ? { gatewayGroups: groups } : {}) }
+            : { url: f.url, authHeader: f.authHeader ?? null, ...(groups ? { gatewayGroups: groups } : {}) } })
     return json({ server: row }, 201)
   } catch (err) {
     if (err.code === '23505') throw conflict(L('Ya hay un servidor MCP llamado {name}.', { name: f.name }))

@@ -39,6 +39,7 @@ const EXCLUDED = {
   'stats/route.js:GET':        'the console\'s home page figures; GET /usage gives them',
   'teams-detail/route.js:GET': 'a view of the console; GET /teams and GET /usage?by=team give it',
   'logs-recent/route.js:GET':  'the console\'s live view; GET /requests gives the same rows',
+  'gateway-groups/route.js:GET': 'gateway groups are set up in the console (Gateways, ADR-0030); GET /agents, /providers and /requests say each one\'s group',
 }
 
 // ── Contract, without a database ─────────────────────────────────────────

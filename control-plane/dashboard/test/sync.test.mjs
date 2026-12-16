@@ -35,11 +35,11 @@ async function sql(text, params = []) {
 }
 
 let written = 0
-async function sync(orgId, since) {
+async function sync(orgId, since, group) {
   const client = await pool.connect()
   try {
     const body = await buildSyncResponse(client, {
-      orgId, sinceVersion: since, syncIntervalS: 30, decrypt: v => `plain:${v}`, warn: () => {},
+      orgId, sinceVersion: since, syncIntervalS: 30, decrypt: v => `plain:${v}`, warn: () => {}, ...(group ? { group } : {}),
     })
     const json = JSON.parse(JSON.stringify(body)) // as the route serialises it
     if (process.env.SYNC_EXAMPLES_DIR) {
@@ -375,4 +375,103 @@ test('budgets: sent only when the policy cuts at them; the team\'s own budget wi
   assert.equal(delta.policies.length, 1)
   assert.equal(policyOf(delta, f.team).monthly_budget_usd, 40)
   assert.equal(policyOf(body, f.empty).monthly_budget_usd, 100)
+})
+
+// Gateway groups (ADR-0030): a group's gateways get its agents, their
+// teams' policies and usage, and the providers, MCP servers and guardrails
+// available there; everything else as revocations without content.
+const GENERAL = '00000000-0000-0000-0000-000000000000'
+
+async function groupsFixture() {
+  const f = await fixture()
+  const [g] = await sql(`INSERT INTO gateway_groups (org_id, name) VALUES ($1, 'Críticas') RETURNING id`, [f.org])
+  const agent = async (name, team, group) => (await sql(
+    `INSERT INTO agents (org_id, team_id, name, api_key_hash, gateway_group_id) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+    [f.org, team, name, randomBytes(32).toString('hex'), group]))[0].id
+  const general = await agent('general-bot', f.team, null)
+  const critical = await agent('critical-bot', f.empty, g.id)
+  const [only] = await sql(
+    `INSERT INTO provider_configs (id, org_id, provider, display_name, api_key_encrypted, enabled, gateway_groups)
+     VALUES ($2, $1, 'anthropic', 'Anthropic privado', 'iv:ct2', true, $3::uuid[]) RETURNING id`,
+    [f.org, `pc_${randomUUID()}`, [g.id]])
+  await sql(`INSERT INTO mcp_servers (id, org_id, name, url, gateway_groups) VALUES ($1, $2, 'general-only', 'http://mcp:8080', $3::uuid[])`,
+    [`mcp_${randomBytes(8).toString('hex')}`, f.org, [GENERAL]])
+  await sql(`INSERT INTO guardrails (id, org_id, name, kind, url, settings, gateway_groups) VALUES ($1, $2, 'critico', 'llama_guard', 'http://lg:8000/v1', '{"model":"x"}', $3::uuid[])`,
+    [`grd_${randomBytes(8).toString('hex')}`, f.org, [g.id]])
+  await sql(`INSERT INTO team_usage_monthly (org_id, team_id, month, tokens, cost_usd)
+             VALUES ($1, $2, date_trunc('month', now() AT TIME ZONE 'UTC')::date, 10, 1), ($1, $3, date_trunc('month', now() AT TIME ZONE 'UTC')::date, 20, 2)`,
+    [f.org, f.team, f.empty])
+  return { ...f, group: g.id, general: `agent:${general}`, critical: `agent:${critical}`, only: only.id }
+}
+
+const hidden = (k) => k && k.revoked === true && k.key_hash === '' && k.label === null && k.team_id === ''
+
+test('groups: General keeps people and its agents; another group, only its own', { skip }, async () => {
+  const f = await groupsFixture()
+
+  const gen = await sync(f.org, 0)
+  assert.ok(!key(gen, f.u1).revoked && key(gen, f.u1).key_hash, 'people stay in General')
+  assert.ok(!key(gen, f.general).revoked)
+  assert.ok(hidden(key(gen, f.critical)), 'the critical agent is only an id in General')
+  assert.ok(!policyOf(gen, f.team).revoked && !policyOf(gen, f.empty).revoked, 'General has every team')
+  assert.equal(gen.provider_configs.find(p => p.id === f.pc).api_key, 'plain:iv:ct')
+  const notHere = gen.provider_configs.find(p => p.id === f.only)
+  assert.ok(notHere.revoked && notHere.api_key === null && notHere.display_name === null, 'no credential of another group')
+  assert.deepEqual(gen.mcp_servers.map(s => s.name), ['general-only'])
+  assert.deepEqual(gen.guardrails.map(g => g.name), [])
+  assert.equal(gen.month_usage.teams.length, 2)
+  assert.ok(gen.people.some(p => p.id === f.u1 && !p.revoked))
+
+  const crit = await sync(f.org, 0, f.group)
+  assert.ok(hidden(key(crit, f.u1)) && hidden(key(crit, f.u2)), 'no person key in the critical group')
+  assert.ok(hidden(key(crit, f.general)))
+  assert.ok(!key(crit, f.critical).revoked && key(crit, f.critical).key_hash)
+  assert.ok(!policyOf(crit, f.empty).revoked, "its agent's team")
+  assert.ok(policyOf(crit, f.team).revoked && policyOf(crit, f.team).id === '', 'other teams: revoked, nothing else')
+  assert.equal(crit.provider_configs.find(p => p.id === f.only).api_key, 'plain:iv:ct2')
+  assert.ok(!crit.provider_configs.find(p => p.id === f.pc).revoked, 'a config for every group is there too')
+  assert.deepEqual(crit.mcp_servers.map(s => s.name), [])
+  assert.deepEqual(crit.guardrails.map(g => g.name), ['critico'])
+  assert.deepEqual(crit.month_usage.teams.map(t => t.team_id), [f.empty])
+  assert.ok(crit.people.every(p => p.revoked && !p.email && p.team_id === ''), 'no directory while no agent there acts for people')
+  // The models follow the group's providers.
+  assert.ok(!gen.models.some(m => m.provider === 'anthropic'))
+})
+
+test('groups: moving an agent reaches both groups in the next delta, with its team', { skip }, async () => {
+  const f = await groupsFixture()
+  const v0 = (await sync(f.org, 0)).current_version
+  const agentId = f.general.slice('agent:'.length)
+  await sql('UPDATE agents SET gateway_group_id = $2 WHERE id = $1', [agentId, f.group])
+
+  const gen = await sync(f.org, v0)
+  assert.ok(hidden(key(gen, f.general)), 'General drops it')
+  const crit = await sync(f.org, v0, f.group)
+  assert.ok(!key(crit, f.general).revoked && key(crit, f.general).key_hash, 'the group gets it')
+  assert.ok(!policyOf(crit, f.team).revoked, 'and its team\'s policy')
+
+  // Acting for people there: the directory comes to the group.
+  const v1 = crit.current_version
+  await sql('UPDATE agents SET delegates = true WHERE id = $1', [agentId])
+  const crit2 = await sync(f.org, v1, f.group)
+  assert.ok(crit2.people.some(p => p.id === f.u1 && !p.revoked && p.team_id === f.team))
+
+  // Back to General: the group's next delta revokes it, and its team.
+  const v2 = crit2.current_version
+  await sql('UPDATE agents SET gateway_group_id = NULL, delegates = false WHERE id = $1', [agentId])
+  const crit3 = await sync(f.org, v2, f.group)
+  assert.ok(hidden(key(crit3, f.general)))
+  assert.ok(policyOf(crit3, f.team).revoked)
+  assert.ok(crit3.people.filter(p => p.id === f.u1).every(p => p.revoked))
+})
+
+test('groups: a provider taken out of a group goes there as a revocation', { skip }, async () => {
+  const f = await groupsFixture()
+  const v0 = (await sync(f.org, 0, f.group)).current_version
+  await sql('UPDATE provider_configs SET gateway_groups = $2::uuid[] WHERE id = $1', [f.pc, [GENERAL]])
+  const crit = await sync(f.org, v0, f.group)
+  const pc = crit.provider_configs.find(p => p.id === f.pc)
+  assert.ok(pc.revoked && pc.api_key === null)
+  const gen = await sync(f.org, v0)
+  assert.equal(gen.provider_configs.find(p => p.id === f.pc).api_key, 'plain:iv:ct')
 })

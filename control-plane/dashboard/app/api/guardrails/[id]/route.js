@@ -14,6 +14,7 @@ import { audit } from '../../../../lib/audit.js'
 import { secretHint } from '../../../../lib/secrets.js'
 import { guardrailFields, missing } from '../../../../lib/guardrails.js'
 import { COLUMNS } from '../route.js'
+import { readGroupList } from '../../../../lib/gateway-groups.js'
 import { encrypt } from '../../mcp-servers/route.js'
 import { L } from '../../../../lib/i18n.js'
 
@@ -24,7 +25,7 @@ const idOf = (params) => {
 
 export const PATCH = route('providers.manage', async (req, { session, db, params }) => {
   const id = idOf(await params)
-  const body = await readJson(req)
+  const { gatewayGroups, ...body } = await readJson(req)
   if (body.name !== undefined || body.kind !== undefined) {
     throw badRequest(L('El nombre y el tipo no cambian: las políticas usan el nombre. Crea otro guardrail.'))
   }
@@ -48,11 +49,14 @@ export const PATCH = route('providers.manage', async (req, { session, db, params
   if ('timeoutMs' in f) put('timeout_ms', f.timeoutMs)
   if ('failClosed' in f) put('fail_closed', f.failClosed)
   if ('enabled' in f) put('enabled', f.enabled)
+  // Where it is available (ADR-0030); null: every group.
+  const groups = gatewayGroups === undefined ? undefined : await readGroupList(db, session.orgId, gatewayGroups)
+  if (groups !== undefined) { values.push(groups); sets.push(`gateway_groups = $${values.length}::uuid[]`) }
   const { rows: [row] } = await db.query(
     `UPDATE guardrails SET ${sets.join(', ')} WHERE id = $1 AND org_id = $2 RETURNING ${COLUMNS}`, values)
   const { secret, ...details } = f
   await audit(db, { req, session, action: 'guardrail.update', targetType: 'guardrail', targetId: row.name,
-    details: { ...details, ...('secret' in f ? { secret: secret ? 'changed' : 'removed' } : {}) } })
+    details: { ...details, ...('secret' in f ? { secret: secret ? 'changed' : 'removed' } : {}), ...(groups !== undefined ? { gatewayGroups: groups } : {}) } })
   return json({ guardrail: row })
 })
 

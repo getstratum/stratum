@@ -16,9 +16,11 @@ import { audit } from '../../../lib/audit.js'
 import { secretHint } from '../../../lib/secrets.js'
 import { guardrailFields, missing } from '../../../lib/guardrails.js'
 import { encrypt } from '../mcp-servers/route.js'
+import { readGroupList } from '../../../lib/gateway-groups.js'
 import { L } from '../../../lib/i18n.js'
 
-export const COLUMNS = `id, name, kind, description, url, settings, secret_hint, timeout_ms, fail_closed, enabled, updated_by, updated_at`
+export const COLUMNS = `id, name, kind, description, url, settings, secret_hint, timeout_ms, fail_closed, enabled, updated_by, updated_at,
+  gateway_groups::text[] AS gateway_groups`
 
 export const GET = route('providers.read', async (req, { session, db }) => {
   const { rows } = await db.query(`
@@ -33,21 +35,24 @@ export const GET = route('providers.read', async (req, { session, db }) => {
 })
 
 export const POST = route('providers.manage', async (req, { session, db }) => {
-  const f = guardrailFields(await readJson(req), { create: true })
+  // Where it is available (ADR-0030): gatewayGroups, null for every group.
+  const { gatewayGroups, ...body } = await readJson(req)
+  const groups = await readGroupList(db, session.orgId, gatewayGroups)
+  const f = guardrailFields(body, { create: true })
   const why = missing(f.kind, { url: f.url, settings: f.settings, hasSecret: Boolean(f.secret) })
   if (why) throw badRequest(why)
   const id = `grd_${randomBytes(8).toString('hex')}`
   try {
     const { rows: [row] } = await db.query(`
       INSERT INTO guardrails (id, org_id, name, kind, description, url, settings, secret_encrypted, secret_hint,
-                              timeout_ms, fail_closed, enabled, updated_by)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                              timeout_ms, fail_closed, enabled, updated_by, gateway_groups)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::uuid[])
       RETURNING ${COLUMNS}`,
       [id, session.orgId, f.name, f.kind, f.description ?? '', f.url ?? null, JSON.stringify(f.settings ?? {}),
        f.secret ? encrypt(f.secret) : null, secretHint(f.secret), f.timeoutMs ?? 2000, f.failClosed ?? false,
-       f.enabled ?? true, session.email])
+       f.enabled ?? true, session.email, groups])
     await audit(db, { req, session, action: 'guardrail.create', targetType: 'guardrail', targetId: f.name,
-      details: { kind: f.kind, url: f.url ?? null, settings: f.settings ?? {}, failClosed: f.failClosed ?? false } })
+      details: { kind: f.kind, url: f.url ?? null, settings: f.settings ?? {}, failClosed: f.failClosed ?? false, ...(groups ? { gatewayGroups: groups } : {}) } })
     return json({ guardrail: row }, 201)
   } catch (err) {
     if (err.code === '23505') throw conflict(L('Ya hay un guardrail llamado {name}.', { name: f.name }))

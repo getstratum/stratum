@@ -17,7 +17,7 @@ export async function authenticateInstance(db, authHeader) {
   const raw = authHeader.slice(7)
   if (!raw) return null
   const { rows } = await db.query(
-    `SELECT id, org_id FROM data_plane_instances
+    `SELECT id, org_id, gateway_group_id, resync_version FROM data_plane_instances
       WHERE sync_token_hash = $1 AND disabled = false
       LIMIT 1`,
     [hashSyncToken(raw)])
