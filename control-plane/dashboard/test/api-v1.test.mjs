@@ -39,6 +39,9 @@ const EXCLUDED = {
   'stats/route.js:GET':        'the console\'s home page figures; GET /usage gives them',
   'teams-detail/route.js:GET': 'a view of the console; GET /teams and GET /usage?by=team give it',
   'logs-recent/route.js:GET':  'the console\'s live view; GET /requests gives the same rows',
+  'brand/assets/[sha]/route.js:GET': 'the brand\'s image bytes, for the console\'s pages; GET /brand/assets/{sha256} gives them to apps, ADR-0031',
+  'brand/draft/route.js:GET': 'Marca\'s draft: edited in the console',
+  'brand/versions/route.js:GET': 'Marca\'s versions: managed in the console',
   'gateway-groups/route.js:GET': 'gateway groups are set up in the console (Gateways, ADR-0030); GET /agents, /providers and /requests say each one\'s group',
 }
 
@@ -619,6 +622,33 @@ test('webhooks through the API: the secret once, snake_case, If-Match, test and 
   assert.ok(!JSON.stringify(pd.body).includes('R0ut1ngK3y'), 'the key is not shown back')
   assert.deepEqual(pd.body.event_types.sort(), ['stratum.gateway.recovered', 'stratum.gateway.unhealthy'])
   assert.equal((await v1('DELETE', `/webhooks/${pd.body.id}`, { token })).status, 204)
+})
+
+test('brand: an app reads the brand in use and its images (ADR-0031)', { skip }, async () => {
+  const none = await v1('GET', '/brand', { token })
+  assert.equal(none.status, 200)
+  assert.equal(none.body.brand, null, 'no brand published: Stratum\'s own look')
+  // A 1×1 PNG, published as the logo with a color and a message.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+  const sha = createHash('sha256').update(png).digest('hex')
+  await sql(`INSERT INTO org_brand_assets (org_id, sha256, mime, bytes, width, height) VALUES ($1, $2, 'image/png', $3, 1, 1)`, [B.id, sha, png])
+  const spec = { primary: '#0057b8', secondary: null, assets: { logo_light: sha }, messages: { es: { help: 'Mesa de ayuda: interno 4000' } } }
+  await sql(`INSERT INTO org_brand_versions (org_id, number, spec) VALUES ($1, 1, $2)`, [B.id, spec])
+  await sql(`INSERT INTO org_brands (org_id, draft, published_version) VALUES ($1, $2, 1)`, [B.id, spec])
+  const r = await v1('GET', '/brand', { token: tokenB })
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  assert.equal(r.body.brand.version, 1)
+  assert.equal(r.body.brand.tokens.light.accent.length, 7)
+  assert.equal(r.body.brand.assets.logo_light.sha256, sha)
+  assert.equal(r.body.brand.messages.es.help, 'Mesa de ayuda: interno 4000')
+  assert.equal((await v1('GET', '/brand', { token: tokenB, headers: { 'if-none-match': r.headers.get('etag') } })).status, 304)
+  const img = await v1('GET', `/brand/assets/${sha}`, { token: tokenB })
+  assert.equal(img.status, 200)
+  assert.deepEqual(Buffer.from(img.body.data, 'base64'), png)
+  assert.equal(img.body.mime, 'image/png')
+  // Another organization's image is not there for this one.
+  assert.equal((await v1('GET', `/brand/assets/${sha}`, { token })).status, 404)
+  assert.equal((await v1('GET', '/brand/assets/nothex', { token: tokenB })).status, 404)
 })
 
 test('every operation was tried', { skip }, () => {

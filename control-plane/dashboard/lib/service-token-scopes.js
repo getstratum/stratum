@@ -11,4 +11,6 @@ export const SCOPES = [
   'webhooks.read', 'webhooks.manage',
   'providers.read', 'gateways.read', 'apps.read', 'sso.read',
   'usage.read', 'logs.read', 'audit.read',
+  // Apps that show the organization's brand (ADR-0031): the portal, Stratum Enterprise.
+  'brand.read',
 ]

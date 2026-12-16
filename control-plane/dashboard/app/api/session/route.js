@@ -13,6 +13,8 @@ import { mfaRequired, startChallenge, status as mfaStatus } from '../../../lib/m
 import { reserveAttempt, recordFailure, recordSuccess, INVALID } from '../../../lib/login.js'
 import { passwordRefused } from '../../../lib/sso.js'
 import { planState } from '../../../lib/org-limits.js'
+import { publishedBrand } from '../../../lib/brand-store.js'
+import { brandAllowed } from '../../../lib/brand.js'
 import { appHome } from '../../../lib/oidc.js'
 import { effectiveLocale } from '../../../lib/locale.js'
 import { L, LANG_COOKIE } from '../../../lib/i18n.js'
@@ -114,6 +116,8 @@ export const GET = route('org.read', async (req, { session, db }) => {
   const mfa = await mfaStatus(db, session.userId)
   // The plan, so pages can show what it fixes before anyone tries (ADR-0020).
   const plan = await planState(db, session.orgId)
+  // The brand in use (ADR-0031): its logos for the side bar.
+  const brand = await publishedBrand(db, session.orgId)
   // Applications an Owner or Admin put in the menu (Aplicaciones): a name and an address.
   // The language the applications get (migration 055): the person's, or the organization's.
   const { rows: [lang] } = await db.query(
@@ -126,7 +130,8 @@ export const GET = route('org.read', async (req, { session, db }) => {
     user: { id: session.userId, email: session.email, name: session.name, role: session.role, teamId: session.teamId,
             locale: lang?.own ?? null, effectiveLocale: effectiveLocale(lang?.own, lang?.org) },
     org:  { id: session.orgId, name: session.orgName, plan: plan.plan, managed: plan.managed, reached: plan.reached,
-            locale: lang?.org ?? 'es' },
+            locale: lang?.org ?? 'es', branding: brandAllowed(plan.features ?? null) },
+    brand: brand ? { version: brand.version, logo_light: brand.assets.logo_light?.sha256 ?? null, logo_dark: brand.assets.logo_dark?.sha256 ?? null } : null,
     permissions,
     links: apps.map(a => ({ name: a.name, url: appHome(a.uri) })).filter(l => l.url),
     mfa: { enabled: mfa.enabled, required: mfaRequired(session.role), enrollmentRequired: !!session.enrollmentOnly },
