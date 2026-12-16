@@ -81,6 +81,32 @@ once, on registration or rotation.
 
 Roles: Owner and Admin manage gateways; Auditor reads them.
 
+## Gateway groups (ADR-0030)
+
+An organization starts with one group, **General**: every gateway gets
+every agent, person, policy and provider. A workload that needs its own
+gateways (a network segment with stricter controls, data that must not
+share infrastructure) gets a group of its own:
+
+1. **Gateways → Nuevo grupo**, with what it is for.
+2. Register its gateways in it, or **Mover** existing ones. A gateway
+   moved to another group gets its next sync from scratch: what belongs to
+   the old group leaves it at once.
+3. In **Agentes**, put the agents of that workload in the group (Owners and
+   Admins). Their keys go only to that group's gateways, with their teams'
+   policies. People's keys stay in General.
+4. In **Proveedores**, **Herramientas MCP** and **Guardrails**, say where
+   each one is available (default: every group). A provider may have a
+   second configuration for other groups, for example the same provider
+   through a private endpoint, as long as no group has two of the same
+   provider enabled.
+
+What a gateway does not have does not exist for it: an agent of another
+group gets 401, and its provider keys never reach it. Each group's card
+says how many gateways it has syncing, its agents and its providers;
+Requests says the gateway that served each request and its group, and
+filters by group.
+
 ## Agents: deactivated ones
 
 An agent is never deleted: **Desactivar** turns it off (its key no longer

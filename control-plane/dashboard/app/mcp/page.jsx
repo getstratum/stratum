@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import Modal, { Field, Input, Select, Btn } from '../../components/Modal'
 import { usePermissions } from '../../components/usePermissions'
+import GatewayGroupsPicker, { groupNames } from '../../components/GatewayGroupsPicker'
 import { L } from '../../lib/i18n.js'
 import { scopesFor } from '../../lib/google-scopes.js'
 import Connectors from './Connectors.jsx'
@@ -38,8 +39,10 @@ function Tools({ s }) {
   )
 }
 
-function ServerModal({ server, onClose, onSaved }) {
+function ServerModal({ server, groups = [], onClose, onSaved }) {
   const editing = Boolean(server)
+  // Gateway groups it is available in (ADR-0030); null: every group.
+  const [where, setWhere] = useState(server?.gateway_groups ?? null)
   const [form, setForm] = useState({
     name: server?.name ?? '',
     description: server?.description ?? '',
@@ -80,6 +83,7 @@ function ServerModal({ server, onClose, onSaved }) {
     setSaving(true); setError('')
     const body = { description: form.description, url: form.url, enabled: form.enabled, alwaysOn: form.alwaysOn }
     if (!editing) body.name = form.name
+    if (groups.length > 1 && JSON.stringify(where) !== JSON.stringify(server?.gateway_groups ?? null)) body.gatewayGroups = where
     if (managed) {
       // A connector's server (ADR-0028): only what is the organization's;
       // the description only when written here (it then wins over the connector's).
@@ -265,6 +269,7 @@ function ServerModal({ server, onClose, onSaved }) {
             <span className="block text-xs text-muted">{L('El chat del portal lo ofrece sin que la persona lo elija, y el modelo lo abre cuando le piden algo de él (por ejemplo, Gmail al pedir que mande un mail). La política de cada equipo sigue decidiendo si puede usarlo. Necesita gateways 1.3.')}</span>
           </span>
         </label>
+        <GatewayGroupsPicker groups={groups} value={where} onChange={setWhere} />
         {error && <p role="alert" className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2 pt-1">
           {editing && server.secret_hint && !wasApp && !wasGoogle && !wasPerson && <Btn variant="secondary" disabled={saving} onClick={forget}>{L('Quitar la credencial')}</Btn>}
@@ -272,7 +277,7 @@ function ServerModal({ server, onClose, onSaved }) {
           <Btn disabled={saving || !form.url || (!editing && !form.name)
             || (app && (!form.githubAppId || !form.githubInstallationId || (!wasApp && !form.privateKey)))
             || (google && (!form.googleScopes.trim() || (!wasGoogle && !form.googleKey)))
-            || (person && !form.personScopes.trim())} onClick={save}>{saving ? L('Guardando…') : L('Guardar')}</Btn>
+            || (person && !form.personScopes.trim()) || (where != null && !where.length)} onClick={save}>{saving ? L('Guardando…') : L('Guardar')}</Btn>
         </div>
       </div>
     </Modal>
@@ -286,10 +291,14 @@ export default function McpPage() {
   const [editing, setEditing] = useState(null)
   const [error, setError] = useState('')
 
+  const [groups, setGroups] = useState([])
+
   const load = useCallback(async () => {
     const res = await fetch('/api/mcp-servers').catch(() => null)
     const data = res?.ok ? await res.json() : { servers: [] }
     setServers(data.servers)
+    const g = await fetch('/api/gateway-groups').then(r => (r.ok ? r.json() : null)).catch(() => null)
+    setGroups(g?.groups ?? [])
   }, [])
   useEffect(() => { load() }, [load])
 
@@ -344,6 +353,7 @@ export default function McpPage() {
                   <td className="px-5 py-3">
                     <div className="font-mono text-strong">/mcp/{s.name}{s.always_on && <span className="ml-2 font-sans text-xs text-muted" data-testid="mcp-always-on-badge">{L('· siempre disponible')}</span>}{s.connector_id && <span className="ml-2 font-sans text-xs text-muted" data-testid="mcp-connector-badge">{L('· del conector {connector}', { connector: s.connector_id })}</span>}</div>
                     {s.description && <div className="text-xs text-muted">{s.description}</div>}
+                    {groups.length > 1 && s.gateway_groups && <div className="text-xs text-muted" data-testid="mcp-groups">{L('Grupos de gateways: {names}', { names: groupNames(s.gateway_groups, groups) })}</div>}
                     <Tools s={s} />
                   </td>
                   <td className="px-3 py-3 font-mono text-xs text-default break-all max-w-[280px]">{s.url}</td>
@@ -387,7 +397,7 @@ export default function McpPage() {
       </p>
 
       {editing && (
-        <ServerModal server={editing.id ? editing : null} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />
+        <ServerModal server={editing.id ? editing : null} groups={groups} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />
       )}
     </div>
   )

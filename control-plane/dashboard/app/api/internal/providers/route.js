@@ -3,11 +3,16 @@
  * what gateways read in the sync).
  *
  * GET    /api/internal/providers            — list; never a credential, only its last 4 characters
- * POST   /api/internal/providers            — add one, or replace the one for that provider
- * PATCH  /api/internal/providers?id=pc_...  — change name, address, enabled, or the credential
+ * POST   /api/internal/providers            — add one; or replace the one for that provider, when it has one
+ *                                            and the body does not say { add: true }
+ * PATCH  /api/internal/providers?id=pc_...  — change name, address, enabled, groups, or the credential
  * DELETE /api/internal/providers?id=pc_...  — revoke: the credential is discarded, gateways drop it in the next sync
  *
  * Credentials are stored encrypted (lib/secrets.js) and never returned.
+ *
+ * gateway_groups (ADR-0030): the gateway groups it is available in; null
+ * for every group. A provider may have several configurations, as long as
+ * no group has two enabled ones (lib/gateway-groups.js).
  */
 
 import { route, readJson, json, badRequest, notFound, conflict, HttpError } from '@/lib/route'
@@ -16,12 +21,13 @@ import { encryptSecret, secretHint } from '@/lib/secrets'
 import { describe, providerName, baseUrl, extraConfig, testable, PROVIDERS } from '@/lib/providers'
 import { randomBytes } from 'crypto'
 import { syncIntervalS } from '@/lib/sync-interval'
+import { readGroupList, checkProviderGroups } from '@/lib/gateway-groups'
 import { L } from '../../../../lib/i18n.js'
 
 export const dynamic = 'force-dynamic'
 
 const COLUMNS = `id, provider, display_name, base_url, extra_config, enabled, version, updated_at,
-                 api_key_hint, key_updated_by, key_updated_at`
+                 api_key_hint, key_updated_by, key_updated_at, gateway_groups::text[] AS gateway_groups`
 
 function encrypt(value) {
   try {
@@ -61,7 +67,7 @@ export const GET = route('providers.read', async (req, { session, db }) => {
   const { rows } = await db.query(
     `SELECT ${COLUMNS} FROM provider_configs
       WHERE org_id = $1 AND revoked = false
-      ORDER BY display_name`,
+      ORDER BY provider, display_name`,
     [session.orgId])
   return json({
     providers: rows.map(withLabels),
@@ -85,11 +91,21 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
     extra_config: extraConfig(body.extra_config, provider),
   }
 
-  // One active configuration per provider: this replaces it (the unique
-  // index idx_provider_configs_org_provider from migration 013 backs this up).
-  const { rows: existing } = await db.query(
-    'SELECT id FROM provider_configs WHERE org_id = $1 AND provider = $2 AND revoked = false',
+  const groups = await readGroupList(db, session.orgId, body.gateway_groups)
+  const add = body.add === true
+
+  // Without { add: true }, as before several configurations of one provider
+  // existed: the one it has is replaced (scripts that set a provider up
+  // again stay as they were); with several, which one is not clear.
+  const { rows: existing } = add ? { rows: [] } : await db.query(
+    'SELECT id, gateway_groups::text[] AS gateway_groups FROM provider_configs WHERE org_id = $1 AND provider = $2 AND revoked = false',
     [session.orgId, provider])
+  if (existing.length > 1) {
+    throw conflict(L('Este proveedor tiene varias configuraciones: cambia una (PATCH con su id) o agrega otra ({ add: true }).'))
+  }
+  // Replacing keeps where it was available, unless the body says.
+  const where = body.gateway_groups !== undefined ? groups : (existing[0]?.gateway_groups ?? null)
+  await checkProviderGroups(db, session.orgId, { id: existing[0]?.id ?? null, provider, groups: where })
 
   let row
   try {
@@ -97,20 +113,21 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
       ;({ rows: [row] } = await db.query(
         `UPDATE provider_configs
             SET display_name = $3, api_key_encrypted = $4, base_url = $5, extra_config = $6::jsonb,
-                enabled = true, api_key_hint = $7, key_updated_by = $8, key_updated_at = now()
+                enabled = true, api_key_hint = $7, key_updated_by = $8, key_updated_at = now(),
+                gateway_groups = $9::uuid[]
           WHERE id = $1 AND org_id = $2
           RETURNING ${COLUMNS}`,
         [existing[0].id, session.orgId, values.display_name, encrypt(key ?? ''), values.base_url,
-         JSON.stringify(values.extra_config), secretHint(key), session.email]))
+         JSON.stringify(values.extra_config), secretHint(key), session.email, where]))
     } else {
       ;({ rows: [row] } = await db.query(
         `INSERT INTO provider_configs
            (id, org_id, provider, display_name, api_key_encrypted, base_url, extra_config,
-            api_key_hint, key_updated_by, key_updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, now())
+            api_key_hint, key_updated_by, key_updated_at, gateway_groups)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, now(), $10::uuid[])
          RETURNING ${COLUMNS}`,
         [`pc_${randomBytes(16).toString('hex')}`, session.orgId, provider, values.display_name, encrypt(key ?? ''),
-         values.base_url, JSON.stringify(values.extra_config), secretHint(key), session.email]))
+         values.base_url, JSON.stringify(values.extra_config), secretHint(key), session.email, where]))
     }
   } catch (err) {
     if (err.code === '23505') throw conflict(L('Otra persona acaba de configurar este proveedor. Recarga la página.'))
@@ -120,7 +137,7 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
   await audit(db, {
     req, session, action: existing[0] ? 'provider.replace' : 'provider.create',
     targetType: 'provider_config', targetId: row.id,
-    details: { provider, displayName: values.display_name, baseUrl: values.base_url, credential: key ? 'set' : 'none' },
+    details: { provider, displayName: values.display_name, baseUrl: values.base_url, credential: key ? 'set' : 'none', gatewayGroups: where },
   })
   return json(withLabels(row), existing[0] ? 200 : 201)
 })
@@ -129,7 +146,7 @@ export const PATCH = route('providers.manage', async (req, { session, db }) => {
   const id = new URL(req.url).searchParams.get('id')
   if (!id) throw badRequest(L('id es obligatorio.'))
   const { rows: [cur] } = await db.query(
-    'SELECT id, provider FROM provider_configs WHERE id = $1 AND org_id = $2 AND revoked = false', [id, session.orgId])
+    'SELECT id, provider, enabled, gateway_groups::text[] AS gateway_groups FROM provider_configs WHERE id = $1 AND org_id = $2 AND revoked = false', [id, session.orgId])
   if (!cur) throw notFound(L('Proveedor no encontrado.'))
   const info = describe(cur.provider) ?? { label: cur.provider, protocol: 'openai', base: null, key: false, custom: true }
   const body = await readJson(req)
@@ -145,6 +162,16 @@ export const PATCH = route('providers.manage', async (req, { session, db }) => {
   if (body.enabled !== undefined) {
     if (typeof body.enabled !== 'boolean') throw badRequest(L('enabled tiene que ser true o false.'))
     set('enabled', body.enabled, 'enabled')
+  }
+  // Where it is available (ADR-0030); null: every group.
+  let groups = cur.gateway_groups
+  if (body.gateway_groups !== undefined) {
+    groups = await readGroupList(db, session.orgId, body.gateway_groups)
+    set('gateway_groups', groups, 'gatewayGroups')
+    fields[fields.length - 1] += '::uuid[]'
+  }
+  if (body.gateway_groups !== undefined || body.enabled === true) {
+    await checkProviderGroups(db, session.orgId, { id, provider: cur.provider, groups, enabled: body.enabled ?? cur.enabled })
   }
   if (body.api_key !== undefined) {
     const key = credential(body.api_key, info, { required: true })
@@ -164,7 +191,11 @@ export const PATCH = route('providers.manage', async (req, { session, db }) => {
   if (!row) throw notFound(L('Proveedor no encontrado.'))
   await audit(db, {
     req, session, action: 'provider.update', targetType: 'provider_config', targetId: id,
-    details: { provider: cur.provider, changed, ...(body.enabled !== undefined ? { enabled: body.enabled } : {}) },
+    details: {
+      provider: cur.provider, changed,
+      ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
+      ...(body.gateway_groups !== undefined ? { gatewayGroups: groups } : {}),
+    },
   })
   return json(withLabels(row))
 })

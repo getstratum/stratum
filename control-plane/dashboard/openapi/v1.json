@@ -5046,6 +5046,20 @@
               "null"
             ],
             "description": "Tasks it closed in the last 30 days and how they ended (ADR-0019)."
+          },
+          "gateway_group_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The gateway group its key goes to (ADR-0030); null: General."
+          },
+          "gateway_group_name": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -5598,6 +5612,20 @@
               "never",
               "disabled"
             ]
+          },
+          "gateway_group_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Its gateway group (ADR-0030); null: General."
+          },
+          "gateway_group_name": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -5829,6 +5857,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "gateway_groups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The gateway groups it is available in (ADR-0030); null: every group. The nil UUID stands for General."
           }
         },
         "required": [
@@ -6896,6 +6935,17 @@
           },
           "testable": {
             "type": "boolean"
+          },
+          "gateway_groups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The gateway groups it is available in (ADR-0030); null: every group. The nil UUID stands for General."
           }
         },
         "required": [
@@ -7118,6 +7168,20 @@
               "string",
               "null"
             ]
+          },
+          "gateway_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The gateway that served it."
+          },
+          "gateway_group_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That gateway's group (ADR-0030), as it is now."
           }
         },
         "required": [
@@ -9288,6 +9352,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "gateway_groups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The gateway groups it is available in (ADR-0030); null: every group. The nil UUID stands for General."
           }
         },
         "required": [

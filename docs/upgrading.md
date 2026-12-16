@@ -13,6 +13,20 @@ Back up the database before you upgrade.
 
 ## From 1.3 to 1.4
 
+- **Gateway groups** (migration 071;
+  [ADR-0030](adr/0030-gateway-groups.md)): a gateway gets only its group's
+  agents and the providers, MCP servers and guardrails available there.
+  Nothing changes until an Owner or Admin makes a second group: every
+  gateway and agent is in General, and General gets everything as before.
+  The gateway needs no upgrade for it. A provider may now have several
+  configurations (the unique index on `provider_configs (org_id, provider)`
+  goes), as long as no group has two enabled ones;
+  `POST /api/internal/providers` still replaces the one a provider has,
+  and adds another only with `add: true`. The API v1 adds
+  `gateway_group_id` and `gateway_group_name` to agents and gateways,
+  `gateway_groups` to providers, MCP servers and guardrails, and
+  `gateway_name` and `gateway_group_name` to requests.
+
 - **An MCP server's credential can be each person's own account**
   (migration 068, additive;
   [ADR-0027](adr/0027-mcp-server-credentials-each-persons-own-account.md)):

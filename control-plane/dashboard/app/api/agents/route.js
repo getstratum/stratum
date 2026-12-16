@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
-import { route, readJson, json, badRequest, assertTeamInScope } from '../../../lib/route.js'
+import { route, readJson, json, badRequest, forbidden, assertTeamInScope, holdsForOrg } from '../../../lib/route.js'
+import { readGroup } from '../../../lib/gateway-groups.js'
 import { newApiKey, AGENT_COLUMNS, fixedModel, fixedModelProvider, delegatesFlag } from '../../../lib/users.js'
 import { assertAliasExists, PREFIX as ALIAS_PREFIX } from '../../../lib/model-aliases.js'
 import { audit } from '../../../lib/audit.js'
@@ -53,18 +54,25 @@ export const POST = route('keys.manage', async (req, { session, db }) => {
   // A fixed model can be a model alias (provider "stratum", ADR-0015).
   if (fixedModelProvider(body.defaultProvider) === ALIAS_PREFIX) await assertAliasExists(db, session.orgId, fixedModel(body.defaultModel))
 
+  // Its gateway group (ADR-0030); General unless whoever manages gateways says.
+  let group = null
+  if (body.gatewayGroupId != null && body.gatewayGroupId !== '') {
+    if (!holdsForOrg(session, 'gateways.manage')) throw forbidden(L('Solo Owner o Admin pueden cambiar el grupo de gateways de un agente.'))
+    group = await readGroup(db, session.orgId, body.gatewayGroupId)
+  }
+
   const key = newApiKey('aig_agt_')
   // The plan may cap the organization's active agents (ADR-0020).
   const rows = await withRoom(db, session.orgId, 'agents', async (tx) => {
     const { rows } = await tx.query(`
-      INSERT INTO agents (org_id, team_id, name, description, api_key_hash, api_key_prefix, default_model, default_provider, delegates)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      INSERT INTO agents (org_id, team_id, name, description, api_key_hash, api_key_prefix, default_model, default_provider, delegates, gateway_group_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
       RETURNING id
     `, [session.orgId, teamId, name.slice(0, 255), body.description || null, key.hash, key.prefix,
-        fixedModel(body.defaultModel), fixedModelProvider(body.defaultProvider), delegates])
+        fixedModel(body.defaultModel), fixedModelProvider(body.defaultProvider), delegates, group])
     return rows
   })
-  await audit(db, { req, session, action: 'agent.create', targetType: 'agent', targetId: rows[0].id, details: { name, teamId, delegates } })
+  await audit(db, { req, session, action: 'agent.create', targetType: 'agent', targetId: rows[0].id, details: { name, teamId, delegates, ...(group ? { gatewayGroupId: group } : {}) } })
   const { rows: agent } = await db.query(
     `SELECT ${AGENT_COLUMNS} FROM agents a LEFT JOIN teams t ON t.id = a.team_id WHERE a.id = $1`, [rows[0].id])
   return json({ agent: agent[0], apiKey: key.raw }, 201)

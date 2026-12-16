@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import Modal, { Field, Input, Select, Btn } from '../../components/Modal'
 import { usePermissions } from '../../components/usePermissions'
+import GatewayGroupsPicker, { groupNames } from '../../components/GatewayGroupsPicker'
 import { KINDS } from '../../lib/guardrail-kinds.js'
 import { L, M, tr } from '../../lib/i18n.js'
 
@@ -20,8 +21,10 @@ const SETTING_LABELS = tr({
 })
 const SETTING_PLACEHOLDERS = { region: 'us-east-1', guardrail_id: 'abc123def456', guardrail_version: 'DRAFT', project_id: 'project-1234567890', model: 'meta-llama/Llama-Guard-4-12B' }
 
-function GuardrailModal({ guardrail, onClose, onSaved }) {
+function GuardrailModal({ guardrail, groups = [], onClose, onSaved }) {
   const editing = Boolean(guardrail)
+  // Gateway groups it is available in (ADR-0030); null: every group.
+  const [where, setWhere] = useState(guardrail?.gateway_groups ?? null)
   const [form, setForm] = useState({
     name: guardrail?.name ?? '',
     kind: guardrail?.kind ?? 'azure_prompt_shields',
@@ -45,6 +48,7 @@ function GuardrailModal({ guardrail, onClose, onSaved }) {
       timeoutMs: Number(form.timeoutMs), failClosed: form.failClosed, enabled: form.enabled,
     }
     if (!editing) Object.assign(body, { name: form.name, kind: form.kind })
+    if (groups.length > 1 && JSON.stringify(where) !== JSON.stringify(guardrail?.gateway_groups ?? null)) body.gatewayGroups = where
     // A value typed now replaces the kept one; empty, the kept one stays.
     if (form.secret) body.secret = form.secret
     const res = await fetch(editing ? `/api/guardrails/${guardrail.id}` : '/api/guardrails', {
@@ -120,6 +124,7 @@ function GuardrailModal({ guardrail, onClose, onSaved }) {
           <input type="checkbox" className="accent-accent-text" checked={form.enabled} onChange={e => set('enabled', e.target.checked)} />
           {L('Encendido: las políticas que lo usan lo aplican')}
         </label>
+        <GatewayGroupsPicker groups={groups} value={where} onChange={setWhere} />
         {error && <p role="alert" className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2 pt-1">
           <Btn variant="secondary" onClick={onClose}>{L('Cancelar')}</Btn>
@@ -137,10 +142,14 @@ export default function GuardrailsPage() {
   const [editing, setEditing] = useState(null)
   const [error, setError] = useState('')
 
+  const [groups, setGroups] = useState([])
+
   const load = useCallback(async () => {
     const res = await fetch('/api/guardrails').catch(() => null)
     const data = res?.ok ? await res.json() : { guardrails: [] }
     setGuardrails(data.guardrails)
+    const g = await fetch('/api/gateway-groups').then(r => (r.ok ? r.json() : null)).catch(() => null)
+    setGroups(g?.groups ?? [])
   }, [])
   useEffect(() => { load() }, [load])
 
@@ -194,6 +203,7 @@ export default function GuardrailsPage() {
                     <div className="font-mono text-strong">{g.name}</div>
                     <div className="text-xs text-muted">{KINDS[g.kind]?.label ?? g.kind}</div>
                     {g.description && <div className="text-xs text-muted">{g.description}</div>}
+                    {groups.length > 1 && g.gateway_groups && <div className="text-xs text-muted" data-testid="guardrail-groups">{L('Grupos de gateways: {names}', { names: groupNames(g.gateway_groups, groups) })}</div>}
                   </td>
                   <td className="px-3 py-3 text-xs text-default max-w-[280px]">
                     <div>{KINDS[g.kind]?.goesTo}</div>
@@ -234,7 +244,7 @@ export default function GuardrailsPage() {
       </p>
 
       {editing && (
-        <GuardrailModal guardrail={editing.id ? editing : null} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />
+        <GuardrailModal guardrail={editing.id ? editing : null} groups={groups} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />
       )}
     </div>
   )

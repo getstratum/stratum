@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import Modal, { Field, Input, Btn } from '../../components/Modal'
+import GatewayGroupsPicker, { groupNames } from '../../components/GatewayGroupsPicker'
 import { allowedBy } from '../../lib/catalog'
 import { formatInterval } from '../../lib/format'
 import { L, tr, intlLocale, M } from '../../lib/i18n.js'
@@ -102,8 +103,12 @@ function ProviderPicker({ presets, value, onChange }) {
 }
 
 // ── Add (or replace) a provider ─────────────────────────────────────────────
-function AddModal({ presets, existing, onClose, onSaved }) {
+function AddModal({ presets, existing, groups, onClose, onSaved }) {
   const [form, setForm] = useState({ kind: 'anthropic', customName: '', displayName: '', baseUrl: '', apiVersion: '', apiKey: '' })
+  // With gateway groups (ADR-0030), a provider may have another
+  // configuration, for other groups; null: every group.
+  const [where, setWhere] = useState(null)
+  const [another, setAnother] = useState(false)
   const [error, setError]   = useState('')
   const [saving, setSaving] = useState(false)
   const [test, setTest]     = useState(null)
@@ -113,7 +118,10 @@ function AddModal({ presets, existing, onClose, onSaved }) {
   const preset   = presets.find(p => p.id === form.kind)
   const provider = custom ? `custom-${form.customName.trim().toLowerCase()}` : form.kind
   const needsUrl = custom || !preset?.base
-  const replaces = existing.find(p => p.provider === provider)
+  const already  = existing.filter(p => p.provider === provider)
+  const canAdd   = groups.length > 1
+  const adding   = already.length > 0 && (another || already.length > 1)
+  const replaces = !adding && already[0]
   const testable = !custom && preset?.testable && !form.baseUrl
 
   function payload() {
@@ -123,6 +131,8 @@ function AddModal({ presets, existing, onClose, onSaved }) {
       base_url: form.baseUrl || undefined,
       api_key: form.apiKey || undefined,
       ...(form.kind === 'azure' ? { extra_config: { api_version: form.apiVersion } } : {}),
+      ...(canAdd ? { gateway_groups: where } : {}),
+      ...(adding ? { add: true } : {}),
     }
   }
 
@@ -185,6 +195,22 @@ function AddModal({ presets, existing, onClose, onSaved }) {
           <Input type="password" autoComplete="off" value={form.apiKey} onChange={e => set('apiKey', e.target.value)} />
         </Field>
 
+        {already.length > 0 && canAdd && (
+          <div className="space-y-1.5 text-sm text-default">
+            {already.length === 1 && (
+              <label className="flex items-center gap-2">
+                <input type="radio" name="provider-mode" checked={!another} onChange={() => setAnother(false)} />
+                {L('Reemplazar {name}', { name: already[0].display_name })}
+              </label>
+            )}
+            <label className="flex items-center gap-2">
+              <input type="radio" name="provider-mode" checked={adding} onChange={() => setAnother(true)} data-testid="provider-add-another" />
+              {L('Agregar otra configuración, para otros grupos de gateways')}
+            </label>
+          </div>
+        )}
+        <GatewayGroupsPicker groups={groups} value={where} onChange={setWhere}
+          hint={adding ? L('Cada grupo usa una sola configuración por proveedor: elige grupos donde las otras no estén.') : null} />
         {replaces && (
           <p className="text-xs text-warn bg-warn-light rounded-lg px-3 py-2">{L('Ya hay una configuración de {provider_label}: guardar la reemplaza (los gateways usan una por proveedor).', { provider_label: replaces.provider_label })}</p>
         )}
@@ -194,7 +220,7 @@ function AddModal({ presets, existing, onClose, onSaved }) {
         <div className="flex flex-wrap justify-end gap-2 pt-1">
           {testable && <Btn variant="secondary" onClick={runTest} disabled={!form.apiKey}>{L('Probar conexión')}</Btn>}
           <Btn variant="secondary" onClick={onClose}>{L('Cancelar')}</Btn>
-          <Btn onClick={save} disabled={saving || (custom && !form.customName.trim())}>
+          <Btn onClick={save} disabled={saving || (custom && !form.customName.trim()) || (where != null && !where.length)}>
             {saving ? L('Guardando…') : replaces ? L('Reemplazar') : L('Guardar')}
           </Btn>
         </div>
@@ -204,7 +230,8 @@ function AddModal({ presets, existing, onClose, onSaved }) {
 }
 
 // ── Edit name, address, credential ─────────────────────────────────────────
-function EditModal({ provider, onClose, onSaved }) {
+function EditModal({ provider, groups, onClose, onSaved }) {
+  const [where, setWhere] = useState(provider.gateway_groups ?? null)
   const [form, setForm] = useState({
     displayName: provider.display_name, baseUrl: provider.base_url ?? '',
     apiVersion: provider.extra_config?.api_version ?? '', apiKey: '',
@@ -221,6 +248,7 @@ function EditModal({ provider, onClose, onSaved }) {
       body.extra_config = { api_version: form.apiVersion }
     }
     if (form.apiKey) body.api_key = form.apiKey
+    if (JSON.stringify(where) !== JSON.stringify(provider.gateway_groups ?? null)) body.gateway_groups = where
     if (!Object.keys(body).length) return onClose()
     setSaving(true); setError('')
     const { ok, data } = await send(`${API}?id=${provider.id}`, 'PATCH', body)
@@ -243,13 +271,14 @@ function EditModal({ provider, onClose, onSaved }) {
             <Input value={form.apiVersion} onChange={e => set('apiVersion', e.target.value)} />
           </Field>
         )}
+        <GatewayGroupsPicker groups={groups} value={where} onChange={setWhere} />
         <Field label={L('Reemplazar la API key')} hint={provider.api_key_hint ? L('Actual: {api_key_hint}. Vacío = no cambia.', { api_key_hint: provider.api_key_hint }) : L('Vacío = no cambia.')}>
           <Input type="password" autoComplete="off" value={form.apiKey} onChange={e => set('apiKey', e.target.value)} />
         </Field>
         {error && <p className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <Btn variant="secondary" onClick={onClose}>{L('Cancelar')}</Btn>
-          <Btn onClick={save} disabled={saving}>{saving ? L('Guardando…') : L('Guardar y publicar a gateways')}</Btn>
+          <Btn onClick={save} disabled={saving || (where != null && !where.length)}>{saving ? L('Guardando…') : L('Guardar y publicar a gateways')}</Btn>
         </div>
       </div>
     </Modal>
@@ -268,17 +297,19 @@ export default function ProvidersPage() {
   const [catalog, setCatalog]     = useState([])
   const [policies, setPolicies]   = useState([])
   const [interval, setInterval_]  = useState(30)
+  const [groups, setGroups]       = useState([])
 
   const load = useCallback(async () => {
     const res = await fetch(API)
     const data = await res.json().catch(() => ({}))
     if (!res.ok) { setError(data.message ?? L('No se pudieron cargar los proveedores.')); setLoading(false); return }
     setProviders(data.providers); setPresets(data.presets); setInterval_(data.sync_interval_s ?? 30); setLoading(false)
-    const [m, pol] = await Promise.all([
+    const [m, pol, g] = await Promise.all([
       fetch('/api/models').then(r => (r.ok ? r.json() : [])).catch(() => []),
       fetch('/api/policies').then(r => (r.ok ? r.json() : [])).catch(() => []),
+      fetch('/api/gateway-groups').then(r => (r.ok ? r.json() : null)).catch(() => null),
     ])
-    setCatalog(Array.isArray(m) ? m : []); setPolicies(Array.isArray(pol) ? pol : [])
+    setCatalog(Array.isArray(m) ? m : []); setPolicies(Array.isArray(pol) ? pol : []); setGroups(g?.groups ?? [])
   }, [])
 
   // A provider's models: in the catalog (with a list price), listed by the
@@ -346,6 +377,7 @@ export default function ProvidersPage() {
                 <th className="px-4 py-3 font-semibold">{L('Credencial')}</th>
                 <th className="px-4 py-3 font-semibold">{L('Dirección')}</th>
                 <th className="px-4 py-3 font-semibold">{L('Modelos')}</th>
+                {groups.length > 1 && <th className="px-4 py-3 font-semibold">{L('Grupos')}</th>}
                 <th className="px-4 py-3 font-semibold">{L('Estado')}</th>
                 <th className="px-5 py-3"><span className="sr-only">{L('Acciones')}</span></th>
               </tr>
@@ -383,6 +415,9 @@ export default function ProvidersPage() {
                       )
                     })()}
                   </td>
+                  {groups.length > 1 && (
+                    <td className="px-4 py-3.5 text-xs text-muted" data-testid="provider-groups">{groupNames(p.gateway_groups, groups)}</td>
+                  )}
                   <td className="px-4 py-3.5">
                     <span className={`text-xs font-semibold ${p.enabled ? 'text-ok' : 'text-subtle'}`}>
                       {p.enabled ? L('● Habilitado') : L('○ Deshabilitado')}
@@ -414,8 +449,8 @@ export default function ProvidersPage() {
         {L('Los clientes eligen el proveedor con')} <code>{L('"model": "proveedor/modelo"')}</code>{L(', por ejemplo')} <code>anthropic/claude-haiku-4-5</code>{L('. Con un solo proveedor configurado, el nombre del modelo alcanza.')}
       </p>
 
-      {modal?.add && <AddModal presets={presets} existing={providers} onClose={() => setModal(null)} onSaved={done} />}
-      {modal?.edit && <EditModal provider={modal.edit} onClose={() => setModal(null)} onSaved={done} />}
+      {modal?.add && <AddModal presets={presets} existing={providers} groups={groups} onClose={() => setModal(null)} onSaved={done} />}
+      {modal?.edit && <EditModal provider={modal.edit} groups={groups} onClose={() => setModal(null)} onSaved={done} />}
     </div>
   )
 }

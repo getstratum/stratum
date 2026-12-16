@@ -20,6 +20,7 @@ import { secretHint } from '../../../../lib/secrets.js'
 import { serverFields } from '../../../../lib/mcp.js'
 import { resyncPeople } from '../../../../lib/sync.js'
 import { COLUMNS, encrypt } from '../route.js'
+import { readGroupList } from '../../../../lib/gateway-groups.js'
 import { L } from '../../../../lib/i18n.js'
 
 const idOf = (params) => {
@@ -33,8 +34,10 @@ export const PATCH = route('providers.manage', async (req, { session, db, params
   if (body.name !== undefined) throw badRequest(L('El nombre no cambia: lo usan los agentes y las políticas. Crea otro servidor.'))
   const detach = body.detach === true
   if (body.detach !== undefined && typeof body.detach !== 'boolean') throw badRequest(L('detach tiene que ser true o false.'))
-  const { detach: _, ...fields } = body
+  const { detach: _, gatewayGroups, ...fields } = body
   const f = serverFields(fields)
+  // Where it is available (ADR-0030); null: every group.
+  const groups = gatewayGroups === undefined ? undefined : await readGroupList(db, session.orgId, gatewayGroups)
   const { rows: [now] } = await db.query(
     `SELECT auth_kind, auth_header, secret_hint, github_app_id, github_installation_id, google_scopes, person_scopes, enabled,
             connector_id, connector_app
@@ -77,6 +80,7 @@ export const PATCH = route('providers.manage', async (req, { session, db, params
   if ('url' in f) put('url', f.url)
   if ('enabled' in f) put('enabled', f.enabled)
   if ('alwaysOn' in f) put('always_on', f.alwaysOn)
+  if (groups !== undefined) { values.push(groups); sets.push(`gateway_groups = $${values.length}::uuid[]`) }
   if (kind !== 'github_app' && (f.githubAppId || f.githubInstallationId || f.privateKey)) {
     throw badRequest(L('La clave privada es de una GitHub App: authKind github_app.'))
   }
@@ -142,7 +146,8 @@ export const PATCH = route('providers.manage', async (req, { session, db, params
   await audit(db, { req, session, action: 'mcp_server.update', targetType: 'mcp_server', targetId: row.name,
     details: { ...details, ...('secret' in f ? { secret: secret ? 'changed' : 'removed' } : {}), ...(privateKey ? { key: privateKeyHint } : {}),
       ...(googleKey ? { key: googleKeyHint, serviceAccount: googleClientEmail } : {}),
-      ...(detach && now.connector_id ? { detachedFrom: now.connector_id } : {}) } })
+      ...(detach && now.connector_id ? { detachedFrom: now.connector_id } : {}),
+      ...(groups !== undefined ? { gatewayGroups: groups } : {}) } })
   return json({ server: row })
 })
 

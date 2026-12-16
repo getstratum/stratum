@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 import { route, json, badRequest, isUuid } from '../../../lib/route.js'
 import { parseDateRange, logsScope } from '../../../lib/usage.js'
+import { GENERAL } from '../../../lib/gateway-groups.js'
 import { L } from '../../../lib/i18n.js'
 
 // Each row's time to the microsecond, for the API v1's cursor.
@@ -23,6 +24,12 @@ export const GET = route('logs.read', async (req, { session, db }) => {
     add('r.team_id = ?', team)
   }
   if (sp.get('provider')) add('r.provider = ?', sp.get('provider'))
+  // The gateway group of the gateway that served it (ADR-0030), as it is now.
+  const group = sp.get('gateway_group')
+  if (group) {
+    if (!isUuid(group)) throw badRequest(L('Grupo de gateways inválido.'))
+    add(`COALESCE(gi.gateway_group_id, '${GENERAL}'::uuid) = ?::uuid`, group)
+  }
   if (sp.get('model')) add('r.model_id ILIKE ?', `%${sp.get('model').replace(/[\\%_]/g, '\\$&')}%`)
   if (sp.get('status') === 'success') conditions.push('r.status_code < 400')
   if (sp.get('status') === 'error') conditions.push('r.status_code >= 400')
@@ -37,6 +44,9 @@ export const GET = route('logs.read', async (req, { session, db }) => {
     conditions.push(`(r.created_at, r.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`)
   }
 
+  // How General is called in this language (it has no row).
+  params.push(L('General'))
+  const generalName = `$${params.length}`
   const limit = Math.min(Math.max(parseInt(sp.get('limit') ?? '100', 10) || 100, 1), 1000)
   params.push(limit)
 
@@ -48,11 +58,15 @@ export const GET = route('logs.read', async (req, { session, db }) => {
            r.trace_id, r.status_code, r.error_message, r.labels, r.pii_types, r.images, r.audio_seconds, r.is_stream,
            t.name  AS team_name,
            u.email AS user_email,
-           a.name  AS agent_name${sp.get('cursor') === '1' ? CURSOR_AT : ''}
+           a.name  AS agent_name,
+           gi.name AS gateway_name,
+           COALESCE(gg.name, CASE WHEN gi.id IS NOT NULL THEN ${generalName}::text END) AS gateway_group_name${sp.get('cursor') === '1' ? CURSOR_AT : ''}
       FROM request_logs r
       LEFT JOIN teams  t ON t.id = r.team_id  AND t.org_id = r.org_id
       LEFT JOIN users  u ON u.id = r.user_id  AND u.org_id = r.org_id
       LEFT JOIN agents a ON a.id = r.agent_id AND a.org_id = r.org_id
+      LEFT JOIN data_plane_instances gi ON gi.id = r.instance_id AND gi.org_id = r.org_id
+      LEFT JOIN gateway_groups gg ON gg.id = gi.gateway_group_id
      WHERE ${conditions.join(' AND ')}
      ORDER BY r.created_at DESC, r.id DESC
      LIMIT $${params.length}

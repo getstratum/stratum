@@ -33,6 +33,7 @@ function buildQuery(filters) {
   if (filters.range.to)             p.set('to',       filters.range.to)
   if (filters.team)                 p.set('team',     filters.team)
   if (filters.provider)             p.set('provider', filters.provider)
+  if (filters.group)                p.set('gateway_group', filters.group)
   if (filters.model)                p.set('model',    filters.model)
   if (filters.status)               p.set('status',   filters.status)
   p.set('limit', filters.limit)
@@ -43,12 +44,14 @@ export default function LogsPage() {
   const [logs,      setLogs]      = useState([])
   const [teams,     setTeams]     = useState([])
   const [providers, setProviders] = useState([])
+  const [groups,    setGroups]    = useState([])
   const [loading,   setLoading]   = useState(true)
 
   const [filters, setFilters] = useState({
     range:    defaultPeriod(),
     team:     '',
     provider: '',
+    group:    '',
     model:    '',
     status:   '',
     limit:    100,
@@ -78,6 +81,9 @@ export default function LogsPage() {
   // Load filter options once
   useEffect(() => {
     fetch('/api/teams').then(r => (r.ok ? r.json() : [])).then(setTeams)
+    // Gateway groups (ADR-0030), for whoever may read them; with only
+    // General there is nothing to filter.
+    fetch('/api/gateway-groups').then(r => (r.ok ? r.json() : null)).then(g => setGroups(g?.groups ?? [])).catch(() => {})
     // Provider names as requests record them; every role that reads logs
     // can filter by them, without reading the organization's configuration.
     setProviders(ps => [...PROVIDER_FILTER, ...ps.filter(p => !PROVIDER_FILTER.some(q => q.slug === p.slug))])
@@ -96,7 +102,7 @@ export default function LogsPage() {
     downloadCSV(csv, `stratum-logs-${ts}.csv`)
   }
 
-  const hasFilters = filters.team || filters.provider || filters.model || filters.status
+  const hasFilters = filters.team || filters.provider || filters.group || filters.model || filters.status
 
   return (
     <div className="px-4 py-6 md:px-10 md:py-8 max-w-screen-xl space-y-5">
@@ -155,6 +161,21 @@ export default function LogsPage() {
             </select>
           </div>
 
+          {/* Gateway group (ADR-0030) */}
+          {groups.length > 1 && (
+            <div className="flex-1 min-w-36">
+              <label className="block text-xs text-muted mb-1.5 font-medium">{L('Grupo de gateways')}</label>
+              <select aria-label={L('Grupo de gateways')} data-testid="logs-gateway-group"
+                value={filters.group}
+                onChange={e => setFilter('group', e.target.value)}
+                className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-raised text-default focus:outline-none focus:border-accent-text focus:ring-1 focus:ring-accent-text/20"
+              >
+                <option value="">{L('Todos los grupos')}</option>
+                {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </select>
+            </div>
+          )}
+
           {/* Model */}
           <div className="flex-1 min-w-36">
             <label className="block text-xs text-muted mb-1.5 font-medium">{L('Modelo')}</label>
@@ -196,7 +217,7 @@ export default function LogsPage() {
           {hasFilters && (
             <button
               onClick={() => {
-                setFilters(f => ({ ...f, team: '', provider: '', model: '', status: '' }))
+                setFilters(f => ({ ...f, team: '', provider: '', group: '', model: '', status: '' }))
                 setModelInput('')
               }}
               className="text-xs text-muted hover:text-err transition-colors pb-0.5"

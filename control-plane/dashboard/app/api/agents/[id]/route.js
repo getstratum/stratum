@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
-import { route, readJson, json, badRequest, notFound, idParam, assertTeamInScope } from '../../../../lib/route.js'
+import { route, readJson, json, badRequest, notFound, forbidden, idParam, assertTeamInScope, holdsForOrg } from '../../../../lib/route.js'
+import { readGroup } from '../../../../lib/gateway-groups.js'
 import { newApiKey, AGENT_COLUMNS, fixedModel, fixedModelProvider, delegatesFlag } from '../../../../lib/users.js'
 import { assertAliasExists, PREFIX as ALIAS_PREFIX } from '../../../../lib/model-aliases.js'
 import { audit } from '../../../../lib/audit.js'
@@ -42,6 +43,13 @@ export const PATCH = route('keys.manage', async (req, { session, db, params }) =
   // A fixed model can be a model alias (provider "stratum", ADR-0015).
   if (fixedModelProvider(body.defaultProvider ?? null) === ALIAS_PREFIX) await assertAliasExists(db, session.orgId, fixedModel(body.defaultModel ?? null))
   if (body.delegates !== undefined) set('delegates', delegatesFlag(body.delegates, session))
+  // The gateway group its key goes to (ADR-0030): whoever manages gateways.
+  let group
+  if (body.gatewayGroupId !== undefined) {
+    if (!holdsForOrg(session, 'gateways.manage')) throw forbidden(L('Solo Owner o Admin pueden cambiar el grupo de gateways de un agente.'))
+    group = await readGroup(db, session.orgId, body.gatewayGroupId)
+    set('gateway_group_id', group)
+  }
   if (!fields.length) throw badRequest(L('Nada para actualizar.'))
 
   values.push(agent.id, session.orgId)
@@ -55,6 +63,7 @@ export const PATCH = route('keys.manage', async (req, { session, db, params }) =
     details: {
       name: agent.name, changed: Object.keys(body).filter(k => body[k] !== undefined),
       ...(body.delegates !== undefined ? { delegates: body.delegates } : {}),
+      ...(body.gatewayGroupId !== undefined ? { gatewayGroupId: group } : {}),
     },
   })
   const { rows } = await db.query(

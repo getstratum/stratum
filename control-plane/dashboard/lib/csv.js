@@ -52,6 +52,9 @@ export const LOG_COLUMNS = [
   // Where it came from, as the gateway saw it.
   { key: 'client_ip',    label: 'Client IP' },
   { key: 'user_agent',   label: 'User agent' },
+  // The gateway that served it, and its group (ADR-0030) as it is now.
+  { key: 'gateway_name',       label: 'Gateway' },
+  { key: 'gateway_group_name', label: 'Gateway group' },
   // Empty: the model has no price (not a cost of 0).
   { key: 'cost_usd',     label: 'Cost USD',      format: v => (v == null ? '' : parseFloat(v).toFixed(8)) },
   { key: 'latency_ms',   label: 'Latency ms' },
