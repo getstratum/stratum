@@ -38,6 +38,13 @@ controlPlane:
   allowHTTP: false
   syncInterval: 30s
   fullResyncInterval: 10m
+  # Mutual TLS (ADR-0029): a kubernetes.io/tls Secret (tls.crt, tls.key)
+  # with the certificate the gateway presents to the control plane, from
+  # cert-manager or your own CA. A renewed Secret is read without a restart.
+  clientCertSecret: ""
+  # A ConfigMap with ca.crt: the roots trusted for the control plane
+  # instead of the system's, for a console behind a private CA.
+  caConfigMap: ""
 
 static:
   # Standalone mode: the sync-format JSON configuration, inline.

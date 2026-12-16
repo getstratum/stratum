@@ -96,6 +96,24 @@ The gateway trusts only the CAs in that file, reads it at start (restart the
 pods after a CA rotation), and connects to an IP address only if the
 certificate names that IP. deploy/gcp does this with Memorystore.
 
+### Mutual TLS to the control plane
+
+When the console's way in for gateways asks for a client certificate
+(ADR-0029; [docs/deploy/gateway-vm.md](../../docs/deploy/gateway-vm.md) has
+the console's side), put the gateway's in a `kubernetes.io/tls` Secret,
+from cert-manager or your own CA, and, for a console behind a private CA,
+that CA in a ConfigMap:
+
+```sh
+kubectl -n stratum create secret tls stratum-gateway-cp-tls --cert=gateway.crt --key=gateway.key
+kubectl -n stratum create configmap stratum-cp-ca --from-file=ca.crt=console-ca.pem   # only for a private CA
+helm upgrade stratum oci://ghcr.io/getstratum/charts/stratum-gateway -n stratum --reuse-values \
+  --set controlPlane.clientCertSecret=stratum-gateway-cp-tls --set controlPlane.caConfigMap=stratum-cp-ca
+```
+
+A renewed Secret reaches the pods and is presented without a restart. Alert
+on `stratum_cp_client_cert_expiry_timestamp_seconds`.
+
 ## Metrics
 
 `/metrics` on the admin port (`metrics.port`, a Service of its own;

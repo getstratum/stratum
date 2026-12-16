@@ -325,6 +325,8 @@ See [Traces](docs/architecture/traces.md) and [ADR-0013](docs/adr/0013-traces.md
 |---|---|---|
 | `STRATUM_CP_URL` | | Control plane URL (control plane mode). Must be https unless `STRATUM_CP_ALLOW_HTTP=true`. |
 | `STRATUM_SYNC_TOKEN`, `STRATUM_INSTANCE_ID` | | Issued when you register the gateway in the control plane. |
+| `STRATUM_CP_CLIENT_CERT` / `STRATUM_CP_CLIENT_KEY` | | Control plane mode: a certificate and its key (PEM files) the gateway presents to the control plane, for a way in that asks for one (mutual TLS, ADR-0029). Read again when the files change, so a renewal needs no restart. |
+| `STRATUM_CP_CA_FILE` | | Control plane mode: the CAs trusted for the control plane's certificate *instead of* the system roots (a console behind a private CA). |
 | `STRATUM_CONFIG_FILE` | | Standalone mode: path to the configuration file. |
 | `STRATUM_SNAPSHOT_KEY` | | 64 hex chars. Enables the encrypted snapshot on disk and, with `STRATUM_VALKEY_URL`, its shared copy in Valkey, so the gateway can start while the control plane is unreachable. |
 | `STRATUM_SNAPSHOT_PATH` | `/var/lib/stratum/snapshot.bin` | Where the snapshot is stored. |
