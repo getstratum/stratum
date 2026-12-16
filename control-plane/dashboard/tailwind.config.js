@@ -1,6 +1,7 @@
 /** @type {import('tailwindcss').Config} */
-// Console palette (docs: stratum/CONSOLE-UX.md prototype). Pages use these
-// names, never raw colors; the values are in app/tokens.css.
+// The console's look (stratum/REDISENO-BRANDING.md, direction D: Nocturno,
+// sober): Geist, and the colors of app/tokens.css in light and dark. Pages
+// use these names, never raw colors.
 const c = (name) => `rgb(var(--st-${name}) / <alpha-value>)`
 
 module.exports = {
@@ -11,8 +12,8 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['"IBM Plex Sans"', '"Segoe UI"', 'system-ui', 'sans-serif'],
-        mono: ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        sans: ['Geist', '"Segoe UI"', 'system-ui', 'sans-serif'],
+        mono: ['"Geist Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       colors: {
         // Every color is a custom property of app/tokens.css (RGB channels,
@@ -21,7 +22,9 @@ module.exports = {
         app:     c('app'),      // page background
         card:    c('card'),     // cards, dialogs
         raised:  c('raised'),   // hovered rows, inputs at rest
-        nav:     c('nav'),      // sidebar
+        // The side bar: dark in both themes
+        nav: { DEFAULT: c('nav'), hover: c('nav-hover'), text: c('nav-text'), muted: c('nav-muted'), active: c('nav-active') },
+        'on-nav-active': c('on-nav-active'),
 
         border:          c('border'),
         'border-strong': c('border-strong'),
@@ -50,6 +53,8 @@ module.exports = {
         err:   { DEFAULT: c('err'), light: c('err-light'), hover: c('err-hover') },
         warn:  { DEFAULT: c('warn'), light: c('warn-light'), tile: c('warn-tile'), 'tile-border': c('warn-tile-border') },
       },
+      // Rounder than Tailwind's: cards 18px, controls 10px (stratum/REDISENO-BRANDING.md).
+      borderRadius: { sm: '6px', DEFAULT: '6px', md: '10px', lg: '12px', xl: '16px', card: '18px', panel: '20px' },
       boxShadow: {
         card: '0 1px 2px 0 rgb(var(--st-shadow) / .04)',
         dropdown: '0 8px 28px rgb(var(--st-shadow) / .12)',

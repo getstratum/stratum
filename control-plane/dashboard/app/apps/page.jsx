@@ -78,7 +78,7 @@ function AppModal({ app, onSave, onClose }) {
         <Field label={L('Direcciones de retorno *')} hint={L('Una por línea, exactas. https, o http en localhost para probar.')}>
           <textarea value={uris} onChange={e => setUris(e.target.value)} rows={3}
             placeholder="https://chat.acme.internal/auth/callback"
-            className="w-full bg-raised border border-border rounded-md px-3 py-2 text-sm font-mono text-strong focus:outline-none focus:ring-2 focus:ring-accent/30" />
+            className="w-full bg-raised border border-border rounded-md px-3 py-2 text-sm font-mono text-strong focus:outline-none focus:ring-2 focus:ring-accent-text/30" />
         </Field>
         <label className="flex items-start gap-2.5 text-sm text-default">
           <input type="checkbox" className="mt-0.5 h-4 w-4" checked={requireMfa} onChange={e => setRequireMfa(e.target.checked)} />
@@ -165,7 +165,7 @@ export default function AppsPage() {
     load()
   }
 
-  const action = 'min-h-[36px] px-2.5 rounded-md text-[13px] text-accent hover:bg-accent-light'
+  const action = 'min-h-[36px] px-2.5 rounded-md text-[13px] text-accent-text hover:bg-accent-light'
 
   return (
     <div className="px-4 py-6 md:px-10 md:py-8 max-w-screen-xl space-y-6">
@@ -180,18 +180,18 @@ export default function AppsPage() {
       </div>
 
       {data && !data.issuer && (
-        <p role="status" className="text-sm text-warn bg-warn-light rounded-[10px] px-4 py-3">
+        <p role="status" className="text-sm text-warn bg-warn-light rounded-card px-4 py-3">
           {L('El ingreso a aplicaciones está apagado: define')} <code className="font-mono">STRATUM_CONSOLE_URL</code> {L('con la dirección pública de la consola (https).')}
         </p>
       )}
       {data?.issuer && (
-        <div className="bg-card border border-border rounded-[10px] px-5 py-4 text-sm">
+        <div className="bg-card border border-border rounded-card px-5 py-4 text-sm">
           <span className="text-muted">{L('Configuración para las aplicaciones (discovery):')} </span>
           <code className="font-mono text-strong break-all select-all">{data.discovery}</code>
         </div>
       )}
 
-      <div className="bg-card border border-border rounded-[10px] divide-y divide-border">
+      <div className="bg-card border border-border rounded-card divide-y divide-border">
         {!data ? (
           <p className="px-5 py-8 text-sm text-muted">{L('Cargando…')}</p>
         ) : data.apps.length === 0 ? (

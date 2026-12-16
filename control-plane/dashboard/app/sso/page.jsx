@@ -90,11 +90,11 @@ export default function SsoPage() {
       </div>
 
       {!data.callbackUrl ? (
-        <p role="status" className="text-sm text-warn bg-warn-light rounded-[10px] px-4 py-3">
+        <p role="status" className="text-sm text-warn bg-warn-light rounded-card px-4 py-3">
           {L('Falta la dirección pública de la consola: define')} <code className="font-mono">STRATUM_CONSOLE_URL</code> {L('(https).')}
         </p>
       ) : (
-        <div className="bg-card border border-border rounded-[10px] px-5 py-4 text-sm space-y-1">
+        <div className="bg-card border border-border rounded-card px-5 py-4 text-sm space-y-1">
           <div className="text-muted">{L('Dirección de retorno, para registrar en el proveedor:')}</div>
           <code className="font-mono text-strong break-all select-all" data-testid="sso-callback">{data.callbackUrl}</code>
         </div>
@@ -110,13 +110,13 @@ export default function SsoPage() {
       )}
 
       {connectors.map(c => (
-        <p key={c.id} className="text-sm bg-accent-light rounded-[10px] px-4 py-3" data-testid="sso-connector">
+        <p key={c.id} className="text-sm bg-accent-light rounded-card px-4 py-3" data-testid="sso-connector">
           {L('Con este proveedor puedes instalar {name}: sus aplicaciones (correo, agenda, archivos…) quedan listas con la cuenta de cada persona.', { name: c.name })}{' '}
-          <Link href="/mcp" className="text-accent underline underline-offset-2">{L('Instalarlo en Herramientas MCP')}</Link>
+          <Link href="/mcp" className="text-accent-text underline underline-offset-2">{L('Instalarlo en Herramientas MCP')}</Link>
         </p>
       ))}
 
-      <fieldset disabled={!canManage || saving} className="bg-card border border-border rounded-[10px] p-5 space-y-4">
+      <fieldset disabled={!canManage || saving} className="bg-card border border-border rounded-card p-5 space-y-4">
         <Field label={L('Proveedor')}>
           <select value={form.kind} onChange={e => set('kind', e.target.value)}
             className="w-full h-10 bg-raised border border-border rounded-md px-3 text-sm text-strong">
@@ -158,7 +158,7 @@ export default function SsoPage() {
             className="w-full bg-raised border border-border rounded-md px-3 py-2 text-xs font-mono text-strong"
             placeholder="https://www.googleapis.com/auth/gmail.readonly" />
           {isGoogleIssuer(form) && (
-            <button type="button" className="mt-1.5 text-xs text-accent hover:underline" data-testid="sso-google-scopes"
+            <button type="button" className="mt-1.5 text-xs text-accent-text hover:underline" data-testid="sso-google-scopes"
               onClick={() => set('dataScopes', ALL_GOOGLE.join('\n'))}>
               {L('Proponer los de Google Workspace (Gmail, Drive, Calendar, Docs, Sheets, Slides, Tasks)')}
             </button>

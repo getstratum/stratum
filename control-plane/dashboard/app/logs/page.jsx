@@ -126,7 +126,7 @@ export default function LogsPage() {
       </div>
 
       {/* Filter bar */}
-      <div className="bg-card border border-border rounded-[10px] p-4">
+      <div className="bg-card border border-border rounded-card p-4">
         <div className="flex flex-wrap gap-3 items-end">
 
           {/* Team */}
@@ -135,7 +135,7 @@ export default function LogsPage() {
             <select aria-label={L('Equipo')}
               value={filters.team}
               onChange={e => setFilter('team', e.target.value)}
-              className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-raised text-default focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/20"
+              className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-raised text-default focus:outline-none focus:border-accent-text focus:ring-1 focus:ring-accent-text/20"
             >
               <option value="">{L('Todos los equipos')}</option>
               {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -148,7 +148,7 @@ export default function LogsPage() {
             <select aria-label={L('Proveedor')}
               value={filters.provider}
               onChange={e => setFilter('provider', e.target.value)}
-              className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-raised text-default focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/20"
+              className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-raised text-default focus:outline-none focus:border-accent-text focus:ring-1 focus:ring-accent-text/20"
             >
               <option value="">{L('Todos los proveedores')}</option>
               {providers.map(p => <option key={p.slug} value={p.slug}>{p.label}</option>)}
@@ -164,7 +164,7 @@ export default function LogsPage() {
               placeholder={L('Buscar modelo…')}
               value={modelInput}
               onChange={e => handleModelInput(e.target.value)}
-              className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-raised text-default focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/20 placeholder-subtle"
+              className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-raised text-default focus:outline-none focus:border-accent-text focus:ring-1 focus:ring-accent-text/20 placeholder-subtle"
             />
           </div>
 
@@ -174,7 +174,7 @@ export default function LogsPage() {
             <select aria-label={L('Estado')}
               value={filters.status}
               onChange={e => setFilter('status', e.target.value)}
-              className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-raised text-default focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/20"
+              className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-raised text-default focus:outline-none focus:border-accent-text focus:ring-1 focus:ring-accent-text/20"
             >
               {STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
@@ -186,7 +186,7 @@ export default function LogsPage() {
             <select aria-label={L('Mostrar')}
               value={filters.limit}
               onChange={e => setFilter('limit', parseInt(e.target.value))}
-              className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-raised text-default focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/20"
+              className="w-full text-sm border border-border rounded-lg px-3 py-2 bg-raised text-default focus:outline-none focus:border-accent-text focus:ring-1 focus:ring-accent-text/20"
             >
               {LIMIT_OPTIONS.map(n => <option key={n} value={n}>{L('{n} filas', { n })}</option>)}
             </select>

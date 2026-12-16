@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import PasswordInput from '../../components/PasswordInput'
 import { L, LANGUAGE_NAMES, currentLocale } from '../../lib/i18n.js'
 
-const input = 'w-full bg-raised border border-border rounded-lg px-3.5 py-2.5 text-sm text-strong focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent'
+const input = 'w-full bg-raised border border-border rounded-lg px-3.5 py-2.5 text-sm text-strong focus:outline-none focus:ring-2 focus:ring-accent-text/30 focus:border-accent-text'
 const label = 'block text-xs font-semibold text-muted mb-1.5'
 const primary = 'bg-ink hover:bg-ink-hover disabled:opacity-40 text-on-ink font-semibold rounded-lg py-2.5 px-4 text-sm'
 const secondary = 'bg-card border border-border text-default hover:bg-raised disabled:opacity-40 font-semibold rounded-lg py-2.5 px-4 text-sm'

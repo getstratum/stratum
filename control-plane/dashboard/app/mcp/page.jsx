@@ -153,7 +153,7 @@ function ServerModal({ server, onClose, onSaved }) {
             <p className="text-default">{L('Lo maneja el conector {connector}: su dirección, la cuenta de cada persona como credencial y sus scopes vienen de él y se actualizan con tu aprobación.', { connector: server.connector_id })}</p>
             <p className="font-mono text-muted break-all">{server.url}</p>
             <p className="text-muted">{L('Si escribes una descripción, queda la tuya; vacía, vuelve la del conector.')}</p>
-            <button type="button" className="text-accent underline underline-offset-2" disabled={saving} onClick={detach} data-testid="mcp-detach">
+            <button type="button" className="text-accent-text underline underline-offset-2" disabled={saving} onClick={detach} data-testid="mcp-detach">
               {L('Desvincular: pasa a ser un servidor común, como está, y deja de actualizarse')}
             </button>
           </div>
@@ -175,11 +175,11 @@ function ServerModal({ server, onClose, onSaved }) {
             <p className="text-xs text-muted">{L('Cada persona usa su propia cuenta: al entrar con el SSO de la organización, el proveedor le pide permiso para sus datos una sola vez, y el gateway usa ese permiso en su nombre. Sirve con Gmail de cualquier cuenta, sin delegación de todo el dominio. Los scopes tienen que estar también en Ingreso con SSO → Pedir también acceso a los datos de la persona. Un agente sin persona no lo usa. Necesita gateways 1.4.')}</p>
             <Field label={L('Scopes')} hint={L('Uno por línea: los que necesita este servidor. Quien entró antes de que se pidieran vuelve a entrar para darlos.')}>
               <textarea id="mcp-person-scopes" rows={4} spellCheck={false}
-                className="w-full bg-card border border-border-strong rounded-md px-3 py-2 font-mono text-xs text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
+                className="w-full bg-card border border-border-strong rounded-md px-3 py-2 font-mono text-xs text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent-text/30 focus:border-accent-text"
                 value={form.personScopes} onChange={e => set('personScopes', e.target.value)} placeholder="https://www.googleapis.com/auth/gmail.readonly" />
             </Field>
             {proposed && form.personScopes.trim() !== proposed.join('\n') && (
-              <button type="button" className="text-xs text-accent hover:underline" data-testid="mcp-person-propose"
+              <button type="button" className="text-xs text-accent-text hover:underline" data-testid="mcp-person-propose"
                 onClick={() => setForm(f => ({ ...f, personScopes: proposed.join('\n') }))}>
                 {L('Usar los scopes que pide este servidor de Google')}
               </button>
@@ -198,16 +198,16 @@ function ServerModal({ server, onClose, onSaved }) {
               ? L('Guardada: {email} ({secret_hint}). Vacío: queda la guardada.', { email: server.google_client_email, secret_hint: server.secret_hint })
               : L('El archivo JSON que descargaste de Google Cloud (IAM → Cuentas de servicio → Claves), completo. Se guarda cifrada.')}>
               <textarea id="mcp-google-key" rows={4} autoComplete="off" spellCheck={false}
-                className="w-full bg-card border border-border-strong rounded-md px-3 py-2 font-mono text-xs text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
+                className="w-full bg-card border border-border-strong rounded-md px-3 py-2 font-mono text-xs text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent-text/30 focus:border-accent-text"
                 value={form.googleKey} onChange={e => set('googleKey', e.target.value)} placeholder='{"type": "service_account", …}' />
             </Field>
             <Field label={L('Scopes')} hint={L('Uno por línea: los mismos que delegaste a la cuenta de servicio. Si falta uno, Google rechaza el token.')}>
               <textarea id="mcp-google-scopes" rows={4} spellCheck={false}
-                className="w-full bg-card border border-border-strong rounded-md px-3 py-2 font-mono text-xs text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
+                className="w-full bg-card border border-border-strong rounded-md px-3 py-2 font-mono text-xs text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent-text/30 focus:border-accent-text"
                 value={form.googleScopes} onChange={e => set('googleScopes', e.target.value)} placeholder="https://www.googleapis.com/auth/gmail.readonly" />
             </Field>
             {proposed && form.googleScopes.trim() !== proposed.join('\n') && (
-              <button type="button" className="text-xs text-accent hover:underline" data-testid="mcp-google-propose"
+              <button type="button" className="text-xs text-accent-text hover:underline" data-testid="mcp-google-propose"
                 onClick={() => setForm(f => ({ ...f, googleScopes: proposed.join('\n') }))}>
                 {L('Usar los scopes que pide este servidor de Google')}
               </button>
@@ -231,7 +231,7 @@ function ServerModal({ server, onClose, onSaved }) {
               ? L('Guardada: {secret_hint}. Vacío: queda la guardada.', { secret_hint: server.secret_hint })
               : L('El archivo .pem que descargaste de la App, completo. Se guarda cifrada.')}>
               <textarea id="mcp-gh-key" rows={4} autoComplete="off" spellCheck={false}
-                className="w-full bg-card border border-border-strong rounded-md px-3 py-2 font-mono text-xs text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
+                className="w-full bg-card border border-border-strong rounded-md px-3 py-2 font-mono text-xs text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent-text/30 focus:border-accent-text"
                 value={form.privateKey} onChange={e => set('privateKey', e.target.value)} placeholder="-----BEGIN RSA PRIVATE KEY-----" />
             </Field>
             <Field label={L('API de GitHub')} hint={L('Solo con GitHub Enterprise Server, por ejemplo https://github.acme.com/api/v3. Vacío: github.com.')}>
@@ -255,11 +255,11 @@ function ServerModal({ server, onClose, onSaved }) {
         </>
         )}
         <label className="flex items-center gap-2 text-sm text-default">
-          <input type="checkbox" className="accent-accent" checked={form.enabled} onChange={e => set('enabled', e.target.checked)} />
+          <input type="checkbox" className="accent-accent-text" checked={form.enabled} onChange={e => set('enabled', e.target.checked)} />
           {L('Encendido: los gateways lo sirven')}
         </label>
         <label className="flex items-start gap-2 text-sm text-default">
-          <input type="checkbox" className="accent-accent mt-1" checked={form.alwaysOn} onChange={e => set('alwaysOn', e.target.checked)} data-testid="mcp-always-on" />
+          <input type="checkbox" className="accent-accent-text mt-1" checked={form.alwaysOn} onChange={e => set('alwaysOn', e.target.checked)} data-testid="mcp-always-on" />
           <span>
             {L('Siempre disponible en las aplicaciones')}
             <span className="block text-xs text-muted">{L('El chat del portal lo ofrece sin que la persona lo elija, y el modelo lo abre cuando le piden algo de él (por ejemplo, Gmail al pedir que mande un mail). La política de cada equipo sigue decidiendo si puede usarlo. Necesita gateways 1.3.')}</span>
@@ -313,7 +313,7 @@ export default function McpPage() {
         <div className="space-y-1 max-w-3xl">
           <h1 className="text-[26px] font-semibold text-strong tracking-tight">{L('Herramientas MCP')}</h1>
           <p className="text-sm text-muted">
-            {L('Los servidores MCP que los agentes usan a través del gateway, en')} <code className="font-mono text-default">{L('/mcp/nombre')}</code>{L(', con su propia key de Stratum. La credencial de cada servidor queda aquí: los agentes no la ven. Qué herramientas puede llamar cada equipo lo dice su')} <Link href="/policy" className="text-accent hover:text-accent-hover underline underline-offset-2">{L('política')}</Link>{L('; sin herramientas en la política, ninguna. Cada llamada queda en Requests, también las rechazadas y los intentos de un equipo que no puede usar el servidor.')}
+            {L('Los servidores MCP que los agentes usan a través del gateway, en')} <code className="font-mono text-default">{L('/mcp/nombre')}</code>{L(', con su propia key de Stratum. La credencial de cada servidor queda aquí: los agentes no la ven. Qué herramientas puede llamar cada equipo lo dice su')} <Link href="/policy" className="text-accent-text hover:underline underline underline-offset-2">{L('política')}</Link>{L('; sin herramientas en la política, ninguna. Cada llamada queda en Requests, también las rechazadas y los intentos de un equipo que no puede usar el servidor.')}
           </p>
         </div>
         {canManage && <Btn onClick={() => setEditing({})}>{L('+ Nuevo servidor')}</Btn>}
@@ -322,7 +322,7 @@ export default function McpPage() {
 
       <Connectors canInstall={can('sso.manage')} servers={servers} onChanged={load} />
 
-      <section className="bg-card border border-border rounded-[10px] overflow-x-auto" tabIndex={0} aria-label={L('Servidores MCP')} data-testid="mcp-servers">
+      <section className="bg-card border border-border rounded-card overflow-x-auto" tabIndex={0} aria-label={L('Servidores MCP')} data-testid="mcp-servers">
         {servers === null ? (
           <p className="p-6 text-sm text-muted">{L('Cargando…')}</p>
         ) : servers.length === 0 ? (
@@ -367,7 +367,7 @@ export default function McpPage() {
                                   className={`text-xs font-semibold px-2 py-1 rounded ${s.enabled ? 'text-ok hover:bg-raised' : 'text-subtle hover:bg-raised'}`}>
                             {s.enabled ? L('● Encendido') : L('○ Apagado')}
                           </button>
-                          <button type="button" onClick={() => setEditing(s)} className="text-xs text-accent hover:text-accent-hover px-2 py-1 rounded hover:bg-raised">{L('Editar')}</button>
+                          <button type="button" onClick={() => setEditing(s)} className="text-xs text-accent-text hover:underline px-2 py-1 rounded hover:bg-raised">{L('Editar')}</button>
                           <button type="button" onClick={() => remove(s)} aria-label={L('Borrar {name}', { name: s.name })} className="text-xs text-err px-2 py-1 rounded hover:bg-err-light">{L('Borrar')}</button>
                         </>
                       ) : (

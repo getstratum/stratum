@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Modal, { Btn } from '../../components/Modal'
 import { L } from '../../lib/i18n.js'
 
-const box = 'mt-0.5 h-4 w-4 accent-accent'
+const box = 'mt-0.5 h-4 w-4 accent-accent-text'
 
 async function call(url, init) {
   const res = await fetch(url, init).catch(() => null)
@@ -22,7 +22,7 @@ function Setup({ setup, guide }) {
   if (!setup) return null
   return (
     <details className="text-xs" data-testid="connector-setup">
-      <summary className="cursor-pointer text-accent">{L('Qué hay que hacer en el proveedor')}</summary>
+      <summary className="cursor-pointer text-accent-text">{L('Qué hay que hacer en el proveedor')}</summary>
       <div className="mt-2 space-y-2 text-default">
         <div>
           {L('Dirección de retorno del cliente OAuth (la del ingreso con SSO):')}{' '}
@@ -39,7 +39,7 @@ function Setup({ setup, guide }) {
         {setup.missingScopes.length > 0 && (
           <p className="text-warn">{L('El ingreso con SSO no pide todavía {n} de estos scopes: guarda el ingreso con SSO otra vez o aprueba la actualización.', { n: setup.missingScopes.length })}</p>
         )}
-        {guide && <a href={guide} target="_blank" rel="noreferrer" className="text-accent underline underline-offset-2">{L('La guía completa, paso a paso')}</a>}
+        {guide && <a href={guide} target="_blank" rel="noreferrer" className="text-accent-text underline underline-offset-2">{L('La guía completa, paso a paso')}</a>}
       </div>
     </details>
   )
@@ -150,7 +150,7 @@ export default function Connectors({ canInstall, servers, onChanged }) {
   // Nothing to offer and nobody who could look for it: nothing shown.
   if (!data || (!data.connectors.length && !data.feed?.error && !canInstall)) return null
   return (
-    <section className="bg-card border border-border rounded-[10px] p-5 space-y-4" aria-label={L('Conectores')} data-testid="connectors">
+    <section className="bg-card border border-border rounded-card p-5 space-y-4" aria-label={L('Conectores')} data-testid="connectors">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="space-y-1 max-w-3xl">
           <h2 className="text-base font-semibold text-strong">{L('Conectores')}</h2>
@@ -182,7 +182,7 @@ export default function Connectors({ canInstall, servers, onChanged }) {
               ) : c.ssoMatches ? (
                 <Btn disabled={busy} onClick={() => setInstalling({ c, mode: 'install' })} data-testid={`connector-install-${c.id}`}>{L('Instalar')}</Btn>
               ) : (
-                <span className="text-xs text-muted">{L('Para instalarlo, primero configura el')} <Link href="/sso" className="text-accent underline underline-offset-2">{L('ingreso con SSO')}</Link> {L('con {name}.', { name: c.name })}</span>
+                <span className="text-xs text-muted">{L('Para instalarlo, primero configura el')} <Link href="/sso" className="text-accent-text underline underline-offset-2">{L('ingreso con SSO')}</Link> {L('con {name}.', { name: c.name })}</span>
               ))}
             </div>
             {i?.pending && (
@@ -210,7 +210,7 @@ export default function Connectors({ canInstall, servers, onChanged }) {
             {i?.retiredApps.length > 0 && (
               <p className="text-xs text-warn">
                 {L('El proveedor ya no ofrece: {apps}.', { apps: i.retiredApps.join(', ') })}{' '}
-                {canInstall && <button type="button" className="text-accent underline underline-offset-2" onClick={() => act(c, { action: 'remove', apps: i.retiredApps })}>{L('Quitarlas')}</button>}
+                {canInstall && <button type="button" className="text-accent-text underline underline-offset-2" onClick={() => act(c, { action: 'remove', apps: i.retiredApps })}>{L('Quitarlas')}</button>}
               </p>
             )}
             {i?.newApps.length > 0 && <p className="text-xs text-muted">{L('Hay aplicaciones que todavía no instalaste: {apps}.', { apps: i.newApps.join(', ') })}</p>}

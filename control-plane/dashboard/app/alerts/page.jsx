@@ -149,7 +149,7 @@ const monthOf = d => new Date(d).toISOString().slice(0, 7)
 function AlertRow({ alert, canManage, onToggle, onDelete, onReset, onTest, testing, testResult }) {
   // One message per alert and month (UTC, like the usage it measures).
   const firedThisMonth = alert.last_fired_at && monthOf(alert.last_fired_at) === monthOf(Date.now())
-  const action = 'min-h-[36px] px-2.5 rounded-md text-[13px] text-accent hover:bg-accent-light whitespace-nowrap'
+  const action = 'min-h-[36px] px-2.5 rounded-md text-[13px] text-accent-text hover:bg-accent-light whitespace-nowrap'
 
   return (
     <tr className={!alert.is_active ? 'bg-raised' : ''}>
@@ -283,7 +283,7 @@ export default function AlertsPage() {
       {loading ? (
         <p className="text-sm text-muted">{L('Cargando…')}</p>
       ) : alerts.length === 0 ? (
-        <div className="bg-card border border-border rounded-[10px] px-8 py-14 text-center space-y-1">
+        <div className="bg-card border border-border rounded-card px-8 py-14 text-center space-y-1">
           <div className="text-sm font-medium text-strong">{L('Todavía no hay alertas')}</div>
           <div className="text-sm text-muted">
             {teams.length === 0
@@ -292,7 +292,7 @@ export default function AlertsPage() {
           </div>
         </div>
       ) : (
-        <div className="bg-card border border-border rounded-[10px] overflow-x-auto" tabIndex={0} role="region" aria-label={L('Alertas')}>
+        <div className="bg-card border border-border rounded-card overflow-x-auto" tabIndex={0} role="region" aria-label={L('Alertas')}>
           <table className="stack w-full min-w-[900px]">
             <thead>
               <tr className="text-xs text-muted uppercase tracking-wider bg-raised border-b border-border">
@@ -324,7 +324,7 @@ export default function AlertsPage() {
         </div>
       )}
 
-      <section className="bg-card border border-border rounded-[10px] p-5 space-y-3">
+      <section className="bg-card border border-border rounded-card p-5 space-y-3">
         <h2 className="text-sm font-semibold text-strong">{L('Cómo funcionan')}</h2>
         <div className="grid gap-5 md:grid-cols-3 text-sm text-muted">
           <div className="space-y-1">

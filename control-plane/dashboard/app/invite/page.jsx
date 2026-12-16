@@ -9,8 +9,9 @@ import { useEffect, useState } from 'react'
 import PasswordInput from '../../components/PasswordInput'
 import { L, tr, intlLocale, M } from '../../lib/i18n.js'
 import LanguageSwitch from '../../components/LanguageSwitch'
+import { Logo } from '../../components/Logo.jsx'
 
-const INPUT = 'w-full bg-raised border border-border rounded-lg px-3.5 py-2.5 text-sm text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all disabled:opacity-50'
+const INPUT = 'w-full bg-raised border border-border rounded-lg px-3.5 py-2.5 text-sm text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent-text/30 focus:border-accent-text transition-all disabled:opacity-50'
 const LABEL = 'block text-xs font-semibold text-muted uppercase tracking-wide mb-1.5'
 const ROLE = tr({ owner: M('Owner'), admin: M('Admin'), team_manager: M('gestor de equipo'), auditor: M('Auditor'), member: M('integrante') })
 const MIN = 12
@@ -79,11 +80,11 @@ export default function InvitePage() {
     <div className="min-h-screen bg-app flex items-center justify-center px-4">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center gap-1.5 mb-7">
-          <span className="text-[22px] font-semibold text-strong tracking-tight">{L('Stratum')}</span>
+          <span className="text-strong"><Logo height={24} /></span>
           <span className="text-sm text-muted">{L('Invitación')}</span>
         </div>
 
-        <div className="bg-card border border-border rounded-[10px] p-8">
+        <div className="bg-card border border-border rounded-card p-8">
           {state === 'loading' && <p className="text-sm text-muted">{L('Revisando la invitación…')}</p>}
 
           {state === 'invalid' && (
@@ -92,7 +93,7 @@ export default function InvitePage() {
               <p className="text-sm text-muted">
                 {error || L('Ya se usó, venció o la reemplazaron por otra. Pídele una nueva a quien te invitó.')}
               </p>
-              <a href="/login" className="inline-block mt-5 text-sm text-accent hover:underline">{L('Ir a ingresar')}</a>
+              <a href="/login" className="inline-block mt-5 text-sm text-accent-text hover:underline">{L('Ir a ingresar')}</a>
             </>
           )}
 
@@ -147,7 +148,7 @@ export default function InvitePage() {
                     ? L('Ingresa con «Entrar con SSO», con la cuenta de tu organización.')
                     : L('Ya puedes entrar a las aplicaciones de tu organización con tu email y esta contraseña.')}
                 </p>
-                {done.sso && <a href="/login" className="inline-block mt-5 text-sm text-accent hover:underline">{L('Ir a ingresar')}</a>}
+                {done.sso && <a href="/login" className="inline-block mt-5 text-sm text-accent-text hover:underline">{L('Ir a ingresar')}</a>}
               </>
             )
           )}

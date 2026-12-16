@@ -99,7 +99,7 @@ function ago(t) {
 
 function Tile({ label, value, note, tone }) {
   return (
-    <div className={`flex flex-col gap-1.5 p-[18px] rounded-[10px] border ${tone === 'warn' ? 'bg-warn-tile border-warn-tile-border' : 'bg-card border-border'}`}>
+    <div className={`flex flex-col gap-1.5 p-[18px] rounded-card border ${tone === 'warn' ? 'bg-warn-tile border-warn-tile-border' : 'bg-card border-border'}`}>
       <span className="text-[13px] text-muted">{label}</span>
       <span className="text-[26px] font-semibold text-strong tabular">{value}</span>
       {note && <span className={`text-xs ${tone === 'warn' ? 'text-warn' : 'text-muted'}`}>{note}</span>}
@@ -209,7 +209,7 @@ export default function UsagePage() {
             <p className="text-sm text-muted">
               {dimOf(filter.kind).one}: <span className="font-semibold text-strong">{data?.filter?.label ?? filter.value}</span>
               {' · '}
-              <button type="button" onClick={() => { setFilter(null); setBy(filter.kind) }} className="text-accent hover:text-accent-hover">
+              <button type="button" onClick={() => { setFilter(null); setBy(filter.kind) }} className="text-accent-text hover:underline">
                 {L('Ver todo')}
               </button>
             </p>
@@ -266,7 +266,7 @@ export default function UsagePage() {
       )}
 
       {chart && (
-        <section aria-labelledby="daily" className="bg-card border border-border rounded-[10px] px-5 md:px-6 py-5 space-y-3.5">
+        <section aria-labelledby="daily" className="bg-card border border-border rounded-card px-5 md:px-6 py-5 space-y-3.5">
           <div className="flex flex-wrap justify-between items-baseline gap-2.5">
             <h2 id="daily" className="text-base font-semibold text-strong">{METRICS.find(m => m.id === shown).label} {L('por día')}</h2>
             <div role="group" aria-label={L('Medida')} className="flex gap-1.5">
@@ -312,7 +312,7 @@ export default function UsagePage() {
       )}
 
       {data && (
-        <section aria-labelledby="table" tabIndex={0} className="bg-card border border-border rounded-[10px] overflow-x-auto">
+        <section aria-labelledby="table" tabIndex={0} className="bg-card border border-border rounded-card overflow-x-auto">
           <h2 id="table" className="px-5 pt-[18px] pb-1.5 text-base font-semibold text-strong">{L('Por {v}', { v: dimOf(by).one.toLowerCase() })}</h2>
           {data.rows.length === 0 ? (
             <p className="px-5 pb-5 text-sm text-muted">{L('Sin requests en este período.')}</p>
@@ -343,7 +343,7 @@ export default function UsagePage() {
                           {swatch && <span className="w-2.5 h-2.5 rounded-sm flex-none" style={{ background: swatch }} aria-hidden="true" />}
                           {r.key ? (
                             <button type="button" onClick={() => { setFilter({ kind: by, value: r.key }); setBy(NEXT[by]) }}
-                              className={`text-left text-accent hover:text-accent-hover ${by === 'model' || by === 'label' || by === 'mcp' ? 'font-mono text-[13px]' : ''}`}>
+                              className={`text-left text-accent-text hover:underline ${by === 'model' || by === 'label' || by === 'mcp' ? 'font-mono text-[13px]' : ''}`}>
                               {r.label}
                             </button>
                           ) : <span className="text-muted">{r.label}</span>}
@@ -385,7 +385,7 @@ export default function UsagePage() {
       </p>
       <p className="text-[13px] text-muted max-w-3xl leading-relaxed">
         {L('Emisiones, energía y agua son estimaciones con el método de EcoLogits, a partir del modelo, los tokens de salida y la duración de cada request. Muestran el valor medio; el rango (al pasar el mouse) viene de que los modelos cerrados no publican su tamaño. No incluyen el entrenamiento de los modelos, la red ni los dispositivos. Un modelo sin estimación (propio o local) figura como «sin dato» y lo marca un asterisco, nunca como cero.')}{' '}
-        <a href={METHOD_URL} target="_blank" rel="noreferrer" className="text-accent hover:text-accent-hover">{L('Cómo se estima')}</a>
+        <a href={METHOD_URL} target="_blank" rel="noreferrer" className="text-accent-text hover:underline">{L('Cómo se estima')}</a>
       </p>
     </div>
   )
