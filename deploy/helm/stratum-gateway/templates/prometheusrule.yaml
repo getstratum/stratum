@@ -99,6 +99,13 @@ spec:
             summary: A Stratum gateway is dropping trace spans.
             description: The OpenTelemetry collector is unreachable, slow or refusing batches, or the span queue is too small for the traffic (OTEL_BSP_MAX_QUEUE_SIZE). Requests are not affected; their traces are incomplete.
         {{- end }}
+        - alert: StratumGatewayControlPlaneCertificateExpiring
+          expr: min by (namespace, job) (stratum_cp_client_cert_expiry_timestamp_seconds{ {{- $sel }}} - time()) < 14 * 86400
+          labels:
+            severity: {{ $r.severity.slow }}
+          annotations:
+            summary: The certificate a Stratum gateway presents to the control plane expires in less than 14 days.
+            description: Once it expires the control plane refuses the gateway (ADR-0029), which keeps serving its last configuration but gets no changes and cannot report usage. Renew the Secret in controlPlane.clientCertSecret; the gateway reads it without a restart.
         - alert: StratumGatewayQuotaStoreDown
           expr: max by (namespace, job) (stratum_quota_store_age_seconds{ {{- $sel }}}) > 60
           for: 5m

@@ -1,5 +1,8 @@
 controlPlane:
   url: https://cp.example.com
+  # Mutual TLS to the control plane (ADR-0029).
+  clientCertSecret: stratum-gateway-cp-tls
+  caConfigMap: stratum-cp-ca
 existingSecret: stratum-gateway
 metrics:
   serviceMonitor:

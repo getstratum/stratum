@@ -27,6 +27,7 @@ import (
 
 	"github.com/getstratum/stratum/gateway/internal/auth"
 	"github.com/getstratum/stratum/gateway/internal/config"
+	"github.com/getstratum/stratum/gateway/internal/cptls"
 	"github.com/getstratum/stratum/gateway/internal/decision"
 	"github.com/getstratum/stratum/gateway/internal/health"
 	"github.com/getstratum/stratum/gateway/internal/mcpcatalog"
@@ -137,6 +138,23 @@ func serve() int {
 		log.Info("quotas use local counters (set STRATUM_VALKEY_URL to share them across replicas)")
 	}
 
+	// Every call to the control plane (sync, usage, MCP catalog, people's
+	// tokens) through one client: its TLS, a certificate for mutual TLS
+	// included (ADR-0029).
+	cpHTTP := &http.Client{Timeout: 30 * time.Second}
+	if cfg.Mode == config.ModeControlPlane {
+		t, err := cptls.NewTransport(cptls.Options{
+			CertFile: cfg.CPClientCert, KeyFile: cfg.CPClientKey, RootCAs: cfg.CPRootCAs,
+			Log:    log.With("component", "cp-tls"),
+			OnLoad: func(notAfter time.Time) { m.CPClientCertExpiry.Store(notAfter.Unix()) },
+		})
+		if err != nil {
+			log.Error("cannot set up TLS to the control plane", "err", err)
+			return 1
+		}
+		cpHTTP.Transport = t
+	}
+
 	// 3. Configuration source.
 	switch cfg.Mode {
 	case config.ModeStatic:
@@ -150,7 +168,7 @@ func serve() int {
 			URL: cfg.CPURL, Token: cfg.SyncToken, InstanceID: cfg.InstanceID,
 			UserAgent: userAgent(), Interval: cfg.SyncInterval, FullEvery: cfg.FullResyncInterval,
 			MaxDropRatio: cfg.SnapshotMaxDropRatio, GuardMinKeys: cfg.SnapshotGuardMinKeys,
-			Holder: holder, Client: &http.Client{Timeout: 30 * time.Second},
+			Holder: holder, Client: cpHTTP,
 			Log: log.With("component", "sync"), Metrics: m,
 			MonthUsage: func(u *snapshot.WireMonthUsage) { enforcer.SetReported(quota.FromWire(u)) },
 		}
@@ -170,7 +188,7 @@ func serve() int {
 	if cfg.UsagePushEnabled() {
 		pusher = &usage.Pusher{
 			URL: cfg.CPURL, Token: cfg.SyncToken, InstanceID: cfg.InstanceID, UserAgent: userAgent(),
-			Client: &http.Client{Timeout: 30 * time.Second}, Interval: cfg.UsageInterval,
+			Client: cpHTTP, Interval: cfg.UsageInterval,
 			MaxBuffer: cfg.UsageBuffer, Metrics: m, Log: log.With("component", "usage"),
 		}
 		m.UsageEnabled.Store(1)
@@ -185,7 +203,7 @@ func serve() int {
 		catalog := &mcpcatalog.Reporter{
 			URL: cfg.CPURL, Token: cfg.SyncToken, InstanceID: cfg.InstanceID, UserAgent: userAgent(),
 			Holder: holder, Client: &http.Client{Transport: proxy.NewTransport(cfg.UpstreamConnectTimeout, cfg.UpstreamHeaderTimeout)},
-			CPClient: &http.Client{Timeout: 30 * time.Second},
+			CPClient: cpHTTP,
 			Every:    cfg.MCPCatalogInterval, Timeout: 10 * time.Second, Log: log.With("component", "mcp-catalog"),
 		}
 		go catalog.Run(ctx)
@@ -214,7 +232,7 @@ func serve() int {
 	if cfg.Mode == config.ModeControlPlane {
 		px.PersonTokens = &persontoken.Client{
 			URL: cfg.CPURL, SyncToken: cfg.SyncToken, UserAgent: userAgent(),
-			HTTP: &http.Client{Timeout: 30 * time.Second},
+			HTTP: cpHTTP,
 		}
 	}
 	// External decision services (ADR-0014).

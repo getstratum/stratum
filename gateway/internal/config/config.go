@@ -4,6 +4,7 @@
 package config
 
 import (
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/pem"
@@ -50,6 +51,12 @@ type Config struct {
 	// The tools of each MCP server, reported to the control plane
 	// (ADR-0016): how often they are listed again; 0 turns it off.
 	MCPCatalogInterval time.Duration
+	// The control plane's TLS: a certificate the gateway presents (mutual
+	// TLS, ADR-0029), and the roots it trusts instead of the system's.
+	CPClientCert string // PEM: the certificate, then its chain
+	CPClientKey  string // PEM: its private key
+	CPCAFile     string
+	CPRootCAs    *x509.CertPool
 
 	// Static mode
 	ConfigFile string
@@ -167,6 +174,9 @@ func Load(getenv func(string) string) (*Config, error) {
 		UsageInterval:      e.dur("STRATUM_USAGE_INTERVAL", 10*time.Second),
 		UsageBuffer:        e.int("STRATUM_USAGE_BUFFER", 100000),
 		MCPCatalogInterval: e.dur("STRATUM_MCP_CATALOG_INTERVAL", 10*time.Minute),
+		CPClientCert:       e.str("STRATUM_CP_CLIENT_CERT", ""),
+		CPClientKey:        e.str("STRATUM_CP_CLIENT_KEY", ""),
+		CPCAFile:           e.str("STRATUM_CP_CA_FILE", ""),
 
 		ConfigFile: e.str("STRATUM_CONFIG_FILE", ""),
 
@@ -257,6 +267,9 @@ func Load(getenv func(string) string) (*Config, error) {
 		c.validateControlPlane(e)
 	case c.ConfigFile != "":
 		c.Mode = ModeStatic
+		if c.CPClientCert != "" || c.CPClientKey != "" || c.CPCAFile != "" {
+			e.fail("STRATUM_CP_CLIENT_CERT, STRATUM_CP_CLIENT_KEY and STRATUM_CP_CA_FILE need STRATUM_CP_URL")
+		}
 	default:
 		e.fail("no configuration source: set STRATUM_CP_URL (control plane) or STRATUM_CONFIG_FILE (standalone)")
 	}
@@ -352,6 +365,33 @@ func (c *Config) validateControlPlane(e *env) {
 	}
 	if c.MCPCatalogInterval != 0 && (c.MCPCatalogInterval < time.Minute || c.MCPCatalogInterval > 24*time.Hour) {
 		e.fail("STRATUM_MCP_CATALOG_INTERVAL must be 0 (off) or between 1m and 24h")
+	}
+	c.validateControlPlaneTLS(e, u.Scheme)
+}
+
+// validateControlPlaneTLS checks the gateway's certificate for the control
+// plane and the roots it trusts there (ADR-0029). Both are read now, so a
+// wrong path or a key that does not match fails at boot.
+func (c *Config) validateControlPlaneTLS(e *env, scheme string) {
+	if (c.CPClientCert == "") != (c.CPClientKey == "") {
+		e.fail("STRATUM_CP_CLIENT_CERT and STRATUM_CP_CLIENT_KEY go together: set both or neither")
+		return
+	}
+	if (c.CPClientCert != "" || c.CPCAFile != "") && scheme != "https" {
+		e.fail("STRATUM_CP_CLIENT_CERT and STRATUM_CP_CA_FILE need an https STRATUM_CP_URL")
+		return
+	}
+	if c.CPClientCert != "" {
+		if _, err := tls.LoadX509KeyPair(c.CPClientCert, c.CPClientKey); err != nil {
+			e.fail("STRATUM_CP_CLIENT_CERT / STRATUM_CP_CLIENT_KEY: " + err.Error())
+		}
+	}
+	if c.CPCAFile != "" {
+		if pool, err := loadCAs(c.CPCAFile); err != nil {
+			e.fail("STRATUM_CP_CA_FILE: " + err.Error())
+		} else {
+			c.CPRootCAs = pool
+		}
 	}
 }
 
