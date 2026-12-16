@@ -6,7 +6,7 @@
 # Base images are pinned by tag and digest (scripts/pin-images.sh);
 # Dependabot proposes new digests and versions.
 
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS build
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine@sha256:426fae1bef2c468880e78a07e6d4ebf66488d516850a135b8fa2e8abdf45f3dd AS build
 WORKDIR /src
 COPY go.mod ./
 # The image's Go must be at least go.mod's toolchain, the patch release with
