@@ -118,9 +118,9 @@ function TraceBody({ log }) {
               {L('Traza')} <span className="font-mono text-subtle">{log.trace_id?.slice(0, 8) ?? '—'}</span>
               {' · '}{L('total')} <span className="font-semibold text-strong tabular">{formatMs(total)}</span>
             </div>
-            <TraceBar label={L('Auth')}     ms={auth}     total={total} color="bg-accent" />
-            <TraceBar label={L('Política')}   ms={policy}   total={total} color="bg-accent/60" />
-            <TraceBar label={L('Proveedor')} ms={provider} total={total} color="bg-accent/30" />
+            <TraceBar label={L('Auth')}     ms={auth}     total={total} color="bg-accent-text" />
+            <TraceBar label={L('Política')}   ms={policy}   total={total} color="bg-accent-text/60" />
+            <TraceBar label={L('Proveedor')} ms={provider} total={total} color="bg-accent-text/30" />
             {other > 2 && <TraceBar label={L('Otro')} ms={other} total={total} color="bg-border" />}
           </div>
         ) : (
@@ -162,7 +162,7 @@ function Cost({ log }) {
 // On a phone: one card per request, the same facts; a tap opens its trace.
 function RequestCards({ logs, expanded, setExpanded }) {
   return (
-    <ul className="bg-card border border-border rounded-[10px] divide-y divide-border">
+    <ul className="bg-card border border-border rounded-card divide-y divide-border">
       {logs.map(log => {
         const isOpen = expanded === log.id
         return (
@@ -198,7 +198,7 @@ export default function RequestsLog({ logs }) {
 
   if (!logs?.length) {
     return (
-      <div className="bg-card border border-border rounded-[10px] px-5 py-10 text-center text-muted text-sm">
+      <div className="bg-card border border-border rounded-card px-5 py-10 text-center text-muted text-sm">
         {L('Todavía no hay requests. Cuando un cliente llame al gateway, aparecen aquí.')}
       </div>
     )
@@ -207,7 +207,7 @@ export default function RequestsLog({ logs }) {
   if (narrow) return <RequestCards logs={logs} expanded={expanded} setExpanded={setExpanded} />
 
   return (
-    <div className="relative bg-card border border-border rounded-[10px] overflow-x-auto" tabIndex={0} role="region" aria-label={L('Requests')}>
+    <div className="relative bg-card border border-border rounded-card overflow-x-auto" tabIndex={0} role="region" aria-label={L('Requests')}>
       <table className="w-full min-w-[640px] text-sm">
         <thead>
           <tr className="text-xs text-muted uppercase tracking-wider bg-raised border-b border-border">

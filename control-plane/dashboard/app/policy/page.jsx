@@ -216,12 +216,12 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
           <div className="space-y-2 mt-1">
             <label className="flex items-center gap-2 text-sm text-strong">
               <input type="radio" name="providers" checked={form.allowedProviders === null}
-                onChange={() => set('allowedProviders', null)} className="accent-accent" />
+                onChange={() => set('allowedProviders', null)} className="accent-accent-text" />
               {L('Todos los configurados')}
             </label>
             <label className="flex items-center gap-2 text-sm text-strong">
               <input type="radio" name="providers" checked={form.allowedProviders !== null}
-                onChange={() => set('allowedProviders', form.allowedProviders ?? [])} className="accent-accent" />
+                onChange={() => set('allowedProviders', form.allowedProviders ?? [])} className="accent-accent-text" />
               {L('Solo estos')}
             </label>
             {form.allowedProviders !== null && (
@@ -230,7 +230,7 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
                   .map(id => ({ id, label: L('{id} (sin configurar)', { id }) }))].map(p => (
                   <label key={p.id} className="flex items-center gap-1.5 text-xs text-default border border-border rounded-md px-2 py-1">
                     <input type="checkbox" checked={form.allowedProviders.includes(p.id)}
-                      onChange={() => toggleProvider(p.id)} className="accent-accent" />
+                      onChange={() => toggleProvider(p.id)} className="accent-accent-text" />
                     {p.label}
                   </label>
                 ))}
@@ -244,12 +244,12 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
           <div className="space-y-2 mt-1">
             <label className="flex items-center gap-2 text-sm text-strong">
               <input type="radio" name="models" checked={form.allowAllModels}
-                onChange={() => set('allowAllModels', true)} className="accent-accent" />
+                onChange={() => set('allowAllModels', true)} className="accent-accent-text" />
               {L('Todos los modelos de esos proveedores')}
             </label>
             <label className="flex items-center gap-2 text-sm text-strong">
               <input type="radio" name="models" checked={!form.allowAllModels}
-                onChange={() => set('allowAllModels', false)} className="accent-accent" />
+                onChange={() => set('allowAllModels', false)} className="accent-accent-text" />
               {L('Solo los elegidos')}
             </label>
           </div>
@@ -280,7 +280,7 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
                         key={m.model_id}
                         className={`flex items-center justify-between gap-3 px-3 py-2 rounded-lg cursor-pointer border transition-colors
                           ${checked
-                            ? 'bg-accent/10 border-accent/40'
+                            ? 'bg-accent/10 border-accent-text/40'
                             : 'bg-card border-border hover:border-border-strong'}`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -288,7 +288,7 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
                             type="checkbox"
                             checked={checked}
                             onChange={() => toggleModel(m)}
-                            className="accent-accent"
+                            className="accent-accent-text"
                           />
                           <span className="text-sm text-strong">{m.display_name}</span>
                           <span className="font-mono text-xs text-muted truncate"
@@ -379,7 +379,7 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
         </div>
 
         <label className="flex items-start gap-2.5 text-sm text-default">
-          <input type="checkbox" className="accent-accent mt-0.5" checked={form.budgetEnforced}
+          <input type="checkbox" className="accent-accent-text mt-0.5" checked={form.budgetEnforced}
                  onChange={e => set('budgetEnforced', e.target.checked)} />
           <span>
             {L('Cortar los pedidos al llegar al presupuesto')}
@@ -408,7 +408,7 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
           </div>
           {/* An action per kind of personal data (migration 070). */}
           <details className="text-sm" open={Object.keys(form.piiTypeActions).length > 0} data-testid="policy-pii-types">
-            <summary className="cursor-pointer text-xs text-accent">{L('Una acción distinta por tipo de dato personal')}</summary>
+            <summary className="cursor-pointer text-xs text-accent-text">{L('Una acción distinta por tipo de dato personal')}</summary>
             <p className="text-xs text-subtle mt-2">
               {L('Por ejemplo, solo registrar los emails, para que el modelo pueda escribirle a alguien o responder un correo (los resultados de Gmail están llenos de direcciones), y bloquear cédulas y tarjetas. Lo que no cambies sigue la acción de arriba. Gateways 1.4 o posterior; los anteriores usan la de arriba para todos.')}
             </p>
@@ -435,7 +435,7 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
             placeholder={L('Por ejemplo: si falta contexto para responder bien, pregunta antes de responder.')}
             value={form.peopleInstructions}
             onChange={e => set('peopleInstructions', e.target.value)}
-            className="w-full bg-card border border-border-strong rounded-md px-3 py-2 text-sm text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all"
+            className="w-full bg-card border border-border-strong rounded-md px-3 py-2 text-sm text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent-text/30 focus:border-accent-text transition-all"
           />
           <div className="text-xs text-muted mt-1 tabular text-right">{form.peopleInstructions.length} / {PEOPLE_INSTRUCTIONS_MAX}</div>
         </Field>
@@ -567,7 +567,7 @@ export default function PolicyPage() {
         policies.map(policy => {
           const budget = parseFloat(policy.monthly_budget_usd ?? 0)
           return (
-            <div key={policy.id} className="bg-card border border-border rounded-[10px] overflow-hidden">
+            <div key={policy.id} className="bg-card border border-border rounded-card overflow-hidden">
 
               {/* Header */}
               <div className="px-5 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3">

@@ -5,8 +5,9 @@ import { SSO_MESSAGES } from '../../lib/sso-messages.js'
 import PasswordInput from '../../components/PasswordInput'
 import { L } from '../../lib/i18n.js'
 import LanguageSwitch from '../../components/LanguageSwitch'
+import { Logo } from '../../components/Logo.jsx'
 
-const INPUT = 'w-full bg-raised border border-border rounded-lg px-3.5 py-2.5 text-sm text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all disabled:opacity-50'
+const INPUT = 'w-full bg-raised border border-border rounded-lg px-3.5 py-2.5 text-sm text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent-text/30 focus:border-accent-text transition-all disabled:opacity-50'
 const LABEL = 'block text-xs font-semibold text-muted uppercase tracking-wide mb-1.5'
 
 export default function LoginPage() {
@@ -102,11 +103,11 @@ export default function LoginPage() {
       <div className="w-full max-w-sm">
 
         <div className="flex flex-col items-center gap-1.5 mb-7">
-          <span className="text-[22px] font-semibold text-strong tracking-tight">{L('Stratum')}</span>
+          <span className="text-strong"><Logo height={24} /></span>
           <span className="text-sm text-muted">{L('Consola de administración')}</span>
         </div>
 
-        <div className="bg-card border border-border rounded-[10px] p-8">
+        <div className="bg-card border border-border rounded-card p-8">
           {!challenge ? (
             <>
               <h1 className="text-xl font-semibold text-strong mb-6">{L('Ingresa a tu organización')}</h1>

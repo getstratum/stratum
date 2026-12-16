@@ -130,7 +130,7 @@ export default function ServiceTokensPage() {
         {canManage && data && <Btn onClick={() => setCreating(true)}>{L('+ Nuevo token')}</Btn>}
       </div>
 
-      <div className="bg-card border border-border rounded-[10px] divide-y divide-border">
+      <div className="bg-card border border-border rounded-card divide-y divide-border">
         {!data ? (
           <p className="px-5 py-8 text-sm text-muted">{L('Cargando…')}</p>
         ) : data.tokens.length === 0 ? (

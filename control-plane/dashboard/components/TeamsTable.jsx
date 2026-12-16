@@ -8,7 +8,7 @@ function ProgressBar({ pct }) {
     <div className="flex items-center gap-2.5">
       <div className="flex-1 h-1.5 bg-app rounded-full overflow-hidden">
         <div
-          className={`h-full rounded-full transition-all ${warn ? 'bg-err' : 'bg-accent'}`}
+          className={`h-full rounded-full transition-all ${warn ? 'bg-err' : 'bg-accent-text'}`}
           style={{ width: `${capped}%` }}
         />
       </div>
@@ -24,14 +24,14 @@ export default function TeamsTable({ teams, policies }) {
 
   if (!teams?.length) {
     return (
-      <div className="bg-card border border-border rounded-[10px] px-5 py-10 text-center text-muted text-sm">
+      <div className="bg-card border border-border rounded-card px-5 py-10 text-center text-muted text-sm">
         {L('Todavía no hay requests este mes.')}
       </div>
     )
   }
 
   return (
-    <div className="relative bg-card border border-border rounded-[10px] overflow-x-auto" tabIndex={0} role="region" aria-label={L('Equipos')}>
+    <div className="relative bg-card border border-border rounded-card overflow-x-auto" tabIndex={0} role="region" aria-label={L('Equipos')}>
       <div className="px-5 py-3.5 border-b border-border">
         <span className="text-xs font-semibold text-muted uppercase tracking-widest">
           {L('Consumo por equipo · este mes')}

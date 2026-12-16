@@ -21,7 +21,7 @@ function ApiKeyReveal({ apiKey, onClose }) {
           {L('⚠ Esta es la única vez que se muestra esta key. Cópiala ahora.')}
         </p>
         <div className="flex gap-2 items-center">
-          <code data-testid="revealed-key" className="flex-1 bg-raised border border-border rounded-lg px-3 py-2.5 text-xs text-accent font-mono break-all">
+          <code data-testid="revealed-key" className="flex-1 bg-raised border border-border rounded-lg px-3 py-2.5 text-xs text-accent-text font-mono break-all">
             {apiKey}
           </code>
           <button
@@ -183,7 +183,7 @@ function UserModal({ user, teams, onSave, onClose }) {
             </div>
 
             <label className="flex items-center gap-2.5 cursor-pointer">
-              <input type="checkbox" className="accent-accent"
+              <input type="checkbox" className="accent-accent-text"
                 checked={form.giveApiKey} onChange={e => set('giveApiKey', e.target.checked)} />
               <div>
                 <div className="text-sm font-medium text-default">{L('Generar API key')}</div>
@@ -244,7 +244,7 @@ function InviteModal({ teams, onDone, onClose }) {
               : <>{L('La consola no tiene email configurado: pásale este enlace a')} <b>{result.invitation.email}</b> {L('por otro medio.')}</>}
           </p>
           <div className="flex gap-2 items-center">
-            <code data-testid="invite-link" className="flex-1 bg-raised border border-border rounded-lg px-3 py-2.5 text-xs text-accent font-mono break-all">
+            <code data-testid="invite-link" className="flex-1 bg-raised border border-border rounded-lg px-3 py-2.5 text-xs text-accent-text font-mono break-all">
               {result.link}
             </code>
             <button onClick={() => { navigator.clipboard.writeText(result.link); setCopied(true); setTimeout(() => setCopied(false), 2000) }}
@@ -297,7 +297,7 @@ function AccessBadges({ user }) {
   return (
     <div className="flex gap-1.5 flex-wrap">
       {user.has_password && (
-        <span className="text-xs bg-accent-light text-accent-text border border-accent/20 rounded-full px-2 py-0.5">
+        <span className="text-xs bg-accent-light text-accent-text border border-accent-text/20 rounded-full px-2 py-0.5">
           {L('Consola')}{user.has_mfa ? L(' · 2 pasos') : ''}
         </span>
       )}
@@ -354,7 +354,7 @@ function Approvals({ people, teams, canManage, onDone }) {
   }
 
   return (
-    <div className="bg-card border border-border rounded-[10px] mb-4" data-testid="approvals">
+    <div className="bg-card border border-border rounded-card mb-4" data-testid="approvals">
       <div className="px-5 pt-4 pb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
         <p className="text-xs font-semibold text-muted uppercase tracking-wide">
           {L('Esperan aprobación ({n})', { n: pending.length })}
@@ -576,7 +576,7 @@ export default function UsersPage() {
       {canKeys && user.has_api_key && (
         <button onClick={() => rotateKey(user)}
           disabled={rotating === user.id || !user.is_active}
-          className="text-xs text-accent hover:text-accent-hover px-2 py-1 rounded hover:bg-raised transition-colors whitespace-nowrap disabled:opacity-30">
+          className="text-xs text-accent-text hover:underline px-2 py-1 rounded hover:bg-raised transition-colors whitespace-nowrap disabled:opacity-30">
           {rotating === user.id ? '…' : L('Rotar key')}
         </button>
       )}
@@ -623,7 +623,7 @@ export default function UsersPage() {
 
       {/* Open invitations */}
       {invites.length > 0 && (
-        <div className="bg-card border border-border rounded-[10px] mb-4" data-testid="invitations">
+        <div className="bg-card border border-border rounded-card mb-4" data-testid="invitations">
           <p className="px-5 pt-4 pb-2 text-xs font-semibold text-muted uppercase tracking-wide">{L('Invitaciones pendientes')}</p>
           <ul className="divide-y divide-border">
             {invites.map(inv => (
@@ -656,13 +656,13 @@ export default function UsersPage() {
           placeholder={L('Buscar por nombre, email o equipo…')}
           value={search}
           onChange={e => setSearch(e.target.value)}
-          className="flex-1 min-w-[200px] bg-raised border border-border rounded-lg px-3.5 py-2 text-sm text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
+          className="flex-1 min-w-[200px] bg-raised border border-border rounded-lg px-3.5 py-2 text-sm text-strong placeholder-subtle focus:outline-none focus:ring-2 focus:ring-accent-text/30 focus:border-accent-text"
         />
         <select
           aria-label={L('Mostrar')}
           value={filter}
           onChange={e => setFilter(e.target.value)}
-          className="bg-raised border border-border rounded-lg px-3 py-2 text-sm text-default focus:outline-none focus:ring-2 focus:ring-accent/30"
+          className="bg-raised border border-border rounded-lg px-3 py-2 text-sm text-default focus:outline-none focus:ring-2 focus:ring-accent-text/30"
         >
           <option value="all">{L('Todos')}</option>
           <option value="active">{L('Activos')}</option>
@@ -671,7 +671,7 @@ export default function UsersPage() {
       </div>
 
       {/* Table; on a phone, one card per person */}
-      <div className="relative bg-card border border-border rounded-[10px] overflow-x-auto" tabIndex={0} role="region" aria-label={L('Usuarios')}>
+      <div className="relative bg-card border border-border rounded-card overflow-x-auto" tabIndex={0} role="region" aria-label={L('Usuarios')}>
         {loading ? (
           <div className="p-10 text-center text-muted text-sm">{L('Cargando…')}</div>
         ) : filtered.length === 0 ? (

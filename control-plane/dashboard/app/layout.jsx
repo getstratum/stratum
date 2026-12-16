@@ -4,6 +4,7 @@ import ConditionalLayout from '../components/ConditionalLayout'
 import LocaleProvider from '../components/LocaleProvider'
 import { L, LANG_COOKIE, localeOf } from '../lib/i18n.js'
 import { enterLocale } from '../lib/locale-server.js'
+import { THEME_COOKIE, themeOf } from '../lib/theme.js'
 
 // The page's language: the cookie set at sign-in and when it is chosen (Mi
 // cuenta, Mi organización), else the browser's (lib/i18n.js). Entered in the
@@ -20,8 +21,10 @@ export async function generateMetadata() {
 
 export default async function RootLayout({ children }) {
   const locale = await pageLocale()
+  // The person's theme (lib/theme.js); none: the system's, by app/tokens.css.
+  const theme = themeOf((await cookies()).get(THEME_COOKIE)?.value)
   return (
-    <html lang={locale}>
+    <html lang={locale} {...(theme ? { 'data-theme': theme } : {})}>
       <body>
         <LocaleProvider locale={locale}>
           <ConditionalLayout>

@@ -205,7 +205,7 @@ function Deliveries({ hook, canManage }) {
           <option value="delivered">{STATUS.delivered}</option>
           <option value="failed">{STATUS.failed}</option>
         </select>
-        <button type="button" onClick={() => load()} className="text-xs text-accent hover:underline">{L('Actualizar')}</button>
+        <button type="button" onClick={() => load()} className="text-xs text-accent-text hover:underline">{L('Actualizar')}</button>
         {note && <span role="status" className="text-xs text-muted">{note}</span>}
       </div>
       {!rows ? <p className="text-sm text-muted">{L('Cargando…')}</p>
@@ -236,11 +236,11 @@ function Deliveries({ hook, canManage }) {
                         <td className="px-3 py-2 text-default">{d.attempts}</td>
                         <td className="px-3 py-2 text-default max-w-[260px] break-words">{d.last_status ?? ''} {d.last_error && d.last_error !== `HTTP ${d.last_status}` ? d.last_error : ''}</td>
                         <td className="px-3 py-2 whitespace-nowrap text-right space-x-2">
-                          <button type="button" onClick={() => setOpen(open === d.id ? null : d.id)} className="text-accent hover:underline">
+                          <button type="button" onClick={() => setOpen(open === d.id ? null : d.id)} className="text-accent-text hover:underline">
                             {open === d.id ? L('Ocultar') : L('Ver')}
                           </button>
                           {canManage && ['failed', 'delivered'].includes(d.status) && (
-                            <button type="button" onClick={() => resend(d)} className="text-accent hover:underline">{L('Reenviar')}</button>
+                            <button type="button" onClick={() => resend(d)} className="text-accent-text hover:underline">{L('Reenviar')}</button>
                           )}
                         </td>
                       </tr>
@@ -257,7 +257,7 @@ function Deliveries({ hook, canManage }) {
               </table>
             </div>
           )}
-      {next && <button type="button" onClick={() => load(next)} className="text-xs text-accent hover:underline">{L('Ver más')}</button>}
+      {next && <button type="button" onClick={() => load(next)} className="text-xs text-accent-text hover:underline">{L('Ver más')}</button>}
     </div>
   )
 }
@@ -315,7 +315,7 @@ export default function WebhooksPage() {
         {canManage && data && <Btn onClick={() => setEditing({ hook: null })}>{L('+ Nuevo webhook')}</Btn>}
       </div>
 
-      <div className="bg-card border border-border rounded-[10px] divide-y divide-border">
+      <div className="bg-card border border-border rounded-card divide-y divide-border">
         {!data ? (
           <p className="px-5 py-8 text-sm text-muted">{L('Cargando…')}</p>
         ) : data.webhooks.length === 0 ? (

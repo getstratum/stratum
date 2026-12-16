@@ -121,7 +121,7 @@ function Badge({ tone, children }) {
     ok:   'bg-ok-light text-ok',
     warn: 'bg-warn-light text-warn',
     err:  'bg-err-light text-err',
-    info: 'bg-accent-light text-accent',
+    info: 'bg-accent-light text-accent-text',
     none: 'bg-nav text-default',
   }
   return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${tones[tone]}`}>{children}</span>
@@ -342,7 +342,7 @@ function Models() {
           >
             {m.enabled !== false ? L('● Encendido') : L('○ Apagado')}
           </button>
-          <button type="button" onClick={() => setPricing(m)} className="text-xs text-accent hover:text-accent-hover px-2 py-1 rounded hover:bg-raised">
+          <button type="button" onClick={() => setPricing(m)} className="text-xs text-accent-text hover:underline px-2 py-1 rounded hover:bg-raised">
             {L('Precio')}
           </button>
         </div>
@@ -358,7 +358,7 @@ function Models() {
       <header className="space-y-1 max-w-3xl">
         <h1 className="text-[26px] font-semibold text-strong tracking-tight">{L('Modelos')}</h1>
         <p className="text-sm text-muted">
-          {L('El catálogo, con precios de lista para estimar costos. Un pedido puede usar el ID de un modelo o cualquiera de sus alias, o una ruta de tu organización (')}<code className="font-mono">{L('stratum/nombre')}</code>{L('). Qué modelos puede usar cada equipo lo decide su')} <Link href="/policy" className="text-accent hover:text-accent-hover underline underline-offset-2">{L('política')}</Link>{L('; un modelo apagado aquí no lo puede usar nadie de la organización.')}
+          {L('El catálogo, con precios de lista para estimar costos. Un pedido puede usar el ID de un modelo o cualquiera de sus alias, o una ruta de tu organización (')}<code className="font-mono">{L('stratum/nombre')}</code>{L('). Qué modelos puede usar cada equipo lo decide su')} <Link href="/policy" className="text-accent-text hover:underline underline underline-offset-2">{L('política')}</Link>{L('; un modelo apagado aquí no lo puede usar nadie de la organización.')}
         </p>
         {feed && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted pt-1">
@@ -371,7 +371,7 @@ function Models() {
             )}
             {feed.error && <span className="text-err">{L('No se pudo revisar ({error}); sigue el catálogo anterior.', { error: feed.error })}</span>}
             {feed.feed_url && can('models.manage') && (
-              <button type="button" onClick={refreshFeed} disabled={refreshing} className="text-accent hover:text-accent-hover disabled:opacity-50">
+              <button type="button" onClick={refreshFeed} disabled={refreshing} className="text-accent-text hover:underline disabled:opacity-50">
                 {refreshing ? L('Revisando…') : L('Revisar ahora')}
               </button>
             )}
@@ -421,7 +421,7 @@ function Models() {
       )}
 
       {configured && configured.length > 0 && can('providers.manage') && (
-        <section aria-labelledby="verify" className="bg-card border border-border rounded-[10px] px-5 py-4 space-y-3">
+        <section aria-labelledby="verify" className="bg-card border border-border rounded-card px-5 py-4 space-y-3">
           <div className="space-y-1">
             <h2 id="verify" className="text-sm font-semibold text-strong">{L('Verificar con el proveedor')}</h2>
             <p className="text-sm text-muted">
@@ -474,7 +474,7 @@ function Models() {
         )}
       </div>
 
-      <section className="bg-card border border-border rounded-[10px] overflow-x-auto" tabIndex={0} aria-label={L('Modelos')}>
+      <section className="bg-card border border-border rounded-card overflow-x-auto" tabIndex={0} aria-label={L('Modelos')}>
         {loading ? (
           <p className="p-6 text-sm text-muted">{L('Cargando…')}</p>
         ) : rows.length === 0 ? (

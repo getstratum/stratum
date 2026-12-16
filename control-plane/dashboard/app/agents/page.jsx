@@ -61,7 +61,7 @@ function Results({ agent }) {
           <Metric label={L('Costo por tarea')}>{s.cost_per_task === null ? '—' : formatCost(s.cost_per_task)}{s.unpriced_requests > 0 && <span className="text-muted" title={L('Pedidos de modelos sin precio: no suman al costo')}> *</span>}</Metric>
           <Metric label={L('Duración media')}>{duration(s.avg_seconds)}</Metric>
         </div>
-        <button type="button" onClick={() => setOpen(o => !o)} className="min-h-[36px] px-2.5 rounded-md text-[13px] text-accent hover:bg-accent-light">
+        <button type="button" onClick={() => setOpen(o => !o)} className="min-h-[36px] px-2.5 rounded-md text-[13px] text-accent-text hover:bg-accent-light">
           {open ? L('Ocultar tareas') : L('Ver tareas')}
         </button>
       </div>
@@ -70,7 +70,7 @@ function Results({ agent }) {
           <div className="flex gap-1">
             {[7, 30, 90].map(d => (
               <button key={d} type="button" onClick={() => setDays(d)}
-                      className={`min-h-[32px] px-2.5 rounded-md text-xs border ${days === d ? 'border-accent text-accent bg-accent-light' : 'border-border text-muted'}`}>
+                      className={`min-h-[32px] px-2.5 rounded-md text-xs border ${days === d ? 'border-accent-text text-accent-text bg-accent-light' : 'border-border text-muted'}`}>
                 {L('{d} días', { d })}</button>
             ))}
           </div>
@@ -449,7 +449,7 @@ export default function AgentsPage() {
     load()
   }
 
-  const action = 'min-h-[36px] px-2.5 rounded-md text-[13px] text-accent hover:bg-accent-light disabled:opacity-40'
+  const action = 'min-h-[36px] px-2.5 rounded-md text-[13px] text-accent-text hover:bg-accent-light disabled:opacity-40'
 
   return (
     <div className="px-4 py-6 md:px-10 md:py-8 max-w-screen-xl space-y-6">
@@ -468,7 +468,7 @@ export default function AgentsPage() {
       {loading && <p className="text-sm text-muted">{L('Cargando…')}</p>}
 
       {!loading && agents.length === 0 && (
-        <div className="bg-card border border-border rounded-[10px] px-8 py-14 text-center space-y-1">
+        <div className="bg-card border border-border rounded-card px-8 py-14 text-center space-y-1">
           <div className="text-sm font-medium text-strong">{L('Todavía no hay agentes')}</div>
           <div className="text-sm text-muted">
             {L('Cada agente llama al gateway con su key y su consumo se ve aparte del de las personas.')}
@@ -493,7 +493,7 @@ export default function AgentsPage() {
             <div
               key={agent.id}
               data-testid="agent-row"
-              className={`bg-card border border-border rounded-[10px] ${!agent.is_active ? '!bg-raised' : ''}`}
+              className={`bg-card border border-border rounded-card ${!agent.is_active ? '!bg-raised' : ''}`}
             >
               <div className="px-5 py-4 flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -517,7 +517,7 @@ export default function AgentsPage() {
                     </span>
                   )}
                   {agent.delegates && (
-                    <span className="text-xs text-accent border border-accent/40 rounded px-2 py-0.5" title={L('Su key puede actuar en nombre de personas (X-Stratum-User)')}>
+                    <span className="text-xs text-accent-text border border-accent-text/40 rounded px-2 py-0.5" title={L('Su key puede actuar en nombre de personas (X-Stratum-User)')}>
                       {L('actúa por personas')}
                     </span>
                   )}
@@ -558,7 +558,7 @@ export default function AgentsPage() {
         </div>
       )}
 
-      <section className="bg-card border border-border rounded-[10px] p-5 space-y-3">
+      <section className="bg-card border border-border rounded-card p-5 space-y-3">
         <h2 className="text-sm font-semibold text-strong">{L('Cómo funcionan')}</h2>
         <div className="grid gap-5 md:grid-cols-3 text-sm text-muted">
           <div className="space-y-1">
