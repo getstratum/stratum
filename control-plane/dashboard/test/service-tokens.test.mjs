@@ -127,6 +127,41 @@ test('a token reaches what its permissions allow, in its organization, recorded 
   assert.equal((await call('users/[id]', 'PATCH', { token, params: { id: ana }, body: { isActive: false } })).status, 200)
 })
 
+test('an app that came to need a scope: Tokens de servicio says which, and an Owner adds it', { skip }, async () => {
+  // The portal's token, made before the brand (brand.read), asks for it.
+  const made = await call('service-tokens', 'POST', { as: A.owner, body: { name: 'portal', scopes: ['users.read', 'teams.read'], expiresInDays: 30 } })
+  const portal = made.body.value
+  const id = made.body.token.id
+  for (let i = 0; i < 3; i++) assert.equal((await call('brand', 'GET', { token: portal })).status, 403)
+  // A permission no token can have (tokens.read) is refused too, and not offered.
+  assert.equal((await call('service-tokens', 'GET', { token: portal })).status, 403)
+  const list = await call('service-tokens', 'GET', { as: A.admin })
+  const t = list.body.tokens.find(x => x.id === id)
+  assert.deepEqual(t.missing.map(m => [m.scope, m.times]), [['brand.read', 3]])
+  assert.ok(Date.parse(t.missing[0].last_at) > Date.now() - 60_000)
+  // Another organization's list says nothing of it.
+  assert.ok((await call('service-tokens', 'GET', { as: B.owner })).body.tokens.every(x => !x.missing.length))
+
+  // Only an Owner adds; only scopes a token can have; it keeps the order of SCOPES.
+  const add = (as, body, tid = id) => call('service-tokens/[id]', 'PATCH', { as, body, params: { id: tid } })
+  assert.equal((await add(A.admin, { addScopes: ['brand.read'] })).status, 403)
+  assert.equal((await add(A.owner, { addScopes: ['tokens.manage'] })).status, 400)
+  assert.equal((await add(A.owner, { addScopes: [] })).status, 400)
+  assert.equal((await add(B.owner, { addScopes: ['brand.read'] })).status, 404, 'another organization\'s token')
+  const r = await add(A.owner, { addScopes: ['brand.read', 'users.read'] })
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  assert.deepEqual(r.body.token.scopes, SCOPES.filter(sc => ['users.read', 'teams.read', 'brand.read'].includes(sc)))
+  const [entry] = await sql(`SELECT details FROM audit_log WHERE org_id = $1 AND action = 'service_token.scopes' ORDER BY id DESC LIMIT 1`, [A.id])
+  assert.deepEqual(entry.details.added, ['brand.read', 'users.read'])
+  // It works now, and the list no longer says it lacks it.
+  assert.equal((await call('brand', 'GET', { token: portal })).status, 200)
+  assert.deepEqual((await call('service-tokens', 'GET', { as: A.owner })).body.tokens.find(x => x.id === id).missing, [])
+
+  // A revoked token is not given more.
+  await call('service-tokens/[id]', 'DELETE', { as: A.owner, params: { id } })
+  assert.equal((await add(A.owner, { addScopes: ['logs.read'] })).status, 404)
+})
+
 test('a token works only through /api/v1: the routes under /api are the console\'s', { skip }, async () => {
   const r = await call('users', 'GET', { token, direct: true })
   assert.equal(r.status, 404)
@@ -153,7 +188,7 @@ test('a token is never a person: no Owners, passwords, personal keys, MFA resets
 test('another organization, a revoked or an expired token: nothing', { skip }, async () => {
   const other = await call('users/[id]', 'PATCH', { token, params: { id: B.adminId }, body: { name: 'x' } })
   assert.equal(other.status, 404)
-  const [{ id }] = await sql(`SELECT id FROM service_tokens WHERE org_id = $1`, [A.id])
+  const [{ id }] = await sql(`SELECT id FROM service_tokens WHERE org_id = $1 AND name = 'scim'`, [A.id])
   assert.equal((await call('service-tokens/[id]', 'DELETE', { as: B.owner, params: { id } })).status, 404)
   assert.equal((await call('service-tokens/[id]', 'DELETE', { as: A.owner, params: { id } })).status, 200)
   assert.equal((await call('users', 'GET', { token })).status, 401)

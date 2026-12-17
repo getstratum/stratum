@@ -94,3 +94,40 @@ export async function loadServiceSession(db, raw) {
     email: `token:${t.name}`, name: t.name, role: 'service',
   }
 }
+
+// How far back a refusal counts: an app that asks for something every
+// minute shows at once; one fixed a week ago stops showing.
+export const MISSING_DAYS = 7
+
+/**
+ * What each token of the organization was refused for lack of a scope a
+ * token can have (the Audit log's permission.denied, by lib/route.js): an
+ * app that came to need one (the portal's brand.read, say) shows here, to
+ * add it. By token id: [{ scope, times, last_at }], the most recent first;
+ * scopes the token has now are left out.
+ */
+export async function missingScopes(db, orgId, tokens) {
+  const { rows } = await db.query(
+    `SELECT details->>'token' AS token, details->>'permission' AS scope, count(*)::int AS times, max(at) AS last_at
+       FROM audit_log
+      WHERE org_id = $1 AND action = 'permission.denied' AND at > now() - make_interval(days => $2)
+        AND details ? 'token'
+      GROUP BY 1, 2
+      ORDER BY 4 DESC`, [orgId, MISSING_DAYS])
+  const has = new Map(tokens.map(t => [t.id, t.scopes]))
+  const out = {}
+  for (const r of rows) {
+    if (!SCOPES.includes(r.scope) || !has.has(r.token) || has.get(r.token).includes(r.scope)) continue
+    ;(out[r.token] ??= []).push({ scope: r.scope, times: r.times, last_at: r.last_at })
+  }
+  return out
+}
+
+/** The scopes to add to a token: known ones, at least one. */
+export function parseAddScopes(body) {
+  const add = Array.isArray(body?.addScopes) ? [...new Set(body.addScopes)] : []
+  if (!add.length) throw badRequest(L('Elige al menos un permiso.'))
+  const unknown = add.filter(s => !SCOPES.includes(s))
+  if (unknown.length) throw badRequest(L('Permisos que un token no puede tener: {v1}.', { v1: unknown.join(', ') }))
+  return add
+}

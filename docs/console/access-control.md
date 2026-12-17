@@ -160,6 +160,15 @@ What a token does is in the audit log as `token:<name>`, role `service`,
 refusals included. Revoking takes effect at the next request; an expired
 token answers 401 like an unknown one.
 
+When an app comes to need a permission its token lacks (the portal and
+Stratum Enterprise need `brand.read` from 1.4 to show the organization's
+brand), the console says so: **Tokens de servicio** shows, on that token,
+each permission it was refused in the last 7 days, how often and when
+(from the audit log's refusals), and Owners see it on **Inicio** too. An
+Owner adds it there (**Agregar**, `PATCH /api/service-tokens/:id` with
+`addScopes`): the same token, so nothing changes where the app keeps it.
+A token only gains permissions this way; for fewer, a new one.
+
 A token works only through the [console API v1](api-v1.md) (`/api/v1`),
 whose contract names the permission each operation needs; the console's
 own routes under `/api` refuse it.

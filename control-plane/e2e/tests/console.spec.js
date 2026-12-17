@@ -1115,6 +1115,31 @@ test('api v1: a service token manages a team through /api/v1, with the contract\
   }
 })
 
+test('tokens: an app that came to need a scope shows on Inicio and in Tokens de servicio; the Owner adds it there', async ({ playwright }) => {
+  // A portal's token from before the brand: users.read only.
+  const made = await api('POST', '/api/service-tokens', { name: `${RUN}-portal`, scopes: ['users.read'], expiresInDays: 30 })
+  expect(made.status).toBe(201)
+  const client = await playwright.request.newContext({ baseURL: env('STRATUM_E2E_CONSOLE_URL') })
+  const auth = { authorization: `Bearer ${made.body.value}` }
+  try {
+    expect((await client.get('/api/v1/brand', { headers: auth })).status()).toBe(403)
+    await page.goto('/')
+    await expect(page.getByTestId('token-scope-notice')).toContainText(`${RUN}-portal`)
+    await page.getByTestId('token-scope-notice').getByRole('link').click()
+    await expect(page).toHaveURL(/\/service-tokens$/)
+    const row = page.getByTestId('service-token').filter({ hasText: `${RUN}-portal` })
+    await expect(row.getByTestId('token-missing')).toContainText('brand.read')
+    await row.getByTestId('token-add-scope').click()
+    await expect(row.getByTestId('token-missing')).toHaveCount(0)
+    await expect(row).toContainText('brand.read')
+    // The same token, nothing changed where it is kept: it reads the brand now.
+    expect((await client.get('/api/v1/brand', { headers: auth })).status()).toBe(200)
+  } finally {
+    await client.dispose()
+    await api('DELETE', `/api/service-tokens/${made.body.token.id}`)
+  }
+})
+
 test('oauth: an Owner makes a client; it gets a 15-minute token for /api/v1; revoked, it stops at once', async ({ playwright }) => {
   const info = (await api('GET', '/api/machine-clients')).body
   test.skip(!info?.tokenEndpoint, 'the console has no public address (STRATUM_CONSOLE_URL)')
