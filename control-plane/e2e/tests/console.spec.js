@@ -28,6 +28,8 @@ const GATEWAY = process.env.STRATUM_E2E_GATEWAY_URL?.replace(/\/+$/, '')
 const MODEL = env('STRATUM_E2E_MODEL', 'ollama/mock-1')
 const TEAM = env('STRATUM_E2E_TEAM', 'Engineering')
 const SYNC_MS = Number(env('STRATUM_E2E_SYNC_TIMEOUT_S', '60')) * 1000
+// How long a gateway may take to report a new MCP server's tools (its check, 30 s, and the listing).
+const CATALOG_MS = 45_000
 const RUN = `e2e-${Date.now().toString(36)}`
 
 const created = { providerIds: [], gatewayIds: [], agentNames: [], userEmails: [], groupIds: [] }
@@ -703,11 +705,14 @@ test('mcp: a server kept in the console, its tools as the policy allows, through
   expect([refused.status, refused.body.result.isError]).toEqual([200, true])
 
   // Once a gateway reported what the server offers, a name it does not
-  // offer is pointed out in the policy (a typo would allow nothing).
+  // offer is pointed out in the policy (a typo would allow nothing). A
+  // gateway looks for new servers every 30 s and lists each one of its
+  // snapshot before it reports (gateway/internal/mcpcatalog): up to 30 s
+  // after its sync, plus the listing.
   await eventually(async () => {
     const s = ((await api('GET', '/api/mcp-servers')).body?.servers ?? []).find((x) => x.name === name)
     return s?.tools_at ? 'reported' : 'not yet'
-  }, 'reported', SYNC_MS, "the server's tools, from a gateway")
+  }, 'reported', SYNC_MS + CATALOG_MS, "the server's tools, from a gateway")
   await page.goto('/policy')
   await card.getByRole('button', { name: 'Editar' }).click()
   const p2 = dialog('Editar política')
