@@ -24,4 +24,5 @@ export const SCOPE_LABEL = tr({
   'usage.read':      M('Ver consumo'),
   'logs.read':       M('Ver requests'),
   'audit.read':      M('Ver la auditoría'),
+  'brand.read':      M('Ver la marca de la organización'),
 })

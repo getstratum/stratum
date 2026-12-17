@@ -7,6 +7,7 @@ import TeamsTable  from '../components/TeamsTable'
 import RequestsLog from '../components/RequestsLog'
 import DateFilter  from '../components/DateFilter'
 import { ProviderChart, ModelChart } from '../components/AnalyticsCharts'
+import TokenScopeNotice from '../components/TokenScopeNotice'
 import { L, tr, intlLocale, M } from '../lib/i18n.js'
 
 const TABS = tr([
@@ -75,6 +76,8 @@ export default function OverviewPage() {
         </div>
         <DateFilter value={range} onChange={r => setRange(r)} />
       </div>
+
+      <TokenScopeNotice />
 
       {/* Tabs */}
       <div className="flex gap-1 border-b border-border">

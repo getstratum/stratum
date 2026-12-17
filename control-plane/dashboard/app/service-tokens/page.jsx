@@ -10,6 +10,13 @@ import { L, intlLocale } from '../../lib/i18n.js'
 import { SCOPE_LABEL } from '../../components/scopeLabels.js'
 
 
+const ago = (t) => {
+  const s = (Date.now() - new Date(t).getTime()) / 1000
+  if (s < 3600) return L('hace {v} min', { v: Math.max(1, Math.round(s / 60)) })
+  if (s < 86400) return L('hace {v} h', { v: Math.round(s / 3600) })
+  return L('hace {v} días', { v: Math.round(s / 86400) })
+}
+
 const day = (t) => (t ? new Date(t).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '—')
 
 function Reveal({ token, value, onClose }) {
@@ -110,6 +117,17 @@ export default function ServiceTokensPage() {
   }, [])
   useEffect(() => { load() }, [load])
 
+  // An app that came to need a scope: added to the token it already has,
+  // so nothing changes where the token is kept.
+  async function add(t, scope) {
+    if (!window.confirm(L('¿Agregarle {scope} a «{name}»? Desde ya puede hacer lo que ese permiso permite.', { scope, name: t.name }))) return
+    const res = await fetch(`/api/service-tokens/${t.id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ addScopes: [scope] }),
+    })
+    if (!res.ok) window.alert((await res.json()).message ?? L('No se pudo agregar.'))
+    load()
+  }
+
   async function revoke(t) {
     if (!window.confirm(L('¿Revocar «{name}»? Lo que lo use deja de funcionar ya.', { name: t.name }))) return
     const res = await fetch(`/api/service-tokens/${t.id}`, { method: 'DELETE' })
@@ -150,6 +168,21 @@ export default function ServiceTokensPage() {
                 <div className="flex flex-wrap gap-1">
                   {t.scopes.map(s => <span key={s} className="text-xs text-default border border-border rounded px-2 py-0.5 font-mono">{s}</span>)}
                 </div>
+                {!off && t.missing?.map(m => (
+                  <div key={m.scope} data-testid="token-missing" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-warn-light text-warn px-3 py-2 text-xs">
+                    <span>
+                      {L('Le falta')} <code className="font-mono font-semibold">{m.scope}</code> ({SCOPE_LABEL[m.scope] ?? m.scope}): {m.times === 1
+                        ? L('la consola se lo negó una vez, {when}.', { when: ago(m.last_at) })
+                        : L('la consola se lo negó {n} veces, la última {when}.', { n: m.times, when: ago(m.last_at) })}
+                    </span>
+                    {canManage && (
+                      <button type="button" onClick={() => add(t, m.scope)} data-testid="token-add-scope"
+                        className="min-h-[32px] px-2.5 rounded-md border border-warn bg-card text-warn font-semibold hover:bg-raised">
+                        {L('Agregar {scope}', { scope: m.scope })}
+                      </button>
+                    )}
+                  </div>
+                ))}
                 <div className="text-xs text-muted">
                   {L('Creado el')} {day(t.created_at)}{t.created_by_email ? ' ' + L('por {email}', { email: t.created_by_email }) : ''} {L('· vence el')} {day(t.expires_at)} ·
                   {t.last_used_at ? L(' usado por última vez el {last_used_at}', { last_used_at: day(t.last_used_at) }) : L(' nunca usado')}
