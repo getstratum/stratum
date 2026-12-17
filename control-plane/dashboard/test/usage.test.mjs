@@ -341,3 +341,21 @@ test('usage: a task on each request; an outcome is a task\'s end, not a request'
   await post(B.token, { instance_id: B.instance, records: [other] })
   assert.equal((await sql('SELECT agent_id FROM task_outcomes WHERE id = $1', [other.id]))[0].agent_id, null)
 })
+
+test('usage: which rules decided each request (migration 073); anything malformed is left out', { skip }, async () => {
+  const pol = randomUUID()
+  const ok = record(A, { policy_id: pol.toUpperCase(), policy_version: 4211, config_version: 4300,
+    decision_versions: ['guard-2026-12-17', 'loops v3'] })
+  const bad = record(A, { policy_id: 'p', policy_version: -1, config_version: 1.5, decision_versions: ['a\nb'] })
+  const many = record(A, { decision_versions: Array(9).fill('v') })
+  const none = record(A)
+  assert.equal((await post(A.token, { records: [ok, bad, many, none] })).body.accepted, 4)
+  const row = async r => (await sql(
+    'SELECT policy_id, policy_version::int, config_version::int, decision_versions FROM request_logs WHERE id = $1', [r.id]))[0]
+  assert.deepEqual(await row(ok), { policy_id: pol, policy_version: 4211, config_version: 4300,
+    decision_versions: ['guard-2026-12-17', 'loops v3'] })
+  const empty = { policy_id: null, policy_version: null, config_version: null, decision_versions: null }
+  assert.deepEqual(await row(bad), empty)
+  assert.deepEqual(await row(many), empty)
+  assert.deepEqual(await row(none), empty)
+})

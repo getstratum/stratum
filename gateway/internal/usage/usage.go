@@ -77,6 +77,13 @@ type Record struct {
 	// AgentVersion: the version of its instructions the application named
 	// (X-Stratum-Agent-Version), on its requests and its tasks' ends.
 	AgentVersion string `json:"agent_version,omitempty"`
+	// What decided the request (from 1.4): the policy that applied, at its
+	// version; the version of the whole configuration the gateway had; and
+	// what each decision service said its rules were (ADR-0014).
+	PolicyID         string   `json:"policy_id,omitempty"`
+	PolicyVersion    int64    `json:"policy_version,omitempty"`
+	ConfigVersion    int64    `json:"config_version,omitempty"`
+	DecisionVersions []string `json:"decision_versions,omitempty"`
 }
 
 // Batch is the body of POST /api/internal/usage (api/usage/v1).

@@ -168,6 +168,13 @@ type record struct {
 	decCode          string
 	upHost           string // server.address of the provider
 	upStatus         int    // the provider's HTTP status, when it answered
+
+	// What decided it (from 1.4): the policy and its version, the
+	// configuration's version, the decision services' rules.
+	policyID         string
+	policyVersion    int64
+	configVersion    int64
+	decisionVersions []string
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -187,6 +194,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, rec, &policy.Violation{Status: http.StatusServiceUnavailable, Code: "not_ready", Message: "gateway has no configuration yet"})
 		return
 	}
+	rec.configVersion = snap.Version
 
 	// ── Authenticate, and whose policy applies ──────────────────────────
 	key, teamID, userID, v := h.caller(r, snap)
@@ -280,6 +288,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	model, _ := body["model"].(string)
 	pol, polFound := snap.PolicyForTeam(teamID)
+	if polFound {
+		rec.policyID, rec.policyVersion = pol.ID, pol.Version
+	}
 	// A request that names no model goes to the policy's default, a model
 	// or a route; an agent's fixed model wins, and /proxy/{provider}/...
 	// names its provider.
@@ -440,6 +451,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Labels: rec.labels, ContentSHA256: rec.content, ContentBytes: len(final), Traceparent: traceparent,
 		})
 		rec.decEnd = time.Now()
+		rec.decisionVersions = d.Versions
 		switch {
 		case !d.Allow:
 			rec.decResult, rec.decCode = "deny", d.Code
@@ -823,7 +835,8 @@ func (h *Handler) finish(r *http.Request, rec *record) {
 			TokensCacheWrite: rec.usage.CacheWrite, TokensCacheRead: rec.usage.CacheRead,
 			ClientIP: ip, UserAgent: ua,
 			Alias: rec.alias, Images: rec.usage.Images, AudioSeconds: rec.usage.AudioSeconds, Task: rec.task,
-			AgentVersion: rec.version,
+			AgentVersion: rec.version, PolicyID: rec.policyID, PolicyVersion: rec.policyVersion,
+			ConfigVersion: rec.configVersion, DecisionVersions: rec.decisionVersions,
 		})
 	}
 	attrs := []any{

@@ -108,7 +108,8 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 	// model is "server/tool" for a call, the server alone when the server
 	// itself is refused.
 	ip, ua := h.origin(r)
-	report := func(model string, st int, why string, labels ...string) {
+	// versions: what the decision services said decided the call.
+	report := func(model string, st int, why string, versions []string, labels ...string) {
 		if h.Usage == nil {
 			return
 		}
@@ -117,12 +118,13 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 			Provider: "mcp", Model: usage.Clip(model, 100), Status: st, Reason: why,
 			DurationMs: time.Since(start).Milliseconds(), Labels: mergeLabels(mergeLabels([]string{"mcp"}, appLabels), labels),
 			ClientIP: ip, UserAgent: ua,
+			PolicyID: pol.ID, PolicyVersion: pol.Version, ConfigVersion: snap.Version, DecisionVersions: versions,
 		})
 	}
 	if !pol.MCPAllowed(name, "") {
 		// Recorded too: an agent trying a server its team may not use is
 		// what an audit looks for.
-		report(name, http.StatusForbidden, "mcp_server_not_allowed")
+		report(name, http.StatusForbidden, "mcp_server_not_allowed", nil)
 		fail(&policy.Violation{Status: http.StatusForbidden, Code: "mcp_server_not_allowed",
 			Message: "this team's policy does not allow the MCP server " + name})
 		return
@@ -155,7 +157,7 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 			if !batch {
 				id = msgs[0].ID
 				if msgs[0].Method == "tools/call" {
-					report(name+"/"+msgs[0].Params.Name, http.StatusBadRequest, "mcp_header_mismatch")
+					report(name+"/"+msgs[0].Params.Name, http.StatusBadRequest, "mcp_header_mismatch", nil)
 				}
 			}
 			status, reason = http.StatusBadRequest, "mcp_header_mismatch"
@@ -186,7 +188,7 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(refused) > 0 {
 		for _, m := range refused {
-			report(name+"/"+m.Params.Name, http.StatusForbidden, "tool_not_allowed")
+			report(name+"/"+m.Params.Name, http.StatusForbidden, "tool_not_allowed", nil)
 		}
 		status, reason = http.StatusForbidden, "tool_not_allowed"
 		w.Header().Set("Content-Type", "application/json")
@@ -212,8 +214,9 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 	// The decision services (ADR-0014), on each call the policy allows
 	// (ADR-0017). The first refusal decides, as for a model request.
 	type checked struct {
-		sum    string
-		labels []string
+		sum      string
+		labels   []string
+		versions []string
 	}
 	checks := make([]checked, len(calls))
 	denied := false
@@ -254,7 +257,7 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 				Provider: "mcp", Model: name + "/" + m.Params.Name, Operation: decision.OperationToolCall,
 				Labels: mergeLabels(mergeLabels([]string{"mcp"}, appLabels), callLabels(m)), ContentSHA256: sum, ContentBytes: len(canon), Tool: tool,
 			})
-			checks[i] = checked{sum: sum, labels: d.Labels}
+			checks[i] = checked{sum: sum, labels: d.Labels, versions: d.Versions}
 			if d.Skipped {
 				checks[i].labels = append(checks[i].labels, "decision_skipped")
 			}
@@ -264,7 +267,7 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 			if d.Allow {
 				continue
 			}
-			report(name+"/"+m.Params.Name, d.Status, d.Code, callLabels(m)...)
+			report(name+"/"+m.Params.Name, d.Status, d.Code, d.Versions, callLabels(m)...)
 			rep(m, checks[i], d.Status, d.Code)
 			status, reason, denied = d.Status, d.Code, true
 			w.Header().Set("Content-Type", "application/json")
@@ -363,7 +366,7 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 		}
 		if v != nil {
 			for i, m := range calls {
-				report(name+"/"+m.Params.Name, v.Status, v.Code, append(callLabels(m), checks[i].labels...)...)
+				report(name+"/"+m.Params.Name, v.Status, v.Code, checks[i].versions, append(callLabels(m), checks[i].labels...)...)
 			}
 			fail(v)
 			return
@@ -375,7 +378,7 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 		// nothing goes to the server.
 		h.Log.Warn("mcp credential", "server", name, "err", err)
 		for i, m := range calls {
-			report(name+"/"+m.Params.Name, http.StatusBadGateway, "mcp_credential_unavailable", append(callLabels(m), checks[i].labels...)...)
+			report(name+"/"+m.Params.Name, http.StatusBadGateway, "mcp_credential_unavailable", checks[i].versions, append(callLabels(m), checks[i].labels...)...)
 		}
 		fail(&policy.Violation{Status: http.StatusBadGateway, Code: "mcp_credential_unavailable", Message: "the credential of the MCP server " + name + " could not be had: " + err.Error()})
 		status, reason = http.StatusBadGateway, "mcp_credential_unavailable"
@@ -393,7 +396,7 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 	res, err := h.Client.Do(req)
 	if err != nil {
 		for i, m := range calls {
-			report(name+"/"+m.Params.Name, http.StatusBadGateway, "upstream_error", append(callLabels(m), checks[i].labels...)...)
+			report(name+"/"+m.Params.Name, http.StatusBadGateway, "upstream_error", checks[i].versions, append(callLabels(m), checks[i].labels...)...)
 		}
 		code := "upstream_error"
 		if errors.Is(r.Context().Err(), context.Canceled) {
@@ -413,7 +416,7 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 		reason = "upstream_status"
 	}
 	for i, m := range calls {
-		report(name+"/"+m.Params.Name, status, reason, append(callLabels(m), checks[i].labels...)...)
+		report(name+"/"+m.Params.Name, status, reason, checks[i].versions, append(callLabels(m), checks[i].labels...)...)
 	}
 	// A server that refuses to start a session or list its tools (a
 	// provider's API not enabled, a token it does not take) is recorded
@@ -429,7 +432,7 @@ func (h *Handler) MCP(w http.ResponseWriter, r *http.Request) {
 				label = "mcp_tools_list"
 			}
 		}
-		report(name, status, reason, label)
+		report(name, status, reason, nil, label)
 	}
 
 	for _, k := range []string{"Content-Type", "Mcp-Session-Id", "Mcp-Protocol-Version", "Cache-Control", "Www-Authenticate"} {

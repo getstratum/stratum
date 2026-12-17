@@ -2677,6 +2677,81 @@
         }
       }
     },
+    "/policies/{id}/versions/{version}": {
+      "get": {
+        "operationId": "getPolicyVersion",
+        "tags": [
+          "Policies"
+        ],
+        "summary": "A policy as it was at a version",
+        "security": [
+          {
+            "serviceToken": [
+              "policies.read"
+            ]
+          },
+          {
+            "oauth2": [
+              "policies.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "policies.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "policies.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "The policy's version."
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyVersion"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "description": "The rules of a policy at a version, as a request's record names it (policy_id and policy_version in GET /requests), and what changed since. Every version is kept, also after the policy is deleted (then current is null). From 1.4."
+      }
+    },
     "/provider-types": {
       "get": {
         "operationId": "listProviderTypes",
@@ -7319,6 +7394,60 @@
               "null"
             ],
             "description": "That gateway's group (ADR-0030), as it is now."
+          },
+          "policy_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The team's policy that applied (from 1.4 gateways)."
+          },
+          "policy_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That policy's name at that version."
+          },
+          "policy_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "That policy's version when the request was made. GET /policies/{id}/versions/{version} gives its rules then."
+          },
+          "policy_version_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When that version was made."
+          },
+          "policy_current_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The policy's version now; null when it was deleted. Greater than policy_version when it changed since."
+          },
+          "config_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The version of the configuration the gateway had."
+          },
+          "decision_versions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The version of its rules each decision service said, in their order."
           }
         },
         "required": [
@@ -10077,6 +10206,98 @@
           "height",
           "data"
         ]
+      },
+      "PolicyVersion": {
+        "type": "object",
+        "properties": {
+          "policy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this version was made."
+          },
+          "content": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The policy's fields as they were, by the names of Policy (name, allowed_models, pii_action, guardrails…)."
+          },
+          "current": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "content": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "The policy's fields as they were, by the names of Policy (name, allowed_models, pii_action, guardrails…)."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "later": {
+                    "type": "integer",
+                    "description": "How many versions came after this one."
+                  }
+                },
+                "required": [
+                  "version",
+                  "at",
+                  "content",
+                  "later"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The policy now; null when it was deleted."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "before": {},
+                "after": {}
+              },
+              "required": [
+                "field",
+                "before",
+                "after"
+              ]
+            },
+            "description": "The fields that differ now, with their value then and now."
+          }
+        },
+        "required": [
+          "policy_id",
+          "version",
+          "at",
+          "content",
+          "current",
+          "changes"
+        ],
+        "description": "A policy at a version, and what changed since."
       }
     },
     "securitySchemes": {

@@ -653,6 +653,22 @@ test('policies: personal data and credentials, blocked or hidden by the gateway,
     await expect(page.getByTestId('request-sensitive').first()).toContainText('email')
     // And where it came from: this test's address and program (migration 054).
     await expect(page.getByTestId('request-origin').first()).toContainText(/Origen \S+/)
+
+    // Which rules decided it (migration 073): the policy at that version.
+    // Changed afterwards, Requests says so and shows what is different.
+    await expect(page.getByTestId('request-rules').first()).toContainText(team.policy_name)
+    expect((await api('PATCH', `/api/policies/${team.policy_id}`, { piiAction: 'log' })).status).toBe(200)
+    await page.reload()
+    await page.getByRole('row').filter({ hasText: name }).filter({ hasText: '200' }).first().click()
+    const rules = page.getByTestId('request-rules').first()
+    await expect(rules.getByTestId('policy-changed')).toBeVisible()
+    await rules.getByRole('button', { name: 'Ver reglas' }).click()
+    const v = dialog(`Política ${team.policy_name}`)
+    await expect(v.getByText('Cambió después')).toBeVisible()
+    const changedRow = v.locator('tr[data-changed="true"]').filter({ hasText: 'Datos personales' })
+    await expect(changedRow).toContainText('Ocultar antes de enviar')
+    await expect(changedRow).toContainText('Solo registrar')
+    await v.getByRole('button', { name: 'Cerrar' }).click()
   } finally {
     expect((await api('PATCH', `/api/policies/${team.policy_id}`, { piiAction: 'off', dlpAction: 'off' })).status).toBe(200)
   }
@@ -1332,6 +1348,15 @@ test('webhooks: a Teams destination gets an Adaptive Card; its URL is shown with
 
 test('audit log: everything above is recorded, refusals included', async () => {
   await page.goto('/audit')
+  // The page shows 100 entries at a time; this run makes more than that.
+  await expect(page.getByText('Intento sin permiso').first()).toBeVisible()
+  const more = page.getByRole('button', { name: 'Cargar más' })
+  const rows = page.getByRole('region', { name: 'Auditoría' }).locator('tbody tr')
+  for (let i = 0; i < 5 && await more.isVisible(); i++) {
+    const n = await rows.count()
+    await more.click()
+    await expect(rows).not.toHaveCount(n)
+  }
   for (const text of ['Agregó un proveedor', 'Revocó un proveedor', 'Registró un gateway', 'Rotó el token de un gateway',
     'Dio de baja un gateway', 'Creó una persona', 'Intento sin permiso', 'Cambió su contraseña',
     'Activó la verificación en dos pasos', 'Reinició la verificación en dos pasos de una persona',

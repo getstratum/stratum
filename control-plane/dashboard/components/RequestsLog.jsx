@@ -5,6 +5,7 @@ import { formatCost, formatDateTime, formatMs, nf } from '../lib/format'
 import { useNarrow } from './useNarrow'
 import { typeLabel } from '../lib/sensitive'
 import { L, tr, M } from '../lib/i18n.js'
+import PolicyVersion from './PolicyVersion'
 
 function StatusBadge({ code }) {
   if (!code) return <span className="text-subtle text-xs">—</span>
@@ -46,6 +47,41 @@ const NOTED_LABELS = tr({
   tool_approved: M('Una persona aprobó esta llamada en el portal.'),
 })
 
+// What decided the request (migration 073): its policy at that version,
+// whether it changed since, and the decision services' rules.
+function Rules({ log }) {
+  const [open, setOpen] = useState(false)
+  const services = Array.isArray(log.decision_versions) ? log.decision_versions : []
+  if (!log.policy_id && !services.length) return null
+  const kept = log.policy_id && log.policy_version_at
+  const changed = log.policy_current_version != null && log.policy_version != null && log.policy_current_version > log.policy_version
+  const gone = log.policy_id && log.policy_current_version == null
+  return (
+    <span className="flex flex-wrap items-center gap-1.5 text-muted min-w-0" data-testid="request-rules"
+          title={log.config_version ? L('Configuración del gateway: versión {config_version}.', { config_version: log.config_version }) : undefined}>
+      {log.policy_id && (
+        <>
+          {L('Política')} <span className="text-strong">{log.policy_name ?? '—'}</span>
+          {kept && <span>{L('del {at}', { at: formatDateTime(log.policy_version_at) })}</span>}
+          {changed && <span className="rounded px-1.5 py-0.5 bg-warn-light text-warn" data-testid="policy-changed">{L('cambió después')}</span>}
+          {gone && <span className="rounded px-1.5 py-0.5 bg-warn-light text-warn">{L('borrada después')}</span>}
+          {kept && (
+            <button type="button" onClick={e => { e.stopPropagation(); setOpen(true) }}
+                    className="text-accent-text hover:underline">{L('Ver reglas')}</button>
+          )}
+        </>
+      )}
+      {services.length > 0 && (
+        <span title={L('La versión de sus reglas que dijo cada servicio de decisión.')}>
+          {log.policy_id && ' · '}{L('Servicios de decisión')}{' '}
+          {services.map(v => <code key={v} className="font-mono rounded px-1.5 py-0.5 bg-app text-default mr-1">{v}</code>)}
+        </span>
+      )}
+      {open && <PolicyVersion policyId={log.policy_id} version={log.policy_version} onClose={() => setOpen(false)} />}
+    </span>
+  )
+}
+
 function RequestFacts({ log }) {
   const labels = Array.isArray(log.labels) ? log.labels : []
   const secs = log.audio_seconds != null ? Math.round(parseFloat(log.audio_seconds)) : 0
@@ -53,7 +89,8 @@ function RequestFacts({ log }) {
   const cacheW = Number(log.tokens_cache_write ?? 0)
   const cacheR = Number(log.tokens_cache_read ?? 0)
   const origin = log.client_ip || log.user_agent
-  if (!log.error_message && !labels.length && !log.images && !secs && !sensitive.length && !cacheW && !cacheR && !origin && !log.gateway_name) return null
+  const rules = log.policy_id || log.decision_versions?.length
+  if (!log.error_message && !labels.length && !log.images && !secs && !sensitive.length && !cacheW && !cacheR && !origin && !log.gateway_name && !rules) return null
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs mb-3" data-testid="request-facts">
       {log.error_message && (
@@ -75,6 +112,7 @@ function RequestFacts({ log }) {
           {log.gateway_group_name && <> · <span className="text-strong">{log.gateway_group_name}</span></>}
         </span>
       )}
+      <Rules log={log} />
       {(cacheW > 0 || cacheR > 0) && (
         <span className="text-muted" data-testid="request-cache"
               title={L('Parte de la entrada que el proveedor guardó o leyó de su caché de prompts; cada parte se cobra a su precio (Modelos).')}>

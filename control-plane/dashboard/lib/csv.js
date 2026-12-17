@@ -66,6 +66,12 @@ export const LOG_COLUMNS = [
   { key: 'labels',       label: 'Labels',        format: v => (Array.isArray(v) ? v.join(';') : '') },
   // What the policy's PII and DLP found in the request (logged, redacted or blocked).
   { key: 'pii_types',    label: 'Sensitive data', format: v => (Array.isArray(v) ? v.join(';') : '') },
+  // What decided it (from 1.4 gateways): the policy at its version then,
+  // the gateway's configuration, and the decision services' rules.
+  { key: 'policy_name',       label: 'Policy' },
+  { key: 'policy_version',    label: 'Policy version' },
+  { key: 'config_version',    label: 'Config version' },
+  { key: 'decision_versions', label: 'Decision rules', format: v => (Array.isArray(v) ? v.join(';') : '') },
 ]
 
 export const PROVIDER_COLUMNS = [

@@ -60,6 +60,11 @@ export const GET = route('logs.read', async (req, { session, db }) => {
            u.email AS user_email,
            a.name  AS agent_name,
            gi.name AS gateway_name,
+           -- What decided it (migration 073): the policy at its version
+           -- then, and its version now (null when deleted).
+           r.policy_id, r.policy_version, r.config_version, r.decision_versions,
+           COALESCE(pv.content->>'name', p.name) AS policy_name, pv.at AS policy_version_at,
+           p.version AS policy_current_version,
            COALESCE(gg.name, CASE WHEN gi.id IS NOT NULL THEN ${generalName}::text END) AS gateway_group_name${sp.get('cursor') === '1' ? CURSOR_AT : ''}
       FROM request_logs r
       LEFT JOIN teams  t ON t.id = r.team_id  AND t.org_id = r.org_id
@@ -67,9 +72,16 @@ export const GET = route('logs.read', async (req, { session, db }) => {
       LEFT JOIN agents a ON a.id = r.agent_id AND a.org_id = r.org_id
       LEFT JOIN data_plane_instances gi ON gi.id = r.instance_id AND gi.org_id = r.org_id
       LEFT JOIN gateway_groups gg ON gg.id = gi.gateway_group_id
+      LEFT JOIN policies p ON p.id = r.policy_id AND p.org_id = r.org_id
+      LEFT JOIN policy_versions pv ON pv.policy_id = r.policy_id AND pv.version = r.policy_version AND pv.org_id = r.org_id
      WHERE ${conditions.join(' AND ')}
      ORDER BY r.created_at DESC, r.id DESC
      LIMIT $${params.length}
   `, params)
+  // Versions come from a sequence (BIGINT, a string in pg): numbers here,
+  // far below 2^53.
+  for (const r of rows) {
+    for (const k of ['policy_version', 'config_version', 'policy_current_version']) r[k] = r[k] == null ? null : Number(r[k])
+  }
   return json(rows)
 })

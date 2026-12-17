@@ -62,6 +62,7 @@ import * as catalog from '../../app/api/models/catalog/route.js'
 import * as retiring from '../../app/api/models/retiring/route.js'
 import * as policies from '../../app/api/policies/route.js'
 import * as policy from '../../app/api/policies/[id]/route.js'
+import * as policyVersion from '../../app/api/policies/[id]/versions/[version]/route.js'
 import * as sso from '../../app/api/sso/route.js'
 import * as brand from '../../app/api/brand/route.js'
 import * as brandAsset from '../../app/api/brand/assets/[sha]/data/route.js'
@@ -139,6 +140,7 @@ export const OPERATIONS = [
   { id: 'getPolicy', method: 'GET', path: '/policies/{id}', item: 'listPolicies', volatile: ['teams_using', 'default_state'] },
   { id: 'updatePolicy', method: 'PATCH', path: '/policies/{id}', run: [policy, 'PATCH'], camel: true, ifMatch: 'getPolicy' },
   { id: 'deletePolicy', method: 'DELETE', path: '/policies/{id}', run: [policy, 'DELETE'], noContent: true, ifMatch: 'getPolicy' },
+  { id: 'getPolicyVersion', method: 'GET', path: '/policies/{id}/versions/{version}', run: [policyVersion, 'GET'] },
 
   // Providers: read only (their credentials are set in the console)
   { id: 'listProviders', method: 'GET', path: '/providers', run: [providers, 'GET'],
