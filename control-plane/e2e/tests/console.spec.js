@@ -431,6 +431,32 @@ test('agents: a new key works through the gateway, and stops working when revoke
   await expect(row).toContainText('desactivado')
 })
 
+test('usage: more than five groups stack the rest as "Otros", in the chart and the table', async () => {
+  // Seven models over two days: the five with the most get a color each,
+  // the other two go together. A local named like the color of "Otros"
+  // broke the page once (it only shows with more than five groups).
+  const day = new Date().toISOString().slice(0, 10)
+  const zero = { requests: 0, errors: 0, blocked: 0, tokens_in: 0, tokens_out: 0, cost: 0, unpriced: 0,
+    impact: { gwp_g: null, energy_wh: null, water_ml: null, missing: 0 }, p50_ms: null, p95_ms: null }
+  const rows = Array.from({ length: 7 }, (_, i) => ({ ...zero, key: `mock/model-${i + 1}`, label: `mock/model-${i + 1}`,
+    requests: 70 - i * 10, tokens_in: 1000, tokens_out: 500, cost: 0.7 - i * 0.1, last_at: new Date().toISOString() }))
+  const body = {
+    totals: { ...zero, requests: 280, tokens_in: 7000, tokens_out: 3500, cost: 2.8 },
+    rows,
+    days: rows.map(r => ({ ...r, day })),
+  }
+  await page.route('**/api/consumption?*', route => route.fulfill({ json: body }))
+  try {
+    await page.goto('/usage?by=model')
+    await expect(page.getByRole('heading', { level: 1, name: 'Consumo' })).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Referencias' }).getByRole('listitem')).toHaveCount(6)
+    await expect(page.getByRole('list', { name: 'Referencias' })).toContainText('Otros')
+    await expect(page.getByRole('button', { name: 'mock/model-7' })).toBeVisible()
+  } finally {
+    await page.unroute('**/api/consumption?*')
+  }
+})
+
 test('gateway groups: an agent in another group is refused by the gateways of General (ADR-0030)', async () => {
   test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
   const groupName = `${RUN}-criticas`

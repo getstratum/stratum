@@ -182,15 +182,15 @@ export default function UsagePage() {
     const { from, to } = range(period)
     const days = daysBetween(from, to).map(day => ({ day }))
     const byDay = Object.fromEntries(days.map(d => [d.day, d]))
-    let other = false
+    let hasOther = false
     for (const d of data.days) {
       const row = byDay[d.day]
       if (!row) continue
       const k = top.includes(d.key ?? 'null') ? d.key ?? 'null' : OTHER_KEY
-      if (k === OTHER_KEY) other = true
+      if (k === OTHER_KEY) hasOther = true
       row[k] = (row[k] ?? 0) + d[shown]
     }
-    const series = [...top, ...(other ? [OTHER_KEY] : [])]
+    const series = [...top, ...(hasOther ? [OTHER_KEY] : [])]
     return { days, series, names, color: k => (k === OTHER_KEY ? other() : tokenColor(`chart-${top.indexOf(k) + 1}`)) }
   }, [data, shown, period])
 
