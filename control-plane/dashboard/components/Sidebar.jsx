@@ -94,7 +94,7 @@ export default function Sidebar() {
     <>
       {/* Narrow screens: a top bar with the menu button */}
       <div className="md:hidden flex items-center justify-between h-14 px-4 bg-nav text-nav-text">
-        {brandLogo ? <img src={`/api/brand/assets/${brandLogo}`} alt={me?.org?.name ?? ''} className="max-h-6 max-w-[10rem] object-contain" /> : <Logo height={18} />}
+        {brandLogo ? <img src={`/api/brand/assets/${brandLogo}`} alt={me?.org?.name ?? ''} className="max-h-8 max-w-[10rem] object-contain object-left" /> : <Logo height={18} />}
         <button
           type="button"
           onClick={() => setOpen(o => !o)}
@@ -112,7 +112,7 @@ export default function Sidebar() {
       >
         <div className="hidden md:block px-1.5 pt-1 text-nav-text">
           {/* The organization's logo when its brand has one (ADR-0031): the side bar is dark, so the dark one first. */}
-          {brandLogo ? <img src={`/api/brand/assets/${brandLogo}`} alt={me?.org?.name ?? ''} className="max-h-7 max-w-[11rem] object-contain" data-testid="brand-logo" /> : <Logo height={19} />}
+          {brandLogo ? <img src={`/api/brand/assets/${brandLogo}`} alt={me?.org?.name ?? ''} className="max-h-10 max-w-[11rem] object-contain object-left" data-testid="brand-logo" /> : <Logo height={19} />}
         </div>
         {me && (
           <div className="px-1.5">

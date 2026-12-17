@@ -89,6 +89,16 @@ test('brand: an owner uploads, saves, publishes, goes back and removes; others r
   const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')
   assert.equal((await up(A.owner, 'logo_light', svg, 'image/png')).status, 400, 'an SVG named PNG is still an SVG')
   assert.equal((await up(A.owner, 'banner', png())).status, 400)
+  // A logo with transparent margins comes back without them; an icon keeps its own.
+  const { encodePng } = await import('../lib/png.js')
+  const data = Buffer.alloc(100 * 40 * 4)
+  for (let y = 10; y < 30; y++) for (let x = 20; x < 80; x++) data.set([31, 63, 174, 255], (y * 100 + x) * 4)
+  const margins = encodePng({ width: 100, height: 40, data })
+  const trimmed = await up(A.owner, 'logo_dark', margins)
+  assert.equal(trimmed.status, 201, JSON.stringify(trimmed.body))
+  assert.deepEqual([trimmed.body.width, trimmed.body.height, trimmed.body.trimmed], [60, 20, { top: 10, right: 20, bottom: 10, left: 20 }])
+  const icon = await up(A.owner, 'icon', margins)
+  assert.deepEqual([icon.body.width, icon.body.height, icon.body.trimmed], [100, 40, null])
   const big = Buffer.concat([png(), Buffer.alloc(600 * 1024)])
   assert.equal((await up(A.owner, 'icon', big)).status, 400)
 
