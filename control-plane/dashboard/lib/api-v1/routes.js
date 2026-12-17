@@ -63,6 +63,8 @@ import * as retiring from '../../app/api/models/retiring/route.js'
 import * as policies from '../../app/api/policies/route.js'
 import * as policy from '../../app/api/policies/[id]/route.js'
 import * as sso from '../../app/api/sso/route.js'
+import * as brand from '../../app/api/brand/route.js'
+import * as brandAsset from '../../app/api/brand/assets/[sha]/data/route.js'
 import * as teams from '../../app/api/teams/route.js'
 import * as team from '../../app/api/teams/[id]/route.js'
 import * as users from '../../app/api/users/route.js'
@@ -152,6 +154,12 @@ export const OPERATIONS = [
   // Single sign-on: read only
   { id: 'getSso', method: 'GET', path: '/sso', run: [sso, 'GET'],
     out: (b) => ({ provider: b.provider && renameKeys(b.provider, snake), callback_url: b.callbackUrl }) },
+
+  // The organization's brand in use (ADR-0031): read only, for apps that
+  // show it (the portal, Stratum Enterprise); it is edited in Marca. Its
+  // images as base64 in JSON: each one is named by its hash and never changes.
+  { id: 'getBrand', method: 'GET', path: '/brand', run: [brand, 'GET'] },
+  { id: 'getBrandAsset', method: 'GET', path: '/brand/assets/{sha256}', run: [brandAsset, 'GET'], params: { sha256: 'sha' } },
 
   // Teams
   { id: 'listTeams', method: 'GET', path: '/teams', run: [teams, 'GET'], list: {} },

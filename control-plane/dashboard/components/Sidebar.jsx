@@ -16,6 +16,8 @@ const NAV = tr([
     // Only for an organization with a plan (ADR-0020): one installation
     // with one organization and no plan sees nothing of it.
     { href: '/organization', label: M('Mi organización'), permission: 'org.plan.read', managed: true },
+    // The organization's brand (ADR-0031): Owners change it, Admins and Auditors see it.
+    { href: '/brand', label: M('Marca'), permission: 'brand.read', orgWide: true, branding: true },
   ] },
   { group: M('Conexiones'), items: [
     { href: '/providers', label: M('Proveedores'), permission: 'providers.read' },
@@ -82,15 +84,17 @@ export default function Sidebar() {
   }, [])
   useEffect(() => { setOpen(false) }, [path])
 
+  const brandLogo = me?.brand?.logo_dark ?? me?.brand?.logo_light ?? null
   const groups = me
-    ? NAV.map(g => ({ ...g, items: g.items.filter(n => me.permissions[n.permission] && (!n.managed || me.org?.managed)) })).filter(g => g.items.length)
+    ? NAV.map(g => ({ ...g, items: g.items.filter(n => me.permissions[n.permission] && (!n.managed || me.org?.managed)
+        && (!n.orgWide || me.permissions[n.permission] === 'org') && (!n.branding || me.org?.branding)) })).filter(g => g.items.length)
     : []
 
   return (
     <>
       {/* Narrow screens: a top bar with the menu button */}
       <div className="md:hidden flex items-center justify-between h-14 px-4 bg-nav text-nav-text">
-        <Logo height={18} />
+        {brandLogo ? <img src={`/api/brand/assets/${brandLogo}`} alt={me?.org?.name ?? ''} className="max-h-6 max-w-[10rem] object-contain" /> : <Logo height={18} />}
         <button
           type="button"
           onClick={() => setOpen(o => !o)}
@@ -106,7 +110,10 @@ export default function Sidebar() {
         id="console-nav"
         className={`${open ? 'flex' : 'hidden'} md:flex w-full md:w-60 flex-shrink-0 flex-col gap-4 bg-nav text-nav-text md:rounded-panel px-3.5 py-5 md:overflow-y-auto`}
       >
-        <div className="hidden md:block px-1.5 pt-1 text-nav-text"><Logo height={19} /></div>
+        <div className="hidden md:block px-1.5 pt-1 text-nav-text">
+          {/* The organization's logo when its brand has one (ADR-0031): the side bar is dark, so the dark one first. */}
+          {brandLogo ? <img src={`/api/brand/assets/${brandLogo}`} alt={me?.org?.name ?? ''} className="max-h-7 max-w-[11rem] object-contain" data-testid="brand-logo" /> : <Logo height={19} />}
+        </div>
         {me && (
           <div className="px-1.5">
             <div className="rounded-lg bg-nav-hover px-2.5 py-2">

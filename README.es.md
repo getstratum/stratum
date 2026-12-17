@@ -92,6 +92,9 @@ paga nada) y una organización de demo con cuatro semanas de uso.
   proveedor de identidad de la organización (Google Workspace, Entra ID o
   cualquiera con OpenID Connect), a la consola y a sus aplicaciones
   ([docs/console/sso.md](docs/console/sso.md)).
+- La marca de la organización: sus colores (legibles en los dos temas),
+  logos y algunos mensajes propios, en versiones
+  ([docs/console/brand.md](docs/console/brand.md)).
 - Una API versionada para integraciones, `/api/v1`, con su contrato
   OpenAPI 3.1: todo lo que un token de servicio puede gestionar o leer, con
   errores como problem details, cursores, etiquetas de entidad, claves de

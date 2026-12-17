@@ -10,6 +10,7 @@ administrator would, and checks the effect on a gateway synced with it:
 | Providers | A custom endpoint can be added, disabled and revoked, and its credential is never returned. A preset refuses a plain `http://` address. |
 | Gateways | Registering shows the sync token once; rotating gives a new one; disabling works. At least one gateway of the installation is online. |
 | Gateway groups | A group made in Gateways; an agent moved into it is refused by the installation's gateway (in General) after the sync, and accepted again once back (ADR-0030). |
+| Brand | The owner sets a color and a logo in Marca and publishes: the console takes its colors and logo at once; an SVG is refused whatever it is called (ADR-0031). |
 | Agents | A new agent key is refused before the sync and accepted after it through the gateway; the request then shows up in the console's usage for the agent (the gateway reports it); once revoked the key is refused again. |
 | People and roles | The owner creates an auditor, who can read but not change anything: the buttons that would change something are hidden, and the API answers 403. |
 | My account | Changing the password works and the old one stops working. |

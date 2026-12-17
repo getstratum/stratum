@@ -85,6 +85,9 @@ Details and the demo accounts: [deploy/demo](deploy/demo/README.md).
   organization's identity provider (Google Workspace, Entra ID or any
   OpenID Connect provider), to the console and to its applications
   ([docs/console/sso.md](docs/console/sso.md)).
+- The organization's brand: its colors (kept legible in both themes), logos
+  and a few messages of its own, in versions
+  ([docs/console/brand.md](docs/console/brand.md)).
 - A versioned API for integrations, `/api/v1` with its OpenAPI 3.1
   contract: everything a service token may manage or read, with problem
   details, cursors, entity tags, idempotency keys and rate limit fields;

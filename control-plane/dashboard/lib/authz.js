@@ -66,6 +66,10 @@ export const PERMISSIONS = {
   // Service tokens: the console's API for automation (lib/service-tokens.js)
   'tokens.read':       { owner: 'org', admin: 'org', auditor: 'org' },
   'tokens.manage':     { owner: 'org' },
+
+  // The organization's brand (ADR-0031): every page shows it; Owners change it.
+  'brand.read':        ALL,
+  'brand.manage':      { owner: 'org' },
 }
 
 /** The scope `role` has for `permission`, or null. */

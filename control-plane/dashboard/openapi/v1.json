@@ -34,6 +34,10 @@
       "description": "Who did what in the console."
     },
     {
+      "name": "Brand",
+      "description": "The organization's brand (ADR-0031), for apps that show it."
+    },
+    {
       "name": "Gateways",
       "description": "The organization's gateways (data plane instances)."
     },
@@ -3056,6 +3060,139 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Sso"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/brand": {
+      "get": {
+        "operationId": "getBrand",
+        "tags": [
+          "Brand"
+        ],
+        "summary": "Read the brand in use",
+        "description": "For apps that show the organization's brand (the portal, Stratum Enterprise). With If-None-Match it answers 304 while the published version is the same: ask again every minute or so.",
+        "security": [
+          {
+            "serviceToken": [
+              "brand.read"
+            ]
+          },
+          {
+            "oauth2": [
+              "brand.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "brand.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "brand.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Brand"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/brand/assets/{sha256}": {
+      "get": {
+        "operationId": "getBrandAsset",
+        "tags": [
+          "Brand"
+        ],
+        "summary": "Read an image of the brand",
+        "description": "Named by the SHA-256 of its bytes, it never changes: keep it as long as the brand names it. The console checked its bytes are a PNG, WebP or JPEG.",
+        "security": [
+          {
+            "serviceToken": [
+              "brand.read"
+            ]
+          },
+          {
+            "oauth2": [
+              "brand.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "brand.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "brand.read",
+        "parameters": [
+          {
+            "name": "sha256",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandAsset"
                 }
               }
             }
@@ -9528,6 +9665,418 @@
             }
           }
         }
+      },
+      "Brand": {
+        "type": "object",
+        "description": "The organization's brand in use (ADR-0031). It adds to Stratum's look and texts, never replaces \"con Stratum\" or the notes Stratum gives.",
+        "properties": {
+          "brand": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "description": "The published version: it changes with each publication."
+                  },
+                  "published_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "primary": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "description": "The color the organization asked for; tokens has the ones used."
+                  },
+                  "secondary": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^#[0-9a-f]{6}$"
+                  },
+                  "tokens": {
+                    "type": "object",
+                    "properties": {
+                      "light": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "accent": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "on-accent": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "accent-hover": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "accent-light": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "accent-text": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "nav-active": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "on-nav-active": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "brand-secondary": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "on-brand-secondary": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              }
+                            },
+                            "required": [
+                              "accent",
+                              "on-accent",
+                              "accent-hover",
+                              "accent-light",
+                              "accent-text",
+                              "nav-active",
+                              "on-nav-active"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The values of the console's CSS tokens (--<name>) in this theme, worked out from the colors so text keeps a contrast of 4.5:1; null: Stratum's own."
+                      },
+                      "dark": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "accent": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "on-accent": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "accent-hover": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "accent-light": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "accent-text": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "nav-active": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "on-nav-active": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "brand-secondary": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "on-brand-secondary": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              }
+                            },
+                            "required": [
+                              "accent",
+                              "on-accent",
+                              "accent-hover",
+                              "accent-light",
+                              "accent-text",
+                              "nav-active",
+                              "on-nav-active"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The values of the console's CSS tokens (--<name>) in this theme, worked out from the colors so text keeps a contrast of 4.5:1; null: Stratum's own."
+                      }
+                    },
+                    "required": [
+                      "light",
+                      "dark"
+                    ]
+                  },
+                  "assets": {
+                    "type": "object",
+                    "description": "Each image the brand has, by what it is for; GET /brand/assets/{sha256} gives its bytes.",
+                    "properties": {
+                      "logo_light": {
+                        "type": "object",
+                        "properties": {
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          "mime": {
+                            "type": "string",
+                            "enum": [
+                              "image/png",
+                              "image/webp",
+                              "image/jpeg"
+                            ]
+                          },
+                          "width": {
+                            "type": "integer"
+                          },
+                          "height": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "sha256",
+                          "mime",
+                          "width",
+                          "height"
+                        ],
+                        "description": "On light backgrounds."
+                      },
+                      "logo_dark": {
+                        "type": "object",
+                        "properties": {
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          "mime": {
+                            "type": "string",
+                            "enum": [
+                              "image/png",
+                              "image/webp",
+                              "image/jpeg"
+                            ]
+                          },
+                          "width": {
+                            "type": "integer"
+                          },
+                          "height": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "sha256",
+                          "mime",
+                          "width",
+                          "height"
+                        ],
+                        "description": "On dark backgrounds (else logo_light)."
+                      },
+                      "icon": {
+                        "type": "object",
+                        "properties": {
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          "mime": {
+                            "type": "string",
+                            "enum": [
+                              "image/png",
+                              "image/webp",
+                              "image/jpeg"
+                            ]
+                          },
+                          "width": {
+                            "type": "integer"
+                          },
+                          "height": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "sha256",
+                          "mime",
+                          "width",
+                          "height"
+                        ],
+                        "description": "Square: the favicon."
+                      },
+                      "signin": {
+                        "type": "object",
+                        "properties": {
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          "mime": {
+                            "type": "string",
+                            "enum": [
+                              "image/png",
+                              "image/webp",
+                              "image/jpeg"
+                            ]
+                          },
+                          "width": {
+                            "type": "integer"
+                          },
+                          "height": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "sha256",
+                          "mime",
+                          "width",
+                          "height"
+                        ],
+                        "description": "The portal's sign-in page."
+                      }
+                    }
+                  },
+                  "messages": {
+                    "type": "object",
+                    "description": "Texts added to Stratum's own, plain text, by language.",
+                    "properties": {
+                      "es": {
+                        "type": "object",
+                        "properties": {
+                          "welcome_title": {
+                            "type": "string",
+                            "maxLength": 280
+                          },
+                          "welcome_line": {
+                            "type": "string",
+                            "maxLength": 280
+                          },
+                          "signin_footer": {
+                            "type": "string",
+                            "maxLength": 280
+                          },
+                          "help": {
+                            "type": "string",
+                            "maxLength": 280
+                          },
+                          "blocked_note": {
+                            "type": "string",
+                            "maxLength": 280
+                          },
+                          "evaluator_note": {
+                            "type": "string",
+                            "maxLength": 280
+                          },
+                          "no_access_note": {
+                            "type": "string",
+                            "maxLength": 280
+                          }
+                        }
+                      },
+                      "en": {
+                        "type": "object",
+                        "properties": {
+                          "welcome_title": {
+                            "type": "string",
+                            "maxLength": 280
+                          },
+                          "welcome_line": {
+                            "type": "string",
+                            "maxLength": 280
+                          },
+                          "signin_footer": {
+                            "type": "string",
+                            "maxLength": 280
+                          },
+                          "help": {
+                            "type": "string",
+                            "maxLength": 280
+                          },
+                          "blocked_note": {
+                            "type": "string",
+                            "maxLength": 280
+                          },
+                          "evaluator_note": {
+                            "type": "string",
+                            "maxLength": 280
+                          },
+                          "no_access_note": {
+                            "type": "string",
+                            "maxLength": 280
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "version",
+                  "published_at",
+                  "primary",
+                  "secondary",
+                  "tokens",
+                  "assets",
+                  "messages"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: no brand is published, or the plan does not include one."
+          }
+        },
+        "required": [
+          "brand"
+        ]
+      },
+      "BrandAsset": {
+        "type": "object",
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "mime": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/webp",
+              "image/jpeg"
+            ]
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "string",
+            "format": "byte",
+            "description": "The image's bytes, in base64."
+          }
+        },
+        "required": [
+          "sha256",
+          "mime",
+          "width",
+          "height",
+          "data"
+        ]
       }
     },
     "securitySchemes": {

@@ -13,6 +13,15 @@ Back up the database before you upgrade.
 
 ## From 1.3 to 1.4
 
+- **The organization's brand** (migration 072, additive;
+  [ADR-0031](adr/0031-organization-brand.md), [Marca](console/brand.md)):
+  an Owner sets colors, logos and a few messages, and publishes them. The
+  console applies them after sign-in; the portal and Stratum Enterprise
+  read them with a service token that has the new scope `brand.read`
+  (`GET /api/v1/brand`, `GET /api/v1/brand/assets/{sha256}`), so add it to
+  their tokens. Nothing changes until a brand is published. With plans,
+  the function `branding` gives it.
+
 - **Gateway groups** (migration 071;
   [ADR-0030](adr/0030-gateway-groups.md)): a gateway gets only its group's
   agents and the providers, MCP servers and guardrails available there.

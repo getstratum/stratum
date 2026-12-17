@@ -165,6 +165,7 @@ async function cleanup() {
     await api('PATCH', `/api/agents/${a.id}`, { isActive: false, ...(a.gateway_group_id ? { gatewayGroupId: null } : {}) })
   }
   for (const id of created.groupIds) await api('DELETE', `/api/gateway-groups?id=${id}`)
+  if (created.brand) await api('DELETE', '/api/brand')
   const users = (await api('GET', '/api/users')).body ?? []
   for (const u of users.filter((u) => created.userEmails.includes(u.email) && u.is_active)) {
     await api('PATCH', `/api/users/${u.id}`, { isActive: false })
@@ -1289,10 +1290,37 @@ test('audit log: everything above is recorded, refusals included', async () => {
 
 // --- on a phone -----------------------------------------------------------------------
 
+test('brand: the owner sets a color and a logo in Marca, publishes, and the console takes them (ADR-0031)', async () => {
+  await page.goto('/brand')
+  await expect(page.getByRole('heading', { level: 1, name: 'Marca' })).toBeVisible()
+  await expect(nav().getByRole('link', { name: 'Marca' })).toBeVisible()
+  await page.getByTestId('brand-primary').fill('#1f3fae')
+  // The report and the preview follow what is typed.
+  await expect(page.getByTestId('brand-contrast')).toContainText('#1f3fae')
+  // A 1×1 PNG as the logo for the dark side bar.
+  const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+  await page.getByTestId('brand-upload-logo_dark').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: pixel })
+  await expect(page.getByTestId('brand-slot-logo_dark').locator('img')).toBeVisible()
+  // An SVG is refused whatever it is called.
+  await page.getByTestId('brand-upload-icon').setInputFiles({ name: 'icon.png', mimeType: 'image/png', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') })
+  await expect(page.getByRole('alert').filter({ hasText: 'PNG, WebP o JPEG' })).toBeVisible()
+  await page.getByTestId('brand-msg-help').fill(`${RUN}: mesa de ayuda`)
+  await page.getByTestId('brand-note').fill(RUN)
+  created.brand = true
+  await page.getByTestId('brand-publish').click()
+  await page.waitForLoadState('load')
+  await expect(page.getByTestId('brand-status')).toContainText('En uso: versión')
+  // This console: its colors over Stratum's, and the logo in the side bar.
+  await expect(page.locator('style#stratum-brand')).toHaveCount(1)
+  expect(await page.locator('style#stratum-brand').textContent()).toContain('--st-accent: 31 63 174;')
+  await expect(page.getByTestId('brand-logo')).toBeVisible()
+  await expect(page.getByTestId('brand-versions')).toContainText(RUN)
+})
+
 test('on a phone: no page is wider than the screen; tables become one block per row', async () => {
   await page.setViewportSize({ width: 390, height: 844 })
   try {
-    for (const path of ['/', '/providers', '/models', '/gateways', '/users', '/teams', '/policy', '/usage', '/logs', '/alerts', '/webhooks', '/machine-clients', '/audit', '/account']) {
+    for (const path of ['/', '/providers', '/models', '/gateways', '/users', '/teams', '/policy', '/usage', '/logs', '/alerts', '/webhooks', '/machine-clients', '/audit', '/account', '/brand']) {
       await page.goto(path)
       await page.waitForLoadState('networkidle')
       const widths = await page.evaluate(() => {
@@ -1321,7 +1349,7 @@ test('accessible: axe finds nothing in the sections and in a modal', async () =>
       `${where}: ${v.id} (${v.impact}) ${n.target.join(' ')} ${JSON.stringify(n.any?.[0]?.data ?? '')} ${n.html.slice(0, 140)}`)))
   }
   for (const path of ['/', '/providers', '/models', '/mcp', '/gateways', '/apps', '/users', '/agents', '/teams', '/policy',
-    '/usage', '/logs', '/alerts', '/sso', '/service-tokens', '/machine-clients', '/webhooks', '/audit', '/account']) {
+    '/usage', '/logs', '/alerts', '/sso', '/service-tokens', '/machine-clients', '/webhooks', '/audit', '/account', '/brand']) {
     await page.goto(path)
     await page.waitForLoadState('networkidle')
     await check(path)
