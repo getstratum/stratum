@@ -12,7 +12,7 @@ import { deriveColors, themeVars, rgbToHex, PALETTE } from '../../lib/brand.js'
 import { L, M, tr, intlLocale } from '../../lib/i18n.js'
 
 const SLOTS = tr([
-  { key: 'logo_light', label: M('Logo sobre fondo claro'), hint: M('El de los correos, los PDF y las páginas claras del portal.') },
+  { key: 'logo_light', label: M('Logo sobre fondo claro'), hint: M('El de los PDF y las páginas claras del portal. Mejor horizontal, de unos 600 × 150 px; los márgenes transparentes de un PNG se quitan solos.') },
   { key: 'logo_dark',  label: M('Logo sobre fondo oscuro'), hint: M('El de la barra lateral y del tema oscuro. Sin él, el claro.') },
   { key: 'icon',       label: M('Ícono'), hint: M('Cuadrado: la pestaña del navegador.') },
   { key: 'signin',     label: M('Imagen del ingreso'), hint: M('Al lado del ingreso al portal. Opcional.') },
@@ -81,7 +81,7 @@ function Preview({ theme, colors, spec, orgName, lang }) {
       <div style={themeVars(theme, colors)} className="bg-app text-default rounded-panel border border-border p-2.5 flex gap-2.5 min-h-[15rem]">
         <div className="bg-nav text-nav-text rounded-card w-32 shrink-0 p-2.5 flex flex-col gap-1.5">
           <div className="h-6 flex items-center mb-1">
-            {logo ? <img src={asset(logo)} alt="" className="max-h-6 max-w-full object-contain" /> : <span className="text-sm font-semibold truncate">{orgName}</span>}
+            {logo ? <img src={asset(logo)} alt="" className="max-h-10 max-w-full object-contain object-left" /> : <span className="text-sm font-semibold truncate">{orgName}</span>}
           </div>
           <span className="rounded-md bg-nav-active text-on-nav-active text-xs font-semibold px-2 py-1.5">{L('Inicio')}</span>
           <span className="rounded-md text-xs px-2 py-1.5">{L('Agentes')}</span>
@@ -118,6 +118,7 @@ export default function BrandPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [note, setNote] = useState('')
+  const [trimmed, setTrimmed] = useState({}) // the logos whose transparent margins the console took off
 
   const load = useCallback(async () => {
     const [d, v, me] = await Promise.all([
@@ -195,6 +196,7 @@ export default function BrandPage() {
       const out = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(out.message ?? L('No se pudo subir.'))
       setSpec(s => ({ ...s, assets: { ...s.assets, [kind]: out.sha256 } }))
+      setTrimmed(t => ({ ...t, [kind]: Boolean(out.trimmed) }))
     } catch (err) {
       setError(err.message)
     } finally {
@@ -273,6 +275,7 @@ export default function BrandPage() {
                       : <span className={`text-xs ${s.key === 'logo_dark' ? 'text-nav-muted' : 'text-muted'}`}>{L('Sin imagen')}</span>}
                   </div>
                   <p className="text-xs text-subtle">{s.hint}</p>
+                  {trimmed[s.key] && <p className="text-xs text-muted" data-testid={`brand-trimmed-${s.key}`}>{L('Le quitamos los márgenes transparentes, para que se vea más grande.')}</p>}
                   {editable && (
                     <div className="flex items-center gap-3 text-xs">
                       <label className="text-accent-text hover:underline cursor-pointer">

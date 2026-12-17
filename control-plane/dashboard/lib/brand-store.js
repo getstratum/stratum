@@ -9,6 +9,7 @@ import { HttpError } from './http-error.js'
 import { L } from './i18n.js'
 import { ASSETS, assetsOf, brandAllowed, deriveColors, emptySpec, sniffImage } from './brand.js'
 import { hashToken } from './session.js'
+import { trimTransparent } from './png.js'
 
 const badRequest = (message) => new HttpError(400, 'bad_request', message)
 
@@ -161,21 +162,33 @@ export async function orgOfSessionToken(db, token) {
 
 /**
  * Stores an uploaded image, told by its bytes (lib/brand.js sniffImage),
- * within the size of its kind. Returns what it is.
+ * within the size of its kind. A PNG logo without its transparent
+ * margins. Returns what it is, and what was trimmed (null: nothing).
  */
 export async function putAsset(db, orgId, kind, buf, by) {
   const limit = ASSETS[kind]
   if (!limit) throw badRequest(L('Imagen desconocida: {k}.', { k: kind }))
   if (!buf?.length) throw badRequest(L('El archivo está vacío.'))
   if (buf.length > limit.max) throw badRequest(L('La imagen pesa más de {kb} KB.', { kb: Math.round(limit.max / 1024) }))
-  const img = sniffImage(buf)
+  let img = sniffImage(buf)
   if (!img) throw badRequest(L('Solo PNG, WebP o JPEG, de hasta 4096 px por lado.'))
+  // A logo's transparent margins go: wherever it is shown, its height is
+  // bounded, and margins made it small (lib/png.js; PNG only).
+  let trimmed = null
+  if (img.mime === 'image/png' && (kind === 'logo_light' || kind === 'logo_dark')) {
+    const t = trimTransparent(buf)
+    if (t && t.buf.length <= limit.max) {
+      buf = t.buf
+      img = { mime: 'image/png', width: t.width, height: t.height }
+      trimmed = t.trimmed
+    }
+  }
   const sha256 = createHash('sha256').update(buf).digest('hex')
   await db.query(
     `INSERT INTO org_brand_assets (org_id, sha256, mime, bytes, width, height, created_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (org_id, sha256) DO NOTHING`,
     [orgId, sha256, img.mime, buf, img.width, img.height, by])
-  return { sha256, ...img, bytes: buf.length }
+  return { sha256, ...img, bytes: buf.length, trimmed }
 }
 
 export async function getAsset(db, orgId, sha256) {
