@@ -18,7 +18,7 @@ x-console-env: &console-env
 
 services:
   postgres:
-    image: postgres:16-alpine@sha256:74da1b01945a2d0fa0970e7fdcb172e5b8efc45f87d0ead19be6f95f0c0e663d
+    image: postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
     restart: unless-stopped
     environment:
       POSTGRES_DB: stratum
@@ -128,7 +128,7 @@ services:
   # A dump of the database every day at 03:17 UTC, kept STRATUM_BACKUP_DAYS
   # days in ./backups. Restore: README.md.
   backup:
-    image: postgres:16-alpine@sha256:74da1b01945a2d0fa0970e7fdcb172e5b8efc45f87d0ead19be6f95f0c0e663d
+    image: postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
     restart: unless-stopped
     environment:
       PGHOST: postgres

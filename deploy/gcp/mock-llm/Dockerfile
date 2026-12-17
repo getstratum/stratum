@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM golang:1.26-alpine@sha256:426fae1bef2c468880e78a07e6d4ebf66488d516850a135b8fa2e8abdf45f3dd AS build
+FROM golang:1.26-alpine@sha256:d34389256c71ba781b9caf896befc399bc5327885fe91de8d3edf449a6c04b2c AS build
 WORKDIR /src
 COPY go.mod main.go mcp.go media.go tools.go ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/mock-llm .
