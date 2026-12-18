@@ -13,6 +13,19 @@ Back up the database before you upgrade.
 
 ## From 1.3 to 1.4
 
+- **Which rules decided each request** (migration 073, additive): the
+  console keeps every version of every policy (`policy_versions`, filled
+  for existing policies by the migration), and gateways from 1.4 report
+  with each request its policy and version, their configuration's version
+  and the `version` each decision service answers (optional in
+  `/v1/check`). Requests shows them and the policy as it was
+  ([Teams](console/teams.md#which-version-of-a-policy-decided-a-request));
+  the API v1 adds the fields to requests and
+  `GET /api/v1/policies/{id}/versions/{version}`. Upgrade the console
+  before the gateways: an older console ignores the new fields. Decision
+  services may start answering `version` at any time; older gateways
+  ignore it.
+
 - **The organization's brand** (migration 072, additive;
   [ADR-0031](adr/0031-organization-brand.md), [Marca](console/brand.md)):
   an Owner sets colors, logos and a few messages, and publishes them. The

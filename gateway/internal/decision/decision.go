@@ -93,6 +93,9 @@ type Decision struct {
 	Headers map[string]string
 	// Skipped: a service did not answer and the gateway went on (fail open).
 	Skipped bool
+	// Versions: the version of its rules each service that answered said,
+	// in the order of the services (printable, up to 80 characters each).
+	Versions []string
 }
 
 // Report is one checked request, as it ended, for /v1/report.
@@ -185,12 +188,15 @@ func New(o Options) *Client {
 
 // answer is what a service may say. Anything else in it is ignored.
 type answer struct {
-	Decision string            `json:"decision"`
-	Status   int               `json:"status"`
-	Code     string            `json:"code"`
-	Message  string            `json:"message"`
-	Labels   []string          `json:"labels"`
-	Headers  map[string]string `json:"headers"`
+	Decision string `json:"decision"`
+	// Version of the rules that decided (from 1.4): the gateway records it
+	// with the request, so a decision can be traced to its rules.
+	Version string            `json:"version"`
+	Status  int               `json:"status"`
+	Code    string            `json:"code"`
+	Message string            `json:"message"`
+	Labels  []string          `json:"labels"`
+	Headers map[string]string `json:"headers"`
 }
 
 var errBadAnswer = errors.New("not a decision")
@@ -219,7 +225,16 @@ func (c *Client) Check(ctx context.Context, req Request) Decision {
 	}
 	wg.Wait()
 
-	out := Decision{Allow: true}
+	// What rules decided: every answer's, whatever the decision.
+	var versions []string
+	for i, a := range answers {
+		if errs[i] == nil && a.Version != "" {
+			if v := clip(printable(a.Version), 80); v != "" {
+				versions = append(versions, v)
+			}
+		}
+	}
+	out := Decision{Allow: true, Versions: versions}
 	failed := false
 	for i, a := range answers {
 		if errs[i] != nil {
@@ -231,7 +246,7 @@ func (c *Client) Check(ctx context.Context, req Request) Decision {
 		if a.Decision == "deny" {
 			c.Counters.Denied.Add(1)
 			return Decision{Status: denyStatus(a.Status), Code: denyCode(a.Code), Message: clip(printable(a.Message), 300),
-				By: c.opts.URLs[i], Headers: headersOf(a.Headers)}
+				By: c.opts.URLs[i], Headers: headersOf(a.Headers), Versions: versions}
 		}
 		out.Labels = append(out.Labels, labelsOf(a.Labels)...)
 		for k, v := range headersOf(a.Headers) {
@@ -251,7 +266,7 @@ func (c *Client) Check(ctx context.Context, req Request) Decision {
 				// The model reads it: English, the same for every provider.
 				msg = "A decision service did not answer in time; the tool was not called. Try again."
 			}
-			return Decision{Status: http.StatusServiceUnavailable, Code: "decision_unavailable", Message: msg}
+			return Decision{Status: http.StatusServiceUnavailable, Code: "decision_unavailable", Message: msg, Versions: versions}
 		}
 		c.Counters.Skipped.Add(1)
 		out.Skipped = true

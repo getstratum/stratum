@@ -121,6 +121,10 @@ func TestTracesFollowTheClientAndTheGenAIConventions(t *testing.T) {
 		sa["stratum.task"] != "ticket-42" || sa["stratum.reason"] != "ok" {
 		t.Errorf("server attributes %v", sa)
 	}
+	// Which rules decided it: the policy and its version, the configuration's.
+	if sa["stratum.policy_id"] != "p" || sa["stratum.policy_version"] != "1" || sa["stratum.config_version"] != "3" {
+		t.Errorf("rules attributes %v", sa)
+	}
 	ca := attrsOf(client)
 	if client["name"] != "chat gpt-4o-mini" || ca["gen_ai.operation.name"] != "chat" || ca["gen_ai.provider.name"] != "openai" ||
 		ca["gen_ai.request.model"] != "gpt-4o-mini" || ca["gen_ai.usage.input_tokens"] != "11" || ca["gen_ai.usage.output_tokens"] != "7" ||

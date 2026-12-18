@@ -100,7 +100,8 @@ A deny is answered to the agent as a tool result with `isError`, its text
 The service answers 200 with:
 
 ```json
-{ "decision": "allow", "labels": ["loop_watch"], "headers": { "X-Stratum-Task-Budget-Left": "0.42" } }
+{ "decision": "allow", "version": "loops-2026-12-17", "labels": ["loop_watch"],
+  "headers": { "X-Stratum-Task-Budget-Left": "0.42" } }
 ```
 
 or
@@ -120,6 +121,7 @@ The gateway keeps what is answered within bounds:
 | `message` | Printable text, up to 300 bytes. |
 | `labels` | Like `X-Stratum-Labels`, up to 8. They are added to the request's usage record, after the application's own. |
 | `headers` | Only `X-Stratum-*` and `Retry-After`, up to 8, printable, up to 200 bytes each. They go in the response to the client, on allow and on deny. |
+| `version` | Optional, from 1.4: the version of the rules that decided, such as a date, a commit or a number. Printable, up to 80 bytes. Recorded with the request on allow and on deny (see below). |
 
 Any other status from the service (not 200), a body that is not JSON, or a
 `decision` other than `allow` or `deny` counts as not answering.
@@ -135,6 +137,25 @@ When the services answer:
 The client gets a denial in the gateway's usual error format, with the
 service's status, code and message. The denial is in the usage record with
 the code as its reason.
+
+### Which rules decided
+
+From 1.4 every usage record says what decided the request:
+
+- the team's policy and its version (each change to a policy raises it);
+- the version of the configuration the gateway had (the sync's
+  `current_version`);
+- each `version` the services answered, in the order of
+  `STRATUM_DECISION_URLS`.
+
+Requests shows them, and whether the policy changed since. Its detail
+shows the policy as it was at that version: the console keeps every version
+of every policy. A service that answers no `version` adds none; send one, so
+an audit can tell which of your rules refused a request months later.
+
+With traces on, the gateway's span carries them as `stratum.policy_id`,
+`stratum.policy_version`, `stratum.config_version` and
+`stratum.decision_versions`.
 
 With traces on ([Traces](traces.md)), the call carries a W3C `traceparent`
 whose parent is the gateway's `stratum.decision` span, so a service that
