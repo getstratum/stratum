@@ -4,7 +4,7 @@
 # Job; each file is applied once, under an advisory lock (see migrate.sh).
 #
 #   docker run --rm -e DATABASE_URL=postgresql://... ghcr.io/getstratum/stratum-migrations
-FROM postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
+FROM postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
 # Plain COPY: with --chmod, BuildKit gave the directory it created the
 # files' mode too (0444, no search bit), and uid 70 could not open them.
 COPY *.sql migrate.sh /migrations/
