@@ -1332,6 +1332,15 @@ test('webhooks: a Teams destination gets an Adaptive Card; its URL is shown with
 
 test('audit log: everything above is recorded, refusals included', async () => {
   await page.goto('/audit')
+  // The page shows 100 entries at a time; this run makes more than that.
+  await expect(page.getByText('Intento sin permiso').first()).toBeVisible()
+  const more = page.getByRole('button', { name: 'Cargar más' })
+  const rows = page.getByRole('region', { name: 'Auditoría' }).locator('tbody tr')
+  for (let i = 0; i < 5 && await more.isVisible(); i++) {
+    const n = await rows.count()
+    await more.click()
+    await expect(rows).not.toHaveCount(n)
+  }
   for (const text of ['Agregó un proveedor', 'Revocó un proveedor', 'Registró un gateway', 'Rotó el token de un gateway',
     'Dio de baja un gateway', 'Creó una persona', 'Intento sin permiso', 'Cambió su contraseña',
     'Activó la verificación en dos pasos', 'Reinició la verificación en dos pasos de una persona',
