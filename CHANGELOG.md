@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.4.0](https://github.com/getstratum/stratum/compare/v1.3.0...v1.4.0) (2026-12-18)
+
+
+### Features
+
+* **console:** a service token's missing permission, shown and added where it is ([#249](https://github.com/getstratum/stratum/issues/249)) ([24e0954](https://github.com/getstratum/stratum/commit/24e09545af6ef1a7cb84a87b9bacec99bf7d31b4))
+* **console:** an action per kind of personal data in policies ([#238](https://github.com/getstratum/stratum/issues/238)) ([f3937f2](https://github.com/getstratum/stratum/commit/f3937f2d75053e8cf3244f6ed265aebc907c98f6))
+* **console:** colors as tokens, one place for a theme or a brand ([#240](https://github.com/getstratum/stratum/issues/240)) ([78084a5](https://github.com/getstratum/stratum/commit/78084a55b7ffdb30bc0356ccbb09bc4a422e957f))
+* **console:** connectors, packages of MCP servers per provider kept current by a feed ([#236](https://github.com/getstratum/stratum/issues/236)) ([78ad666](https://github.com/getstratum/stratum/commit/78ad66624ff36254ebf698e24d955e54b2a41e33))
+* **console:** gateway groups, and several configurations of one provider ([#244](https://github.com/getstratum/stratum/issues/244)) ([3e5c7c4](https://github.com/getstratum/stratum/commit/3e5c7c4b0b56073faae399a92c0bbbb43ae936d4))
+* **console:** SSO can ask for each person's data, and an MCP server can use each person's own account ([#232](https://github.com/getstratum/stratum/issues/232)) ([9159732](https://github.com/getstratum/stratum/commit/91597328636e98a130026bcf5908528c217862f0))
+* **console:** the new look, light and dark (rediseño) ([#241](https://github.com/getstratum/stratum/issues/241)) ([d5ef741](https://github.com/getstratum/stratum/commit/d5ef74145b3cdf70854eb2d4ca20144917f178b0))
+* **console:** the organization's brand (Marca), for the console and its apps ([#245](https://github.com/getstratum/stratum/issues/245)) ([1b5225c](https://github.com/getstratum/stratum/commit/1b5225c2b5325255e2d713213454329434172592))
+* **gateway:** an action per kind of personal data (pii_types) ([#237](https://github.com/getstratum/stratum/issues/237)) ([3eb8259](https://github.com/getstratum/stratum/commit/3eb82591a424ec5c82d81206943e4288e3679319))
+* **gateway:** MCP servers whose credential is each person's own account ([#233](https://github.com/getstratum/stratum/issues/233)) ([3f9acb6](https://github.com/getstratum/stratum/commit/3f9acb601b1baa0f306425c627360303b5ab5069))
+* **gateway:** mutual TLS to the control plane, for gateways outside its network ([#243](https://github.com/getstratum/stratum/issues/243)) ([d205187](https://github.com/getstratum/stratum/commit/d20518727dbc92e27ed6bc0d4c2b6391effa8d9f))
+
+
+### Bug Fixes
+
+* **console:** a brand's logo with transparent margins showed tiny ([#248](https://github.com/getstratum/stratum/issues/248)) ([9c41700](https://github.com/getstratum/stratum/commit/9c417000b874ac455088c20b1d24a58560e34ffd))
+* **console:** Consumo breaks with more than five groups ([#247](https://github.com/getstratum/stratum/issues/247)) ([8f3cc59](https://github.com/getstratum/stratum/commit/8f3cc59c45df4bf32d1b4224cb577838bf35c9b9))
+* **deps:** 1 actualización de dependencias ([a6e0eb5](https://github.com/getstratum/stratum/commit/a6e0eb5e0fdcd63ceed81606f5d2afcf91e0bde4))
+* **deps:** 2 actualizaciones de dependencias ([#251](https://github.com/getstratum/stratum/issues/251)) ([6f30b6b](https://github.com/getstratum/stratum/commit/6f30b6ba82762a2809a458233efa3fa7650ffef7))
+* **deps:** 3 actualizaciones de dependencias ([5b1c788](https://github.com/getstratum/stratum/commit/5b1c78804745b5d21585aa2c596e775188b11800))
+* **deps:** 4 actualizaciones de dependencias ([78be9a3](https://github.com/getstratum/stratum/commit/78be9a312c0ef2a795f764d9cdff19bd9863a35d))
+* **deps:** 5 actualizaciones de dependencias ([b71ea6e](https://github.com/getstratum/stratum/commit/b71ea6ef306438f08abb097360c60385211b59f2))
+* **gateway:** an MCP server refusing a session or its tool list is recorded ([#235](https://github.com/getstratum/stratum/issues/235)) ([3a8f152](https://github.com/getstratum/stratum/commit/3a8f1524c234ed775cab5570c7151e9211914cef))
+
 ## [1.3.0](https://github.com/getstratum/stratum/compare/v1.2.0...v1.3.0) (2026-12-10)
 
 
