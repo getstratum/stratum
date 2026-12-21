@@ -456,6 +456,62 @@ test('policies: an action per kind of personal data travels to gateways; absent,
   await sql('UPDATE teams SET policy_id = NULL WHERE id = $1', [team])
 })
 
+test('providers and policies: what a provider promises about the data, and policies that require it', { skip }, async () => {
+  const { body: pc } = await call('internal/providers', 'POST', { as: A.owner, body: { provider: 'deepseek', api_key: 'deepseek-key-0000aaaa', add: true } })
+  const q = `?id=${pc.id}`
+  assert.deepEqual([pc.zdr, pc.no_training, pc.data_terms_note], [false, false, null], 'unmarked by default')
+  let r = await call('internal/providers', 'PATCH', { as: A.owner, query: q, body: { zdr: true, data_terms_note: '  Anexo de datos, 2026-12-01  ' } })
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  assert.deepEqual([r.body.zdr, r.body.no_training, r.body.data_terms_note, r.body.data_terms_updated_by],
+    [true, false, 'Anexo de datos, 2026-12-01', `owner-${A.id.slice(0, 8)}@example.com`])
+  for (const body of [{ zdr: 'yes' }, { no_training: 1 }, { data_terms_note: 7 }, { data_terms_note: 'x'.repeat(501) }]) {
+    assert.equal((await call('internal/providers', 'PATCH', { as: A.owner, query: q, body })).status, 400, JSON.stringify(body))
+  }
+  assert.equal((await call('internal/providers', 'PATCH', { as: A.auditor, query: q, body: { zdr: false } })).status, 403)
+  const [entry] = await sql(`SELECT details FROM audit_log WHERE org_id = $1 AND action = 'provider.update' AND target_id = $2 ORDER BY id DESC LIMIT 1`, [A.id, pc.id])
+  assert.deepEqual(entry.details.dataTerms, { zdr: true, data_terms_note: 'Anexo de datos, 2026-12-01' }, 'who said it is in the audit log')
+
+  // A policy that requires the marks; they travel to gateways only when set.
+  const created = await call('policies', 'POST', { as: A.owner, body: { name: 'Solo ZDR', allowAllModels: true, requireZdr: true } })
+  assert.equal(created.status, 201, JSON.stringify(created.body))
+  assert.deepEqual([created.body.require_zdr, created.body.require_no_training], [true, false])
+  assert.equal((await call('policies', 'POST', { as: A.owner, body: { name: 'Mal', allowAllModels: true, requireZdr: 'si' } })).status, 400)
+  const id = created.body.id
+  const [{ team_id: team }] = await sql(`SELECT team_id FROM users WHERE org_id = $1 AND role = 'team_manager'`, [A.id])
+  await sql('UPDATE teams SET policy_id = $1 WHERE id = $2', [id, team])
+  const synced = async () => {
+    const client = await db.connect()
+    try {
+      return await buildSyncResponse(client, { orgId: A.id, sinceVersion: 0, syncIntervalS: 30, decrypt: decryptSecret, warn: () => {} })
+    } finally {
+      client.release()
+    }
+  }
+  let s = await synced()
+  let p = s.policies.find(x => x.team_id === team)
+  assert.deepEqual([p.require_zdr, 'require_no_training' in p], [true, false])
+  const prov = s.provider_configs.find(x => x.id === pc.id)
+  assert.deepEqual([prov.zdr, 'no_training' in prov, 'data_terms_note' in prov], [true, false, false], 'the note stays in the console')
+  r = await call('policies/[id]', 'PATCH', { as: A.owner, params: { id }, body: { name: 'Solo ZDR 2' } })
+  assert.equal(r.body.require_zdr, true, 'absent stays')
+  r = await call('policies/[id]', 'PATCH', { as: A.owner, params: { id }, body: { requireZdr: false, requireNoTraining: true } })
+  assert.deepEqual([r.body.require_zdr, r.body.require_no_training], [false, true])
+  s = await synced()
+  p = s.policies.find(x => x.team_id === team)
+  assert.deepEqual(['require_zdr' in p, p.require_no_training], [false, true])
+
+  // A default model of an unmarked provider is refused under the rule.
+  r = await call('policies', 'POST', { as: A.owner, body: { name: 'ZDR con predeterminado', allowAllModels: true, requireNoTraining: true, defaultModel: 'deepseek/deepseek-chat' } })
+  assert.equal(r.status, 400, JSON.stringify(r.body))
+  assert.match(r.body.message, /sin entrenamiento/)
+  await call('internal/providers', 'PATCH', { as: A.owner, query: q, body: { no_training: true } })
+  r = await call('policies', 'POST', { as: A.owner, body: { name: 'ZDR con predeterminado', allowAllModels: true, requireNoTraining: true, defaultModel: 'deepseek/deepseek-chat' } })
+  assert.equal(r.status, 201, JSON.stringify(r.body))
+
+  await sql('UPDATE teams SET policy_id = NULL WHERE id = $1', [team])
+  await call('internal/providers', 'DELETE', { as: A.owner, query: q })
+})
+
 test('models: the catalog lists aliases', { skip }, async () => {
   const r = await call('models', 'GET', { as: A.auditor })
   assert.equal(r.status, 200)

@@ -36,21 +36,23 @@ export const POST = route('policies.manage', async (req, { session, db }) => {
   await checkPolicyGuardrails(db, session.orgId, f.guardrails)
   if (f.defaultModel) {
     const st = defaultState({ default_model: f.defaultModel, allowed_models: f.allowedModels ?? [],
-      allow_all_models: f.allowAllModels ?? false, allowed_providers: f.allowedProviders ?? null }, await loadContext(db, session.orgId))
+      allow_all_models: f.allowAllModels ?? false, allowed_providers: f.allowedProviders ?? null,
+      require_zdr: f.requireZdr ?? false, require_no_training: f.requireNoTraining ?? false }, await loadContext(db, session.orgId))
     if (st.state === 'unusable') throw badRequest(L('No se puede usar {defaultModel} como predeterminado: {detail}', { defaultModel: f.defaultModel, detail: st.detail }))
   }
   const { rows } = await db.query(`
     INSERT INTO policies
       (org_id, name, allowed_models, max_tokens_per_request, monthly_token_quota, monthly_budget_usd,
        allow_all_models, allowed_providers, budget_enforced, people_instructions, default_model, mcp_tools,
-       pii_action, dlp_action, guardrails, pii_type_actions)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+       pii_action, dlp_action, guardrails, pii_type_actions, require_zdr, require_no_training)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
     RETURNING *
   `, [session.orgId, f.name, f.allowedModels ?? [], f.maxTokensPerRequest ?? null,
       'monthlyTokenQuota' in f ? f.monthlyTokenQuota : 1000000, f.monthlyBudgetUsd ?? 100,
       f.allowAllModels ?? false, f.allowedProviders ?? null, f.budgetEnforced ?? false,
       f.peopleInstructions ?? null, f.defaultModel ?? null, f.mcpTools ?? [],
-      f.piiAction ?? 'off', f.dlpAction ?? 'off', JSON.stringify(f.guardrails ?? []), JSON.stringify(f.piiTypeActions ?? {})])
+      f.piiAction ?? 'off', f.dlpAction ?? 'off', JSON.stringify(f.guardrails ?? []), JSON.stringify(f.piiTypeActions ?? {}),
+      f.requireZdr ?? false, f.requireNoTraining ?? false])
   await audit(db, { req, session, action: 'policy.create', targetType: 'policy', targetId: rows[0].id, details: f })
   return json(rows[0], 201)
 })

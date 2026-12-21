@@ -11,7 +11,7 @@
 // The fields that say what a policy allows, in the order the policy dialog
 // shows them. Anything else in a version (a column added later) goes after.
 const ORDER = [
-  'name', 'allow_all_models', 'allowed_models', 'allowed_providers', 'default_model', 'max_tokens_per_request',
+  'name', 'allow_all_models', 'allowed_models', 'allowed_providers', 'require_zdr', 'require_no_training', 'default_model', 'max_tokens_per_request',
   'monthly_token_quota', 'monthly_budget_usd', 'budget_enforced', 'pii_action', 'pii_type_actions', 'dlp_action',
   'guardrails', 'mcp_tools', 'people_instructions', 'revoked',
 ]

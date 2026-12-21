@@ -235,6 +235,7 @@ function EditModal({ provider, groups, onClose, onSaved }) {
   const [form, setForm] = useState({
     displayName: provider.display_name, baseUrl: provider.base_url ?? '',
     apiVersion: provider.extra_config?.api_version ?? '', apiKey: '',
+    zdr: !!provider.zdr, noTraining: !!provider.no_training, note: provider.data_terms_note ?? '',
   })
   const [error, setError]   = useState('')
   const [saving, setSaving] = useState(false)
@@ -248,6 +249,9 @@ function EditModal({ provider, groups, onClose, onSaved }) {
       body.extra_config = { api_version: form.apiVersion }
     }
     if (form.apiKey) body.api_key = form.apiKey
+    if (form.zdr !== !!provider.zdr) body.zdr = form.zdr
+    if (form.noTraining !== !!provider.no_training) body.no_training = form.noTraining
+    if (form.note.trim() !== (provider.data_terms_note ?? '')) body.data_terms_note = form.note.trim() || null
     if (JSON.stringify(where) !== JSON.stringify(provider.gateway_groups ?? null)) body.gateway_groups = where
     if (!Object.keys(body).length) return onClose()
     setSaving(true); setError('')
@@ -272,6 +276,34 @@ function EditModal({ provider, groups, onClose, onSaved }) {
           </Field>
         )}
         <GatewayGroupsPicker groups={groups} value={where} onChange={setWhere} />
+        <fieldset className="space-y-2" data-testid="provider-data-terms">
+          <legend className="block text-xs font-semibold text-muted uppercase tracking-wide">{L('Qué promete el proveedor sobre los datos')}</legend>
+          <p className="text-xs text-subtle">
+            {L('Lo que dice el acuerdo de tu organización con este proveedor. Stratum no puede verificarlo: es lo que declaras, y las políticas pueden exigirlo.')}
+          </p>
+          <label className="flex items-start gap-2.5 text-sm text-default">
+            <input type="checkbox" className="accent-accent-text mt-0.5" checked={form.zdr} data-testid="provider-zdr"
+                   onChange={e => set('zdr', e.target.checked)} />
+            <span>
+              {L('Sin retención de datos (ZDR)')}
+              <span className="block text-xs text-muted mt-0.5">{L('El proveedor no guarda los pedidos ni las respuestas, tampoco para revisar abusos.')}</span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2.5 text-sm text-default">
+            <input type="checkbox" className="accent-accent-text mt-0.5" checked={form.noTraining} data-testid="provider-no-training"
+                   onChange={e => set('noTraining', e.target.checked)} />
+            <span>
+              {L('Sin entrenamiento')}
+              <span className="block text-xs text-muted mt-0.5">{L('El proveedor no usa los datos de tu organización para entrenar modelos.')}</span>
+            </span>
+          </label>
+          <Field label={L('Respaldo')} hint={L('Contrato, fecha o enlace que lo respalda. Lo ven quienes administran la organización.')}>
+            <Input value={form.note} maxLength={500} data-testid="provider-terms-note" onChange={e => set('note', e.target.value)} />
+          </Field>
+          {provider.data_terms_updated_by && (
+            <p className="text-xs text-muted">{L('Última vez: {by} · {at}', { by: provider.data_terms_updated_by, at: fmtDate(provider.data_terms_updated_at) })}</p>
+          )}
+        </fieldset>
         <Field label={L('Reemplazar la API key')} hint={provider.api_key_hint ? L('Actual: {api_key_hint}. Vacío = no cambia.', { api_key_hint: provider.api_key_hint }) : L('Vacío = no cambia.')}>
           <Input type="password" autoComplete="off" value={form.apiKey} onChange={e => set('apiKey', e.target.value)} />
         </Field>
@@ -388,6 +420,12 @@ export default function ProvidersPage() {
                   <td className="px-5 py-3.5">
                     <div className="font-semibold text-strong">{p.display_name}</div>
                     <div className="text-xs text-muted">{p.provider_label} {L('· modelo')} <code>{p.provider}/…</code></div>
+                    {(p.zdr || p.no_training) && (
+                      <div className="flex flex-wrap gap-1 mt-1.5" data-testid="provider-terms" title={p.data_terms_note ?? undefined}>
+                        {p.zdr && <span className="text-xs border border-border rounded px-1.5 py-0.5 text-default">{L('Sin retención (ZDR)')}</span>}
+                        {p.no_training && <span className="text-xs border border-border rounded px-1.5 py-0.5 text-default">{L('Sin entrenamiento')}</span>}
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3.5">
                     <code className="text-xs">{p.api_key_hint ?? (p.key_updated_at ? L('sin credencial') : L('configurada'))}</code>

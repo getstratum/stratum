@@ -119,6 +119,10 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
         -- An action per kind of personal data (migration 070); gateways
         -- before 1.4 ignore it.
         COALESCE(p.pii_type_actions, '{}'::jsonb)               AS pii_type_actions,
+        -- Only providers marked so (migration 074); gateways before 1.4
+        -- ignore it.
+        COALESCE(p.require_zdr, false)                   AS require_zdr,
+        COALESCE(p.require_no_training, false)           AS require_no_training,
         p.allowed_providers,
         (p.id IS NULL OR COALESCE(p.revoked, false))     AS revoked
       FROM teams t
@@ -208,7 +212,7 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
     providerConfigs = await q(`
       SELECT id::text AS id, provider, display_name, api_key_encrypted, base_url,
              extra_config, enabled, version, COALESCE(revoked, false) AS revoked,
-             gateway_groups::text[] AS gateway_groups
+             gateway_groups::text[] AS gateway_groups, zdr, no_training
       FROM provider_configs
       WHERE org_id = $2 AND version > $1
       ORDER BY version ASC
@@ -307,9 +311,11 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
   const out = {
     current_version:      num(version),
     next_sync_in_seconds: syncIntervalS,
-    policies: policies.map(p => (inTeams(p.team_id) ? p : revokedPolicy(p.team_id, p.version))).map(({ pii_type_actions: piiTypeActions, ...p }) => ({
+    policies: policies.map(p => (inTeams(p.team_id) ? p : revokedPolicy(p.team_id, p.version))).map(({ pii_type_actions: piiTypeActions, require_zdr: requireZdr, require_no_training: requireNoTraining, ...p }) => ({
       ...p,
       ...(piiTypeActions && Object.keys(piiTypeActions).length ? { pii_type_actions: piiTypeActions } : {}),
+      ...(requireZdr ? { require_zdr: true } : {}),
+      ...(requireNoTraining ? { require_no_training: true } : {}),
       version:             num(p.version),
       monthly_token_quota: num(p.monthly_token_quota),
       monthly_budget_usd:  num(p.monthly_budget_usd),
@@ -342,6 +348,10 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
         enabled:      pc.enabled,
         version:      num(pc.version),
         revoked:      pc.revoked,
+        // What the organization says the provider promises (migration
+        // 074); only when marked, so older gateways see what they did.
+        ...(pc.zdr ? { zdr: true } : {}),
+        ...(pc.no_training ? { no_training: true } : {}),
       }
     }).filter(Boolean),
     models: models.map(m => {

@@ -51,6 +51,20 @@ organization has a single provider.
   at the control plane's own network (cloud metadata, internal services).
   Configurations with their own address are tested from a gateway.
 - Revoking a configuration removes it from gateways in the next sync.
+- **What the provider promises about the data** (*Editar*, migration 074):
+  *Sin retención de datos (ZDR)* (the provider keeps neither requests nor
+  answers, not even to review abuse) and *Sin entrenamiento* (it does not
+  train on the organization's data), with *Respaldo*: the contract, date
+  or link that backs them. They are what the organization's agreement
+  with the provider says, declared by whoever administers it: Stratum
+  cannot verify a contract. Each change is in the audit log with who made
+  it, and Proveedores shows the marks. A policy can require them
+  ([Teams](teams.md#what-is-enforced-and-what-is-not)); gateways from 1.4
+  label the requests a marked provider answered (`zdr`, `no_training`),
+  so Requests and its CSV show which went under those terms. The marks
+  travel in the sync; *Respaldo* stays in the console. For ISO/IEC
+  42001, the list with what backs each mark is evidence for the controls
+  on suppliers.
 
 Roles: Owner and Admin manage providers; Auditor reads them.
 

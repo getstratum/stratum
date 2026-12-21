@@ -53,3 +53,31 @@ func TestCheck(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckDataTerms(t *testing.T) {
+	marked := snapshot.Provider{Slug: "groq", ZDR: true, NoTraining: true}
+	plain := snapshot.Provider{Slug: "openai"}
+	cases := []struct {
+		name string
+		pol  snapshot.Policy
+		prov snapshot.Provider
+		code string
+	}{
+		{"no rule, any provider", snapshot.Policy{}, plain, ""},
+		{"zdr required, marked", snapshot.Policy{RequireZDR: true}, marked, ""},
+		{"zdr required, not marked", snapshot.Policy{RequireZDR: true}, plain, "provider_not_zdr"},
+		{"no training required, not marked", snapshot.Policy{RequireNoTraining: true}, plain, "provider_may_train"},
+		{"no training required, only zdr", snapshot.Policy{RequireNoTraining: true}, snapshot.Provider{Slug: "x", ZDR: true}, "provider_may_train"},
+		{"both required, both marked", snapshot.Policy{RequireZDR: true, RequireNoTraining: true}, marked, ""},
+	}
+	for _, c := range cases {
+		v := CheckDataTerms(c.pol, c.prov)
+		got := ""
+		if v != nil {
+			got = v.Code
+		}
+		if got != c.code {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.code)
+		}
+	}
+}

@@ -70,6 +70,13 @@ export function policyFields(body) {
     if (typeof body.budgetEnforced !== 'boolean') throw badRequest(L('budgetEnforced tiene que ser true o false.'))
     out.budgetEnforced = body.budgetEnforced
   }
+  // Only providers the organization marked as keeping no data, or not
+  // training on it (migration 074); gateways from 1.4 enforce it.
+  for (const k of ['requireZdr', 'requireNoTraining']) {
+    if (body[k] === undefined) continue
+    if (typeof body[k] !== 'boolean') throw badRequest(L('{k} tiene que ser true o false.', { k }))
+    out[k] = body[k]
+  }
   // null: every provider configured in the organization.
   if (body.allowedProviders !== undefined) {
     if (body.allowedProviders === null) {

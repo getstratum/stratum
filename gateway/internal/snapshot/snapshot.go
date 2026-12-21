@@ -65,7 +65,11 @@ type Policy struct {
 	// PIIAction (normalized; only kinds the gateway detects).
 	PIITypes  map[string]string
 	DLPAction string // off | log | redact | block
-	Revoked   bool
+	// RequireZDR and RequireNoTraining limit the team to providers marked
+	// so; see policy.CheckDataTerms.
+	RequireZDR        bool
+	RequireNoTraining bool
+	Revoked           bool
 }
 
 // AliasTarget is one model a model alias may go to (ADR-0015).
@@ -87,6 +91,10 @@ type Provider struct {
 	APIKey      string
 	BaseURL     string
 	Extra       map[string]any
+	// ZDR and NoTraining: the organization's marks for its agreement with
+	// the provider: no data kept, no training on it.
+	ZDR        bool
+	NoTraining bool
 }
 
 // Snapshot is an immutable, fully indexed view of a State.
@@ -333,6 +341,8 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 			PIIAction:          normalizeAction(p.PIIAction),
 			PIITypes:           piiTypes(p.PIITypes),
 			DLPAction:          normalizeAction(p.DLPAction),
+			RequireZDR:         p.RequireZDR,
+			RequireNoTraining:  p.RequireNoTraining,
 			Revoked:            p.Revoked,
 		}
 		if p.MonthlyTokenQuota != nil {
@@ -359,6 +369,8 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 			Slug:        strings.ToLower(pc.Provider),
 			DisplayName: pc.DisplayName,
 			Extra:       pc.ExtraConfig,
+			ZDR:         pc.ZDR,
+			NoTraining:  pc.NoTraining,
 		}
 		if pc.APIKey != nil {
 			p.APIKey = *pc.APIKey

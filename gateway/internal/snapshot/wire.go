@@ -278,7 +278,12 @@ type WirePolicy struct {
 	// mail addresses only logged while documents are blocked, say. Absent
 	// before 1.4: PIIAction for every kind.
 	PIITypes map[string]string `json:"pii_types,omitempty"`
-	Revoked  bool              `json:"revoked"`
+	// RequireZDR and RequireNoTraining: only providers the organization
+	// marked as keeping no data (zero data retention) or not training on
+	// it. Absent before 1.4: any provider.
+	RequireZDR        bool `json:"require_zdr,omitempty"`
+	RequireNoTraining bool `json:"require_no_training,omitempty"`
+	Revoked           bool `json:"revoked"`
 }
 
 // WireAPIKey is a developer API key. Only the SHA-256 hex digest travels;
@@ -311,4 +316,8 @@ type WireProviderConfig struct {
 	Enabled     bool           `json:"enabled"`
 	Version     Int64          `json:"version"`
 	Revoked     bool           `json:"revoked"`
+	// ZDR and NoTraining: what the organization says its agreement with the
+	// provider promises (the gateway cannot verify it). Absent before 1.4.
+	ZDR        bool `json:"zdr,omitempty"`
+	NoTraining bool `json:"no_training,omitempty"`
 }

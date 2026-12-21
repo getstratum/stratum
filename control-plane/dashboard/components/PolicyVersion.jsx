@@ -13,6 +13,8 @@ const FIELDS = tr({
   allow_all_models: M('Todos los modelos'),
   allowed_models: M('Modelos permitidos'),
   allowed_providers: M('Proveedores'),
+  require_zdr: M('Solo proveedores sin retención de datos (ZDR)'),
+  require_no_training: M('Solo proveedores sin entrenamiento'),
   default_model: M('Modelo predeterminado'),
   max_tokens_per_request: M('Máx. tokens por pedido'),
   monthly_token_quota: M('Cuota mensual de tokens'),

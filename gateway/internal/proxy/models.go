@@ -72,10 +72,7 @@ func (h *Handler) Models(w http.ResponseWriter, r *http.Request) {
 	list := snap.Models()
 	out := []model{}
 	add := func(provider, id string, m snapshot.WireModel) {
-		if _, configured := snap.Provider(provider); !configured {
-			return
-		}
-		if policy.Check(pol, found, provider, id) != nil {
+		if !modelUsable(snap, pol, found, provider, id) {
 			return
 		}
 		out = append(out, model{ID: provider + "/" + id, Object: "model", OwnedBy: provider, Name: m.Name, Kind: m.Kind, Capabilities: m.Capabilities})
@@ -89,7 +86,7 @@ func (h *Handler) Models(w http.ResponseWriter, r *http.Request) {
 		var caps []string
 		usable := 0
 		for _, t := range targets {
-			if _, configured := snap.Provider(t.Provider); !configured || policy.Check(pol, found, t.Provider, t.Model) != nil {
+			if !modelUsable(snap, pol, found, t.Provider, t.Model) {
 				continue
 			}
 			c := modelIn(list, t.Provider, t.Model).Capabilities
@@ -209,4 +206,15 @@ func modelIn(list []snapshot.WireModel, provider, id string) snapshot.WireModel 
 // record: no provider was called and nothing was consumed.
 func (h *Handler) finishModels(rec *record) {
 	h.Metrics.Request(rec.status, "", rec.reason)
+}
+
+// modelUsable: a model of a configured provider that the team's policy allows,
+// its data terms included (a team held to zero data retention does not see
+// models it could not use).
+func modelUsable(snap *snapshot.Snapshot, pol snapshot.Policy, found bool, provider, model string) bool {
+	prov, configured := snap.Provider(provider)
+	if !configured || policy.Check(pol, found, provider, model) != nil {
+		return false
+	}
+	return policy.CheckDataTerms(pol, prov) == nil
 }
