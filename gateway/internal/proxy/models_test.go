@@ -22,6 +22,7 @@ const (
 	appKey    = "aig_agt_models_app_000000000000"
 	fixedKey  = "aig_agt_models_fixed_0000000000"
 	strayKey  = "aig_sk_models_no_policy_0000000"
+	zdrKey    = "aig_sk_models_zdr_only_00000000"
 	modelsOrg = `[
 	  {"provider":"openai","id":"gpt-4o","name":"GPT-4o"},
 	  {"provider":"openai","id":"gpt-4o-mini","name":"GPT-4o mini"},
@@ -42,19 +43,21 @@ func modelsHandler(t *testing.T, models string) *Handler {
 	  "policies": [
 	    {"id":"p1","team_id":"t1","version":1,"allow_all_models":true,"denied_models":["o3","openai/o3"]},
 	    {"id":"p2","team_id":"t2","version":1,"allowed_models":["gpt-4o-mini","openai/gpt-4o-mini","anthropic/claude-haiku-4-5"]},
-	    {"id":"p3","team_id":"t3","version":1,"allow_all_models":true,"allowed_providers":["anthropic"]}
+	    {"id":"p3","team_id":"t3","version":1,"allow_all_models":true,"allowed_providers":["anthropic"]},
+	    {"id":"p4","team_id":"t4","version":1,"allow_all_models":true,"require_zdr":true}
 	  ],
 	  "api_keys": [
 	    {"id":"u1","key_hash":%q,"team_id":"t1","version":1,"revoked":false},
 	    {"id":"agent:app","key_hash":%q,"team_id":"t3","version":1,"revoked":false,"delegates":true},
 	    {"id":"agent:fixed","key_hash":%q,"team_id":"t1","version":1,"revoked":false,"default_provider":"openai","default_model":"gpt-4o-mini"},
-	    {"id":"u9","key_hash":%q,"team_id":"t9","version":1,"revoked":false}
+	    {"id":"u9","key_hash":%q,"team_id":"t9","version":1,"revoked":false},
+	    {"id":"u4","key_hash":%q,"team_id":"t4","version":1,"revoked":false}
 	  ],
 	  "people": [{"id":"ana","team_id":"t2","version":1,"revoked":false}],
 	  "provider_configs": [
 	    {"id":"oa","provider":"openai","api_key":"k","base_url":"http://127.0.0.1:1","enabled":true,"version":1,"revoked":false},
-	    {"id":"an","provider":"anthropic","api_key":"k","base_url":"http://127.0.0.1:1","enabled":true,"version":1,"revoked":false}
-	  ]}`, field, auth.HashKey(listKey), auth.HashKey(appKey), auth.HashKey(fixedKey), auth.HashKey(strayKey))
+	    {"id":"an","provider":"anthropic","api_key":"k","base_url":"http://127.0.0.1:1","enabled":true,"version":1,"revoked":false,"zdr":true}
+	  ]}`, field, auth.HashKey(listKey), auth.HashKey(appKey), auth.HashKey(fixedKey), auth.HashKey(strayKey), auth.HashKey(zdrKey))
 	var resp snapshot.SyncResponse
 	if err := json.Unmarshal([]byte(raw), &resp); err != nil {
 		t.Fatal(err)
@@ -116,6 +119,8 @@ func TestModelsFollowThePolicy(t *testing.T) {
 		{"one provider", appKey, "", []string{"anthropic/claude-haiku-4-5"}},
 		{"a person's policy", appKey, "ana", []string{"anthropic/claude-haiku-4-5", "openai/gpt-4o-mini"}},
 		{"a fixed model", fixedKey, "", []string{"openai/gpt-4o-mini"}},
+		// Held to zero data retention: only the provider marked so.
+		{"only marked providers", zdrKey, "", []string{"anthropic/claude-haiku-4-5"}},
 	}
 	for _, c := range cases {
 		code, ids, names := listModels(t, h, c.key, c.person)

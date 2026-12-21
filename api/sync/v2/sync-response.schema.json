@@ -162,6 +162,8 @@
           },
           "description": "An action per kind of personal data that differs from pii_action (migration 070): mail addresses only logged while ID documents are blocked, say. Absent: pii_action for every kind. Gateways before 1.4 ignore it; control planes before 1.4 do not send it."
         },
+        "require_zdr": { "type": "boolean", "description": "Only providers the organization marked as keeping no data (zero data retention; migration 074). Gateways from 1.4 refuse any other with 403 provider_not_zdr, and a route skips it. Absent: any provider. Gateways before 1.4 ignore it." },
+        "require_no_training": { "type": "boolean", "description": "Only providers the organization marked as not training on its data (migration 074). Gateways from 1.4 refuse any other with 403 provider_may_train. Absent: any provider. Gateways before 1.4 ignore it." },
         "revoked": { "type": "boolean", "description": "True disables the whole team." }
       }
     },
@@ -307,7 +309,9 @@
         "extra_config": { "type": ["object", "null"] },
         "enabled": { "type": "boolean" },
         "version": { "$ref": "#/$defs/integer" },
-        "revoked": { "type": "boolean" }
+        "revoked": { "type": "boolean" },
+        "zdr": { "type": "boolean", "description": "The organization says its agreement with the provider keeps no data (zero data retention; migration 074). Stratum cannot verify it. Sent only when true." },
+        "no_training": { "type": "boolean", "description": "The organization says the provider does not train on its data (migration 074). Sent only when true." }
       }
     },
     "monthUsage": {

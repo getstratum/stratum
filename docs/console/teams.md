@@ -23,11 +23,20 @@ may use, and how many tokens per month.
 | Setting | Where | Enforced by the gateway |
 |---|---|---|
 | Allowed providers and models | Policy | yes, on every request |
+| What providers must promise (*Qué deben prometer los proveedores*) | Policy | from 1.4, on every request: with *Solo proveedores sin retención de datos (ZDR)* or *Solo proveedores sin entrenamiento*, a provider not marked so in Proveedores is refused (403 `provider_not_zdr` or `provider_may_train`), a route skips it, and `GET /v1/models` leaves its models out |
 | Monthly token quota | Policy, per team | yes: past 100 % the team's requests are refused until the next month (`quota_exceeded`, 429; ADR-0004). Empty (null, or 0): no quota |
 | Monthly budget (US$) | Policy, or the team's own | when the policy says so (*Cortar los pedidos al llegar al presupuesto*): past 100 % the team's requests are refused until the next month (`budget_exceeded`, 429). Otherwise a reference the console compares spending against |
 | Max tokens per request | Policy | yes: a request that asks for more output tokens is lowered to the limit, and one that asks for none gets it (`X-Stratum-Max-Tokens` in the response says so). Empty: no limit |
 | Instructions for people | Policy | yes, on the requests an application makes for a person (`X-Stratum-User`): they go first in the system instruction (`X-Stratum-Instructions` in the response names them). Never on an agent's or a key's own requests. Up to 2,000 characters; empty: none |
 | Sensitive data (*Datos sensibles*) | Policy | yes, on every request's body before it reaches the provider: personal data (emails, phones, cards, ID numbers, SSN, IP addresses) and credentials (API keys, tokens), each with its own action |
+
+**What providers must promise.** The marks are the organization's own
+([Providers](providers-and-gateways.md#providers)): Stratum holds teams to
+them, but cannot check the agreement behind them. A provider counts as
+marked when every enabled configuration of it is; a policy whose default
+model would go to an unmarked provider is refused, as with any other rule
+that leaves the default unusable. Gateways before 1.4 ignore both rules:
+upgrade them before turning one on.
 
 **Instructions for people** are for the organization's own words to the
 model, for example *if context is missing, ask before answering*: they shape

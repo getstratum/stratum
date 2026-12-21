@@ -54,8 +54,11 @@ export function parseDefault(v) {
 export async function loadContext(db, orgId) {
   const q = async (text, params) => (await db.query(text, params)).rows
   const [providers, catalog, listed, aliases] = await Promise.all([
-    q(`SELECT DISTINCT provider FROM provider_configs
-        WHERE org_id = $1 AND COALESCE(enabled, false) AND NOT COALESCE(revoked, false)`, [orgId]),
+    // A provider meets data terms only when every enabled configuration of
+    // it is marked (migration 074): gateways check the one of their group.
+    q(`SELECT provider, bool_and(zdr) AS zdr, bool_and(no_training) AS no_training FROM provider_configs
+        WHERE org_id = $1 AND COALESCE(enabled, false) AND NOT COALESCE(revoked, false)
+        GROUP BY provider`, [orgId]),
     q(`SELECT m.provider, m.model_id, m.aliases, m.kind,
               (COALESCE(m.is_active, true) AND (m.deprecated_on IS NULL OR m.deprecated_on > now()::date)) AS active,
               COALESCE(s.enabled, true) AS enabled, s.kind AS own_kind
@@ -69,6 +72,7 @@ export async function loadContext(db, orgId) {
   ])
   return {
     providers: new Set(providers.map(p => p.provider)),
+    terms: new Map(providers.map(p => [p.provider, { zdr: !!p.zdr, noTraining: !!p.no_training }])),
     catalog,
     listed,
     aliases: new Map(aliases.map(a => [a.name, Array.isArray(a.targets) ? a.targets : []])),
@@ -89,6 +93,9 @@ export function whyNot(policy, ctx, provider, model) {
   if (!ctx.providers.has(provider)) return L('{provider} no está configurado o está deshabilitado', { provider })
   const allowedProviders = policy.allowed_providers ?? []
   if (allowedProviders.length && !allowedProviders.includes(provider)) return L('la política no permite {provider}', { provider })
+  const terms = ctx.terms?.get(provider)
+  if (policy.require_zdr && !terms?.zdr) return L('la política pide proveedores sin retención de datos (ZDR) y {provider} no está marcado así', { provider })
+  if (policy.require_no_training && !terms?.noTraining) return L('la política pide proveedores sin entrenamiento y {provider} no está marcado así', { provider })
   const m = findModel(ctx, provider, model)
   if (!policy.allow_all_models) {
     const listed = new Set(policy.allowed_models ?? [])

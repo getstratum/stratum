@@ -6702,6 +6702,20 @@
               "type": "string"
             }
           },
+          "require_zdr": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only providers the organization marked as keeping no data (zero data retention). Gateways from 1.4 refuse any other with 403 provider_not_zdr."
+          },
+          "require_no_training": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only providers the organization marked as not training on its data. Gateways from 1.4 refuse any other with 403 provider_may_train."
+          },
           "max_tokens_per_request": {
             "type": [
               "integer",
@@ -6935,6 +6949,14 @@
               "type": "string"
             }
           },
+          "require_zdr": {
+            "type": "boolean",
+            "description": "Only providers the organization marked as keeping no data (zero data retention). Gateways from 1.4 refuse any other with 403 provider_not_zdr."
+          },
+          "require_no_training": {
+            "type": "boolean",
+            "description": "Only providers the organization marked as not training on its data. Gateways from 1.4 refuse any other with 403 provider_may_train."
+          },
           "max_tokens_per_request": {
             "type": [
               "integer",
@@ -7158,6 +7180,34 @@
               "format": "uuid"
             },
             "description": "The gateway groups it is available in (ADR-0030); null: every group. The nil UUID stands for General."
+          },
+          "zdr": {
+            "type": "boolean",
+            "description": "The organization says its agreement with the provider keeps no data (zero data retention). Stratum cannot verify it."
+          },
+          "no_training": {
+            "type": "boolean",
+            "description": "The organization says the provider does not train on its data."
+          },
+          "data_terms_note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What backs those marks: a contract, a date, a link."
+          },
+          "data_terms_updated_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data_terms_updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         },
         "required": [

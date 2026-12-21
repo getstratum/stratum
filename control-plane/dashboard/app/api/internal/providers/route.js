@@ -5,7 +5,7 @@
  * GET    /api/internal/providers            — list; never a credential, only its last 4 characters
  * POST   /api/internal/providers            — add one; or replace the one for that provider, when it has one
  *                                            and the body does not say { add: true }
- * PATCH  /api/internal/providers?id=pc_...  — change name, address, enabled, groups, or the credential
+ * PATCH  /api/internal/providers?id=pc_...  — change name, address, enabled, groups, data terms, or the credential
  * DELETE /api/internal/providers?id=pc_...  — revoke: the credential is discarded, gateways drop it in the next sync
  *
  * Credentials are stored encrypted (lib/secrets.js) and never returned.
@@ -13,6 +13,11 @@
  * gateway_groups (ADR-0030): the gateway groups it is available in; null
  * for every group. A provider may have several configurations, as long as
  * no group has two enabled ones (lib/gateway-groups.js).
+ *
+ * zdr, no_training, data_terms_note (migration 074): what the organization
+ * says its agreement with the provider promises (no data kept, no training
+ * on it) and what backs it. Stratum cannot verify it; policies can require
+ * it, and gateways hold teams to it.
  */
 
 import { route, readJson, json, badRequest, notFound, conflict, HttpError } from '@/lib/route'
@@ -27,7 +32,10 @@ import { L } from '../../../../lib/i18n.js'
 export const dynamic = 'force-dynamic'
 
 const COLUMNS = `id, provider, display_name, base_url, extra_config, enabled, version, updated_at,
-                 api_key_hint, key_updated_by, key_updated_at, gateway_groups::text[] AS gateway_groups`
+                 api_key_hint, key_updated_by, key_updated_at, gateway_groups::text[] AS gateway_groups,
+                 zdr, no_training, data_terms_note, data_terms_updated_by, data_terms_updated_at`
+
+const NOTE_MAX = 500
 
 function encrypt(value) {
   try {
@@ -50,6 +58,28 @@ function displayName(value, fallback) {
   if (value == null || value === '') return fallback
   if (typeof value !== 'string' || !value.trim()) throw badRequest(L('Nombre inválido.'))
   return value.trim().slice(0, 100)
+}
+
+function mark(value, name) {
+  if (typeof value !== 'boolean') throw badRequest(L('{name} tiene que ser true o false.', { name }))
+  return value
+}
+
+function termsNote(value) {
+  if (value == null || value === '') return null
+  if (typeof value !== 'string') throw badRequest(L('El respaldo tiene que ser un texto.'))
+  const text = value.trim()
+  if (text.length > NOTE_MAX) throw badRequest(L('El respaldo tiene hasta {NOTE_MAX} caracteres.', { NOTE_MAX }))
+  return text || null
+}
+
+/** The data terms a body sets, or null when it sets none. */
+function dataTerms(body) {
+  const out = {}
+  if (body.zdr !== undefined) out.zdr = mark(body.zdr, 'zdr')
+  if (body.no_training !== undefined) out.no_training = mark(body.no_training, 'no_training')
+  if (body.data_terms_note !== undefined) out.data_terms_note = termsNote(body.data_terms_note)
+  return Object.keys(out).length ? out : null
 }
 
 function withLabels(row) {
@@ -93,6 +123,8 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
 
   const groups = await readGroupList(db, session.orgId, body.gateway_groups)
   const add = body.add === true
+  // Replacing keeps the marks the configuration had, unless the body says.
+  const terms = dataTerms(body)
 
   // Without { add: true }, as before several configurations of one provider
   // existed: the one it has is replaced (scripts that set a provider up
@@ -133,11 +165,23 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
     if (err.code === '23505') throw conflict(L('Otra persona acaba de configurar este proveedor. Recarga la página.'))
     throw err
   }
+  if (terms) {
+    ;({ rows: [row] } = await db.query(
+      `UPDATE provider_configs
+          SET zdr = COALESCE($3, zdr), no_training = COALESCE($4, no_training),
+              data_terms_note = CASE WHEN $5 THEN $6 ELSE data_terms_note END,
+              data_terms_updated_by = $7, data_terms_updated_at = now()
+        WHERE id = $1 AND org_id = $2
+        RETURNING ${COLUMNS}`,
+      [row.id, session.orgId, terms.zdr ?? null, terms.no_training ?? null,
+       'data_terms_note' in terms, terms.data_terms_note ?? null, session.email]))
+  }
 
   await audit(db, {
     req, session, action: existing[0] ? 'provider.replace' : 'provider.create',
     targetType: 'provider_config', targetId: row.id,
-    details: { provider, displayName: values.display_name, baseUrl: values.base_url, credential: key ? 'set' : 'none', gatewayGroups: where },
+    details: { provider, displayName: values.display_name, baseUrl: values.base_url, credential: key ? 'set' : 'none', gatewayGroups: where,
+               ...(terms ? { dataTerms: terms } : {}) },
   })
   return json(withLabels(row), existing[0] ? 200 : 201)
 })
@@ -173,6 +217,15 @@ export const PATCH = route('providers.manage', async (req, { session, db }) => {
   if (body.gateway_groups !== undefined || body.enabled === true) {
     await checkProviderGroups(db, session.orgId, { id, provider: cur.provider, groups, enabled: body.enabled ?? cur.enabled })
   }
+  // The data terms, with who said them and when (ISO/IEC 42001: suppliers).
+  const terms = dataTerms(body)
+  if (terms) {
+    if ('zdr' in terms) set('zdr', terms.zdr, 'zdr')
+    if ('no_training' in terms) set('no_training', terms.no_training, 'noTraining')
+    if ('data_terms_note' in terms) set('data_terms_note', terms.data_terms_note, 'dataTermsNote')
+    set('data_terms_updated_by', session.email)
+    fields.push('data_terms_updated_at = now()')
+  }
   if (body.api_key !== undefined) {
     const key = credential(body.api_key, info, { required: true })
     set('api_key_encrypted', encrypt(key ?? ''), 'credential')
@@ -195,6 +248,7 @@ export const PATCH = route('providers.manage', async (req, { session, db }) => {
       provider: cur.provider, changed,
       ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
       ...(body.gateway_groups !== undefined ? { gatewayGroups: groups } : {}),
+      ...(terms ? { dataTerms: terms } : {}),
     },
   })
   return json(withLabels(row))

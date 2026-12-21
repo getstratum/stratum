@@ -117,6 +117,17 @@ test('whyNot: what keeps a policy from using a model', () => {
   assert.match(whyNot(all, ctx, 'groq', 'whisper-large-v3'), /no es un modelo de chat/)
 })
 
+test('whyNot: a policy held to what providers promise about the data', () => {
+  const marked = { ...ctx, terms: new Map([['openai', { zdr: true, noTraining: false }], ['groq', { zdr: false, noTraining: false }]]) }
+  assert.equal(whyNot({ ...all, require_zdr: true }, marked, 'openai', 'gpt-4o-mini'), null)
+  assert.match(whyNot({ ...all, require_no_training: true }, marked, 'openai', 'gpt-4o-mini'), /sin entrenamiento y openai no está marcado/)
+  assert.match(whyNot({ ...all, require_zdr: true }, { ...ctx }, 'openai', 'gpt-4o-mini'), /sin retención de datos \(ZDR\) y openai/, 'no marks known: not marked')
+  // A route goes to its marked model.
+  const st = defaultState({ ...all, require_zdr: true, default_model: 'stratum/chat' }, { ...marked, terms: new Map([['openai', { zdr: false }], ['groq', { zdr: true }]]),
+    listed: [...ctx.listed, { provider: 'groq', model_id: 'llama-3.3-70b-versatile', kind: null, enabled: true }] })
+  assert.deepEqual([st.state, st.to], ['degraded', 'groq/llama-3.3-70b-versatile'])
+})
+
 test('defaultState: ok, a route without its first model, unusable', () => {
   assert.equal(defaultState({ ...all, default_model: null }, ctx).state, 'none')
   assert.deepEqual(defaultState({ ...all, default_model: 'openai/gpt-4o-mini' }, ctx),

@@ -95,6 +95,10 @@ func aliasRoutes(snap *snapshot.Snapshot, pol snapshot.Policy, polFound bool, na
 				Message: "provider " + t.Provider + " is not configured for this organization"})
 			continue
 		}
+		if v := policy.CheckDataTerms(pol, prov); v != nil {
+			note(v)
+			continue
+		}
 		base, ok := provider.BaseURL(prov)
 		if !ok {
 			note(&policy.Violation{Status: http.StatusBadGateway, Code: "provider_misconfigured",

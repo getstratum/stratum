@@ -119,6 +119,8 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
     piiAction:           policy?.pii_action              ?? 'off',
     dlpAction:           policy?.dlp_action              ?? 'off',
     piiTypeActions:            policy?.pii_type_actions               ?? {},
+    requireZdr:          policy?.require_zdr             ?? false,
+    requireNoTraining:   policy?.require_no_training     ?? false,
     guardrails:          policy?.guardrails              ?? [],
   })
   const [saving, setSaving] = useState(false)
@@ -238,6 +240,34 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
             )}
           </div>
         </Field>
+
+        {/* What the providers it uses must promise about the data (migration 074) */}
+        <fieldset className="space-y-2" data-testid="policy-data-terms">
+          <legend className="block text-xs font-semibold text-muted uppercase tracking-wide">{L('Qué deben prometer los proveedores')}</legend>
+          {[
+            { k: 'requireZdr', mark: 'zdr', label: L('Solo proveedores sin retención de datos (ZDR)'), code: 'provider_not_zdr' },
+            { k: 'requireNoTraining', mark: 'noTraining', label: L('Solo proveedores sin entrenamiento'), code: 'provider_may_train' },
+          ].map(r => {
+            const marked = configured.filter(c => c[r.mark])
+            return (
+              <label key={r.k} className="flex items-start gap-2.5 text-sm text-default">
+                <input type="checkbox" className="accent-accent-text mt-0.5" checked={form[r.k]} data-testid={`policy-${r.mark}`}
+                       onChange={e => set(r.k, e.target.checked)} />
+                <span>
+                  {r.label}
+                  <span className="block text-xs text-muted mt-0.5">
+                    {!configured.length
+                      ? L('Se marcan en Proveedores.')
+                      : marked.length
+                        ? L('Marcados en Proveedores: {list}.', { list: marked.map(c => c.label).join(', ') })
+                        : L('Ningún proveedor está marcado así en Proveedores: el equipo no podría usar ningún modelo.')}
+                    {' '}{L('El gateway rechaza los demás (403')} <span className="font-mono">{r.code}</span>{L('). Gateways 1.4 o posterior.')}
+                  </span>
+                </span>
+              </label>
+            )
+          })}
+        </fieldset>
 
         {/* Models */}
         <Field label={L('Modelos')}>
@@ -540,7 +570,11 @@ export default function PolicyPage() {
     setMcpServers(mcp?.servers ?? [])
     setGuardrails(grd?.guardrails ?? [])
     const names = new Map((prov?.providers ?? []).map(c => [c.provider, c.provider_label ?? c.provider]))
-    setConfigured([...names].map(([id, label]) => ({ id, label })))
+    // Marked only when every enabled configuration of the provider is, as
+    // the console checks a default model (lib/default-model.js).
+    const enabled = (prov?.providers ?? []).filter(c => c.enabled)
+    const every = (id, k) => enabled.some(c => c.provider === id) && enabled.filter(c => c.provider === id).every(c => c[k])
+    setConfigured([...names].map(([id, label]) => ({ id, label, zdr: every(id, 'zdr'), noTraining: every(id, 'no_training') })))
     setLoading(false)
   }, [])
 
@@ -630,6 +664,15 @@ export default function PolicyPage() {
                     </div>
                   )}
                 </div>
+                {(policy.require_zdr || policy.require_no_training) && (
+                  <div data-testid="policy-data-terms-summary">
+                    <div className="text-xs text-muted mb-2">{L('Qué deben prometer los proveedores')}</div>
+                    <div className="flex flex-wrap gap-2">
+                      {policy.require_zdr && <span className="text-xs border border-border rounded px-2 py-0.5 text-default">{L('Sin retención (ZDR)')}</span>}
+                      {policy.require_no_training && <span className="text-xs border border-border rounded px-2 py-0.5 text-default">{L('Sin entrenamiento')}</span>}
+                    </div>
+                  </div>
+                )}
                 <DefaultModel policy={policy} />
                 <div data-testid="policy-sensitive-summary">
                   <div className="text-xs text-muted mb-2">{L('Datos sensibles')}</div>

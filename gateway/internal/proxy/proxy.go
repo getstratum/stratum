@@ -380,6 +380,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				Message: "provider " + slug + " is not configured for this organization"})
 			return
 		}
+		if v := policy.CheckDataTerms(pol, prov); v != nil {
+			h.fail(w, rec, v)
+			return
+		}
 		base, ok := provider.BaseURL(prov)
 		if !ok {
 			h.fail(w, rec, &policy.Violation{Status: http.StatusBadGateway, Code: "provider_misconfigured",
@@ -542,6 +546,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if rec.fallbacks > 0 {
 			rec.labels = mergeLabels(rec.labels, []string{"routed_fallback"})
 		}
+	}
+	// What the organization says about the provider that answered, so
+	// Requests shows which requests went under those terms.
+	if rt.prov.ZDR {
+		rec.labels = mergeLabels(rec.labels, []string{"zdr"})
+	}
+	if rt.prov.NoTraining {
+		rec.labels = mergeLabels(rec.labels, []string{"no_training"})
 	}
 	if err != nil {
 		rec.upEnd = time.Now()

@@ -674,6 +674,57 @@ test('policies: personal data and credentials, blocked or hidden by the gateway,
   }
 })
 
+test('policies: only providers that keep no data; refused until the provider is marked, then labelled (migration 074)', async () => {
+  test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
+  const team = ((await api('GET', '/api/teams')).body ?? []).find((t) => t.name === TEAM)
+  const pc = (await api('GET', '/api/internal/providers')).body.providers.find((p) => p.provider === MODEL.split('/')[0] && p.enabled)
+  const name = `${RUN}-zdr`
+  created.agentNames.push(name)
+  const key = (await api('POST', '/api/agents', { name, teamId: team.id })).body.apiKey
+  const ask = async () => {
+    const res = await fetch(`${GATEWAY}/v1/chat/completions`, {
+      method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: MODEL, max_tokens: 8, messages: [{ role: 'user', content: 'ping' }] }),
+      signal: AbortSignal.timeout(30_000),
+    })
+    const body = await res.json().catch(() => ({}))
+    return res.status === 403 ? body.error?.code ?? body.code ?? 403 : res.status
+  }
+  try {
+    // In the policy dialog: no provider is marked yet, and it says so.
+    await page.goto('/policy')
+    const card = page.locator('div.bg-card').filter({ has: page.getByText(team.policy_name, { exact: true }) }).first()
+    await card.getByRole('button', { name: 'Editar' }).click()
+    const d = dialog('Editar política')
+    const rule = d.getByTestId('policy-data-terms')
+    await expect(rule).toContainText('Ningún proveedor está marcado así')
+    await d.getByTestId('policy-zdr').check()
+    await d.getByRole('button', { name: 'Guardar cambios' }).click()
+    await expect(card.getByTestId('policy-data-terms-summary')).toContainText('Sin retención (ZDR)')
+
+    // The gateway refuses the unmarked provider once it syncs.
+    await eventually(ask, 'provider_not_zdr', SYNC_MS, 'an unmarked provider, refused')
+
+    // Marked in Proveedores, with what backs it: the request goes, labelled.
+    await page.goto('/providers')
+    const row = page.locator('tr').filter({ hasText: pc.display_name }).first()
+    await row.getByRole('button', { name: 'Editar' }).click()
+    const e = dialog(`Editar ${pc.display_name}`)
+    await e.getByTestId('provider-zdr').check()
+    await e.getByTestId('provider-terms-note').fill('Anexo de datos firmado el 2026-12-01')
+    await e.getByRole('button', { name: 'Guardar y publicar a gateways' }).click()
+    await expect(row.getByTestId('provider-terms')).toContainText('Sin retención (ZDR)')
+    await eventually(ask, 200, SYNC_MS, 'a marked provider, allowed')
+    await eventually(async () => {
+      const rows = (await api('GET', '/api/logs?limit=20')).body ?? []
+      return rows.some((r) => r.agent_name === name && r.status_code === 200 && (r.labels ?? []).includes('zdr'))
+    }, true, SYNC_MS, 'the request labelled zdr')
+  } finally {
+    expect((await api('PATCH', `/api/policies/${team.policy_id}`, { requireZdr: false })).status).toBe(200)
+    expect((await api('PATCH', `/api/internal/providers?id=${pc.id}`, { zdr: false, data_terms_note: null })).status).toBe(200)
+  }
+})
+
 test('mcp: a server kept in the console, its tools as the policy allows, through the gateway (ADR-0016)', async () => {
   test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
   const MOCK = env('STRATUM_E2E_MOCK_URL', 'http://127.0.0.1:8080')

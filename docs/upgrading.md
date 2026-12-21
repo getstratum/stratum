@@ -13,6 +13,17 @@ Back up the database before you upgrade.
 
 ## From 1.3 to 1.4
 
+- **What a provider promises about the data** (migration 074, additive):
+  a provider configuration can be marked *Sin retención de datos (ZDR)*
+  and *Sin entrenamiento*, with what backs it, and a policy can require
+  them (`require_zdr`, `require_no_training`; in the API v1 too).
+  Gateways from 1.4 refuse an unmarked provider under those rules (403
+  `provider_not_zdr`, `provider_may_train`), skip it in routes and label
+  the requests a marked provider answered (`zdr`, `no_training`). Older
+  gateways ignore the rules: upgrade every gateway before turning one on
+  ([Teams](console/teams.md#what-is-enforced-and-what-is-not)). Nothing
+  changes until someone marks a provider or turns a rule on.
+
 - **Which rules decided each request** (migration 073, additive): the
   console keeps every version of every policy (`policy_versions`, filled
   for existing policies by the migration), and gateways from 1.4 report

@@ -56,3 +56,19 @@ func Check(pol snapshot.Policy, found bool, provider, model string) *Violation {
 	}
 	return nil
 }
+
+// CheckDataTerms refuses a provider configuration the team's policy may not
+// use for what the organization says about its agreement with the provider:
+// no zero data retention, or training allowed. The marks are the
+// organization's own; the gateway only holds the team to them.
+func CheckDataTerms(pol snapshot.Policy, prov snapshot.Provider) *Violation {
+	if pol.RequireZDR && !prov.ZDR {
+		return &Violation{http.StatusForbidden, "provider_not_zdr",
+			fmt.Sprintf("this team may only use providers marked as keeping no data (zero data retention); %q is not", prov.Slug)}
+	}
+	if pol.RequireNoTraining && !prov.NoTraining {
+		return &Violation{http.StatusForbidden, "provider_may_train",
+			fmt.Sprintf("this team may only use providers marked as not training on its data; %q is not", prov.Slug)}
+	}
+	return nil
+}
