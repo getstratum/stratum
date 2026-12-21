@@ -276,8 +276,10 @@ type WirePolicy struct {
 	// PIITypes: an action per kind of personal data (email, phone,
 	// credit_card, ssn, ci_uy, ip_address) that differs from PIIAction:
 	// mail addresses only logged while documents are blocked, say. Absent
-	// before 1.4: PIIAction for every kind.
-	PIITypes map[string]string `json:"pii_types,omitempty"`
+	// before 1.4: PIIAction for every kind. pii_type_actions, as the
+	// console sends it and the schema names it (not pii_types: that is a
+	// column of migration 010 nothing reads).
+	PIITypes map[string]string `json:"pii_type_actions,omitempty"`
 	// RequireZDR and RequireNoTraining: only providers the organization
 	// marked as keeping no data (zero data retention) or not training on
 	// it. Absent before 1.4: any provider.
