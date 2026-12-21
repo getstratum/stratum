@@ -309,6 +309,40 @@ test('policies: a monthly token quota can be none (null or 0), and only a change
   for (const p of [none.body.id, id]) assert.equal((await v1('DELETE', `/policies/${p}`, { token })).status, 204)
 })
 
+test('policies: every version is kept, and what changed since (migration 073)', { skip }, async () => {
+  const p = await v1('POST', '/policies', { token, body: { name: 'Versionada', allowed_models: ['gpt-4o-mini'], pii_action: 'log' } })
+  assert.equal(p.status, 201, JSON.stringify(p.body))
+  const first = Number(p.body.version)
+  const changed = await v1('PATCH', `/policies/${p.body.id}`, { token, body: { pii_action: 'block', allowed_models: ['gpt-4o-mini', 'gpt-4o'] } })
+  assert.equal(changed.status, 200)
+  const r = await v1('GET', `/policies/${p.body.id}/versions/${first}`, { token })
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  assert.equal(r.body.version, first)
+  assert.equal(r.body.content.pii_action, 'log')
+  assert.equal(r.body.current.version, Number(changed.body.version))
+  assert.equal(r.body.current.later, 1)
+  assert.deepEqual(r.body.changes.map(c => c.field), ['allowed_models', 'pii_action'])
+  assert.deepEqual(r.body.changes[1], { field: 'pii_action', before: 'log', after: 'block' })
+  // A request's record names its policy at that version: Requests says it changed since.
+  await sql(`INSERT INTO request_logs (org_id, team_id, provider, model_id, status_code, policy_id, policy_version, config_version, decision_versions)
+             VALUES ($1, $2, 'openai', 'versioned-rules', 403, $3, $4, 77, '{guard-v9}')`, [A.id, A.team, p.body.id, first])
+  const req = (await v1('GET', '/requests?model=versioned-rules', { token })).body.data[0]
+  assert.equal(req.policy_name, 'Versionada')
+  assert.equal(req.policy_version, first)
+  assert.equal(req.policy_current_version, Number(changed.body.version))
+  assert.equal(req.config_version, 77)
+  assert.deepEqual(req.decision_versions, ['guard-v9'])
+  assert.ok(req.policy_version_at)
+  // The rules of a deleted policy stay, for the requests it decided.
+  assert.equal((await v1('DELETE', `/policies/${p.body.id}`, { token })).status, 204)
+  const gone = await v1('GET', `/policies/${p.body.id}/versions/${first}`, { token })
+  assert.equal(gone.status, 200)
+  assert.equal(gone.body.current, null)
+  assert.deepEqual(gone.body.changes, [])
+  assert.equal((await v1('GET', `/policies/${p.body.id}/versions/1`, { token })).status, 404)
+  assert.equal((await v1('GET', `/policies/${p.body.id}/versions/${first}`, { token: tokenB })).status, 404, 'another organization')
+})
+
 test('teams: create with snake_case, read, page, change, delete', { skip }, async () => {
   const policy = await v1('POST', '/policies', { token, body: { name: 'Base', allowed_models: ['gpt-4o-mini'], monthly_budget_usd: 50 } })
   assert.equal(policy.status, 201, JSON.stringify(policy.body))

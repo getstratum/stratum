@@ -157,3 +157,25 @@ func TestMergeLabels(t *testing.T) {
 		t.Errorf("past 8: %v", got)
 	}
 }
+
+// What decided travels with the record: the policy and its version, the
+// configuration's version and each decision service's rules.
+func TestTheRecordSaysWhichRulesDecided(t *testing.T) {
+	d := &decider{answer: decision.Decision{Allow: true, Versions: []string{"guard-2026-12-17"}}}
+	e := newEnv(t, allowAll, time.Minute, func(h *Handler) { h.Decision = d })
+	if res := e.postWith("/v1/chat/completions", agentKey, chat, nil); res.StatusCode != 200 {
+		t.Fatalf("status %d", res.StatusCode)
+	}
+	rec := e.usage.wait(t, 1)[0]
+	if rec.PolicyID != "p" || rec.PolicyVersion != 1 || rec.ConfigVersion != 3 ||
+		strings.Join(rec.DecisionVersions, ",") != "guard-2026-12-17" {
+		t.Errorf("record = %+v", rec)
+	}
+
+	// Refused too: what refused is what an audit asks for first.
+	d.answer = decision.Decision{Status: 403, Code: "rule_x", Message: "no", Versions: []string{"guard-2026-12-17"}}
+	e.postWith("/v1/chat/completions", agentKey, chat, nil)
+	if rec := e.usage.wait(t, 2)[1]; rec.Status != 403 || rec.PolicyVersion != 1 || len(rec.DecisionVersions) != 1 {
+		t.Errorf("record = %+v", rec)
+	}
+}

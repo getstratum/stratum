@@ -101,6 +101,13 @@ export function normalizeRecord(r, now = Date.now()) {
     task,
     // The version of its instructions the application named (ADR-0019, from 0.9).
     agent_version: typeof r.agent_version === 'string' && VERSION_RE.test(r.agent_version) ? r.agent_version : null,
+    // What decided it (from 1.4): the policy and its version, the
+    // configuration's version, and each decision service's rules version.
+    // Anything malformed is dropped, never the record.
+    policy_id: typeof r.policy_id === 'string' && UUID_RE.test(r.policy_id) ? r.policy_id.toLowerCase() : null,
+    policy_version: positive(r.policy_version),
+    config_version: positive(r.config_version),
+    decision_versions: decisionVersions(r.decision_versions),
     ...(end ?? {}),
   }
 }
@@ -124,6 +131,16 @@ const TASK_RE = /^[A-Za-z0-9._:-]{1,100}$/
 const OUTCOMES = new Set(['resolved', 'escalated', 'failed'])
 const OUTCOME_REASON_RE = /^[a-z0-9_]{1,40}$/
 const VERSION_RE = /^[A-Za-z0-9._:-]{1,64}$/
+
+const positive = (v) => (Number.isSafeInteger(v) && v > 0 ? v : null)
+
+// Up to 8 printable versions of up to 80 characters, joined by a newline
+// (which none has) for the INSERT's unnest; null when none.
+function decisionVersions(v) {
+  if (!Array.isArray(v) || !v.length || v.length > 8) return null
+  if (!v.every(x => typeof x === 'string' && x.length >= 1 && x.length <= 80 && !/[\x00-\x1f\x7f]/.test(x))) return null
+  return v.join('\n')
+}
 
 const col = (records, k) => records.map(r => r[k])
 
@@ -154,11 +171,13 @@ export async function ingest(db, instance, records) {
          $18::text[], $19::text[],
          $20::float8[], $21::float8[], $22::float8[], $23::float8[], $24::float8[],
          $25::float8[], $26::float8[], $27::float8[], $28::float8[], $29::float8[], $30::text[], $31::text[],
-         $32::text[], $33::int[], $34::float8[], $35::text[], $36::text[], $37::int[], $38::int[], $39::text[], $40::text[]
+         $32::text[], $33::int[], $34::float8[], $35::text[], $36::text[], $37::int[], $38::int[], $39::text[], $40::text[],
+         $42::text[], $43::int8[], $44::int8[], $45::text[]
        ) AS t(id, ts, request_id, key_id, team_id, provider, model,
               status, reason, stream, duration_ms, upstream_ms, tokens_in, tokens_out, flags, user_id, labels,
               e_min, e_max, g_min, g_max, w_min, w_max, pe_min, pe_max, ad_min, ad_max, zone, method, alias,
-              images, audio_seconds, task, agent_version, cache_write, cache_read, client_ip, user_agent)
+              images, audio_seconds, task, agent_version, cache_write, cache_read, client_ip, user_agent,
+              policy_id, policy_version, config_version, decision_versions)
      ), ins AS (
      INSERT INTO request_logs (
        id, created_at, org_id, team_id, user_id, agent_id, provider, model_id,
@@ -167,7 +186,8 @@ export async function ingest(db, instance, records) {
        impact_energy_wh_min, impact_energy_wh_max, impact_gwp_g_min, impact_gwp_g_max,
        impact_water_ml_min, impact_water_ml_max, impact_pe_kj_min, impact_pe_kj_max,
        impact_adpe_mg_min, impact_adpe_mg_max, impact_zone, impact_method, alias, images, audio_seconds, task, agent_version,
-       tokens_cache_write, tokens_cache_read, client_ip, user_agent)
+       tokens_cache_write, tokens_cache_read, client_ip, user_agent,
+       policy_id, policy_version, config_version, decision_versions)
      SELECT r.id, r.ts, $1::uuid, tm.id, u.id, a.id, r.provider, r.model,
             r.tokens_in, r.tokens_out,
             -- No price for a request that used tokens: NULL, "sin precio",
@@ -204,7 +224,8 @@ export async function ingest(db, instance, records) {
             r.e_min, r.e_max, r.g_min, r.g_max, r.w_min, r.w_max, r.pe_min, r.pe_max,
             r.ad_min, r.ad_max, r.zone, r.method, r.alias,
             NULLIF(r.images, 0), NULLIF(r.audio_seconds, 0), r.task, r.agent_version,
-            NULLIF(r.cache_write, 0), NULLIF(r.cache_read, 0), r.client_ip::inet, r.user_agent
+            NULLIF(r.cache_write, 0), NULLIF(r.cache_read, 0), r.client_ip::inet, r.user_agent,
+            r.policy_id::uuid, r.policy_version, r.config_version, string_to_array(r.decision_versions, E'\\n')
        FROM r
        LEFT JOIN teams tm  ON tm.id::text = r.team_id AND tm.org_id = $1::uuid
        -- The person: the one a delegating key acted for, else the key's owner.
@@ -250,7 +271,8 @@ export async function ingest(db, instance, records) {
      col(records, 'labels'), ...impactColumns(records), col(records, 'alias'),
      col(records, 'images'), col(records, 'audio_seconds'), col(records, 'task'), col(records, 'agent_version'),
      col(records, 'tokens_cache_write'), col(records, 'tokens_cache_read'), col(records, 'client_ip'), col(records, 'user_agent'),
-     REFUSAL_REASONS])
+     REFUSAL_REASONS,
+     col(records, 'policy_id'), col(records, 'policy_version'), col(records, 'config_version'), col(records, 'decision_versions')])
   await db.query('UPDATE data_plane_instances SET last_usage_at = now() WHERE id = $1', [instance.id])
   // What is stored stays stored: a webhook's trouble never makes the
   // gateway send the batch again.

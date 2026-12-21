@@ -234,3 +234,21 @@ func mustJSON(t *testing.T, v any) []byte {
 	}
 	return b
 }
+
+// Each service's rules version, in the order of the services, on an allow
+// and on a deny; one that says none adds none.
+func TestTheRulesVersionsOfTheServices(t *testing.T) {
+	a := &service{answer: `{"decision":"allow","version":"guard 2026-12-17\n"}`}
+	b := &service{answer: allow}
+	long := strings.Repeat("v", 200)
+	c3 := &service{answer: `{"decision":"deny","status":403,"code":"no","message":"no","version":"` + long + `"}`}
+	c := New(Options{URLs: []string{start(t, a), start(t, b)}})
+	if d := c.Check(context.Background(), Request{}); !d.Allow || strings.Join(d.Versions, "|") != "guard 2026-12-17" {
+		t.Errorf("allow: %+v", d)
+	}
+	c = New(Options{URLs: []string{start(t, a), start(t, c3)}})
+	d := c.Check(context.Background(), Request{})
+	if d.Allow || len(d.Versions) != 2 || d.Versions[0] != "guard 2026-12-17" || len(d.Versions[1]) > 80 {
+		t.Errorf("deny: %+v", d)
+	}
+}

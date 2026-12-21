@@ -32,8 +32,11 @@ type Key struct {
 
 // Policy is a team policy, pre-indexed for O(1) checks.
 type Policy struct {
-	ID                string
-	TeamID            string
+	ID     string
+	TeamID string
+	// Version is the policy's own version in the control plane: which rules
+	// decided a request, recorded with it (its console keeps every version).
+	Version           int64
 	AllowAllModels    bool
 	AllowedModels     map[string]struct{}
 	AllowedProviders  map[string]struct{} // empty = any provider
@@ -317,6 +320,7 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 	for teamID, p := range st.Policies {
 		pol := Policy{
 			ID:                 p.ID,
+			Version:            int64(p.Version),
 			TeamID:             teamID,
 			AllowAllModels:     p.AllowAllModels,
 			AllowedModels:      toSet(p.AllowedModels),

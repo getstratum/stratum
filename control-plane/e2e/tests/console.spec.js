@@ -653,6 +653,22 @@ test('policies: personal data and credentials, blocked or hidden by the gateway,
     await expect(page.getByTestId('request-sensitive').first()).toContainText('email')
     // And where it came from: this test's address and program (migration 054).
     await expect(page.getByTestId('request-origin').first()).toContainText(/Origen \S+/)
+
+    // Which rules decided it (migration 073): the policy at that version.
+    // Changed afterwards, Requests says so and shows what is different.
+    await expect(page.getByTestId('request-rules').first()).toContainText(team.policy_name)
+    expect((await api('PATCH', `/api/policies/${team.policy_id}`, { piiAction: 'log' })).status).toBe(200)
+    await page.reload()
+    await page.getByRole('row').filter({ hasText: name }).filter({ hasText: '200' }).first().click()
+    const rules = page.getByTestId('request-rules').first()
+    await expect(rules.getByTestId('policy-changed')).toBeVisible()
+    await rules.getByRole('button', { name: 'Ver reglas' }).click()
+    const v = dialog(`Política ${team.policy_name}`)
+    await expect(v.getByText('Cambió después')).toBeVisible()
+    const changedRow = v.locator('tr[data-changed="true"]').filter({ hasText: 'Datos personales' })
+    await expect(changedRow).toContainText('Ocultar antes de enviar')
+    await expect(changedRow).toContainText('Solo registrar')
+    await v.getByRole('button', { name: 'Cerrar' }).click()
   } finally {
     expect((await api('PATCH', `/api/policies/${team.policy_id}`, { piiAction: 'off', dlpAction: 'off' })).status).toBe(200)
   }

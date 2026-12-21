@@ -77,6 +77,18 @@ func (h *Handler) exportSpans(r *http.Request, rec *record) {
 			server.Attrs = append(server.Attrs, a)
 		}
 	}
+	// What decided (ADR-0014): the policy's version, the configuration's
+	// and the decision services' rules.
+	if rec.policyID != "" {
+		server.Attrs = append(server.Attrs, trace.Attr{Key: "stratum.policy_id", Value: rec.policyID},
+			trace.Attr{Key: "stratum.policy_version", Value: rec.policyVersion})
+	}
+	if rec.configVersion > 0 {
+		server.Attrs = append(server.Attrs, trace.Attr{Key: "stratum.config_version", Value: rec.configVersion})
+	}
+	if len(rec.decisionVersions) > 0 {
+		server.Attrs = append(server.Attrs, trace.Attr{Key: "stratum.decision_versions", Value: rec.decisionVersions})
+	}
 	if len(rec.labels) > 0 {
 		server.Attrs = append(server.Attrs, trace.Attr{Key: "stratum.labels", Value: rec.labels})
 	}

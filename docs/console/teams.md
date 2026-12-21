@@ -91,6 +91,24 @@ Gateways before 0.3 enforce only their own token count; standalone gateways
 (a configuration file, no control plane) never get a report, so they do not
 enforce budgets.
 
+### Which version of a policy decided a request
+
+Every change to a policy makes a new version, and the console keeps them
+all (`policy_versions`, migration 073), also after the policy is deleted.
+Gateways from 1.4 record with each request the version of its team's policy
+they applied, the version of their configuration and, with decision
+services, the version of each service's rules
+([Decision services](../architecture/decision-services.md)).
+
+In **Requests**, a request's detail names its policy and the date of that
+version, says when the policy changed or was deleted afterwards, and **Ver
+reglas** shows the rules as they were, with what is different today. Who
+made the change is in **Auditoría**. The API v1 has the same in each request
+(`policy_id`, `policy_version`, `policy_current_version`,
+`decision_versions`) and the rules of a version in
+`GET /api/v1/policies/{id}/versions/{version}`; the request log's CSV has
+them too. Requests through older gateways have none of this.
+
 ## Alerts
 
 An alert is a team, a threshold (a percentage of its monthly token quota or
