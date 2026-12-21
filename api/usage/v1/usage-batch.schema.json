@@ -102,8 +102,8 @@
           "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,64}$"
         },
         "policy_id": {
-          "description": "Optional, from 1.4. The team's policy that applied to the request.",
-          "type": "string", "format": "uuid"
+          "description": "Optional, from 1.4. The team's policy that applied to the request, as the sync named it. Ignored unless it is a policy ID (a UUID).",
+          "type": "string", "maxLength": 128
         },
         "policy_version": {
           "description": "Optional, from 1.4. That policy's version (its version in the sync).",
