@@ -373,13 +373,13 @@ func TestContentRules(t *testing.T) {
 	}
 }
 
-// A kind of personal data with an action of its own (pii_types): mail
+// A kind of personal data with an action of its own (pii_type_actions): mail
 // addresses only logged, so a model can write to them (Gmail's tool
 // results are full of them), while documents stay blocked and phones
 // hidden; the rest follows pii_action.
 func TestContentRulesPerKind(t *testing.T) {
 	pol := `{"id":"p1","team_id":"t1","version":1,"allow_all_models":true,"pii_action":"redact","dlp_action":"block",
-	  "pii_types":{"email":"log","ci_uy":"block","nonsense":"block"}}`
+	  "pii_type_actions":{"email":"log","ci_uy":"block","nonsense":"block"}}`
 	e := newEnv(t, pol, time.Minute)
 	body := `{"model":"openai/gpt-4o","messages":[{"role":"user","content":"reply to the sender"},` +
 		`{"role":"tool","tool_call_id":"c1","content":"From: ana@acme.com, phone +598 99 123 456"}]}`
