@@ -13,6 +13,17 @@ Back up the database before you upgrade.
 
 ## From 1.3 to 1.4
 
+- **What the gateway itself adds, measured** (migration 075, additive):
+  gateways from 1.4 measure their own time on each request that reaches a
+  provider, send it with its usage (`overhead_us`) and in a
+  `Server-Timing` header, and export `stratum_gateway_overhead_seconds` and
+  `stratum_gateway_phase_seconds`. Requests shows it per request and
+  Gateways p50 and p99 per gateway
+  ([What the gateway itself adds](console/providers-and-gateways.md#what-the-gateway-itself-adds)).
+  Upgrade the console first: an older one ignores the field. The migration
+  adds a partial index on `request_logs`; on a large table it takes a
+  while, once.
+
 - **Prompt cache asked for by the gateway** (no migration): gateways from
   1.4 add Anthropic's automatic caching to Messages requests without any
   `cache_control`, and a `prompt_cache_key` per key and task to OpenAI and

@@ -2304,4 +2304,12 @@ export default {
   "Última vez: {by} · {at}": "Last time: {by} · {at}",
   "la política pide proveedores sin retención de datos (ZDR) y {provider} no está marcado así": "the policy asks for providers that keep no data (ZDR) and {provider} is not marked so",
   "la política pide proveedores sin entrenamiento y {provider} no está marcado así": "the policy asks for providers that do not train on the data and {provider} is not marked so",
+  // the gateway's own time (migration 075)
+  "{n} pedidos. p50: la mitad tardó menos; p99: 99 de cada 100 tardaron menos.": "{n} requests. p50: half took less; p99: 99 in 100 took less.",
+  "p50 {p50} · p99 {p99}": "p50 {p50} · p99 {p99}",
+  "Por encima de la meta": "Above the target",
+  "Lo que tardó el gateway mismo en cada pedido de la última hora, sin el proveedor ni los servicios externos. Meta: p50 menor a 1 ms y p99 menor a 3 ms.": "What the gateway itself took on each request of the last hour, without the provider or external services. Target: p50 under 1 ms and p99 under 3 ms.",
+  "Sobrecarga (1 h)": "Overhead (1 h)",
+  "proveedor": "provider",
+  "Stratum: lo que tardó el gateway en revisar el pedido y pasar la respuesta. No cuenta el proveedor, los servicios de decisión, los guardrails ni la red.": "Stratum: what the gateway took to check the request and pass the answer on. The provider, decision services, guardrails and the network are not counted.",
 }

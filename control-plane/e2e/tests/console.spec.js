@@ -725,6 +725,35 @@ test('policies: only providers that keep no data; refused until the provider is 
   }
 })
 
+test('gateways: what the gateway itself adds, in Server-Timing, Requests and Gateways (migration 075)', async () => {
+  test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
+  const team = ((await api('GET', '/api/teams')).body ?? []).find((t) => t.name === TEAM)
+  const name = `${RUN}-overhead`
+  created.agentNames.push(name)
+  const key = (await api('POST', '/api/agents', { name, teamId: team.id })).body.apiKey
+  let timing = ''
+  await eventually(async () => {
+    const r = await fetch(`${GATEWAY}/v1/chat/completions`, {
+      method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: MODEL, max_tokens: 8, messages: [{ role: 'user', content: 'ping' }] }),
+      signal: AbortSignal.timeout(30_000),
+    })
+    await r.arrayBuffer()
+    timing = r.headers.get('server-timing') ?? ''
+    return r.status
+  }, 200, SYNC_MS, 'the new agent\'s key works')
+  expect(timing).toMatch(/stratum;dur=[0-9.]+;desc="gateway".*upstream;dur=[0-9.]+;desc="provider"/)
+  await eventually(async () => {
+    const rows = (await api('GET', '/api/logs?limit=20')).body ?? []
+    return rows.some((r) => r.agent_name === name && r.overhead_us > 0)
+  }, true, SYNC_MS, 'the request logged with the gateway\'s own time')
+  await page.goto('/logs')
+  await page.getByRole('row').filter({ hasText: name }).first().click()
+  await expect(page.getByTestId('request-overhead').first()).toContainText(/Stratum \d+ µs|Stratum [\d,.]+ ms/)
+  await page.goto('/gateways')
+  await expect(page.getByTestId('gateway-overhead').filter({ hasText: 'p50' }).first()).toBeVisible()
+})
+
 test('mcp: a server kept in the console, its tools as the policy allows, through the gateway (ADR-0016)', async () => {
   test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
   const MOCK = env('STRATUM_E2E_MOCK_URL', 'http://127.0.0.1:8080')

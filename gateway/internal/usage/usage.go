@@ -84,6 +84,12 @@ type Record struct {
 	PolicyVersion    int64    `json:"policy_version,omitempty"`
 	ConfigVersion    int64    `json:"config_version,omitempty"`
 	DecisionVersions []string `json:"decision_versions,omitempty"`
+	// OverheadUs: the gateway's own time on the request, in microseconds:
+	// its checks before the provider and its handling of the answer after,
+	// without the provider, decision services, guardrails or reading the
+	// client's body (proxy/overhead.go). Absent: the request did not go to a
+	// provider, or a gateway before 1.4.
+	OverheadUs int64 `json:"overhead_us,omitempty"`
 }
 
 // Batch is the body of POST /api/internal/usage (api/usage/v1).

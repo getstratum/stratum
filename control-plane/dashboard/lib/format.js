@@ -43,6 +43,8 @@ export function formatTokens(v) {
 
 /** A duration in milliseconds: 820 ms · 2,3 s */
 export const formatMs = v => (v == null ? '—' : v >= 1000 ? `${nf(v / 1000, 1)} s` : `${nf(v)} ms`)
+// Microseconds, for the gateway's own time (migration 075): µs under a millisecond.
+export const formatUs = v => (v == null ? '—' : v < 1000 ? `${nf(Math.round(v))} µs` : formatMs(Math.round(v / 100) / 10))
 
 /** Date and time, short: 18 oct., 23:23 (with seconds when asked) */
 export function formatDateTime(v, { seconds = false } = {}) {

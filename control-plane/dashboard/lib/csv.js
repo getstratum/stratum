@@ -58,6 +58,8 @@ export const LOG_COLUMNS = [
   // Empty: the model has no price (not a cost of 0).
   { key: 'cost_usd',     label: 'Cost USD',      format: v => (v == null ? '' : parseFloat(v).toFixed(8)) },
   { key: 'latency_ms',   label: 'Latency ms' },
+  // The gateway's own time (migration 075); empty: it did not reach a provider.
+  { key: 'overhead_us',  label: 'Gateway overhead us' },
   { key: 'status_code',  label: 'Status' },
   { key: 'is_stream',    label: 'Streaming' },
   { key: 'error_message', label: 'Reason' },

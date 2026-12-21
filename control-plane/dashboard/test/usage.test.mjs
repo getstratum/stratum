@@ -221,6 +221,16 @@ test('usage: where a request came from, as the gateway saw it (migration 054); a
   assert.deepEqual(await row(none), { ip: null, user_agent: null })
 })
 
+test('usage: the gateway\'s own time on a request (migration 075), in microseconds; out of range is left out', { skip }, async () => {
+  const ok = record(A, { overhead_us: 47 })
+  const bad = [record(A, { overhead_us: 0 }), record(A, { overhead_us: 1.5 }), record(A, { overhead_us: 61_000_000 }), record(A, { overhead_us: '47' })]
+  const none = record(A)
+  assert.equal((await post(A.token, { records: [ok, ...bad, none] })).body.accepted, 6)
+  const us = async r => (await sql('SELECT overhead_us FROM request_logs WHERE id = $1', [r.id]))[0].overhead_us
+  assert.equal(await us(ok), 47)
+  for (const r of [...bad, none]) assert.equal(await us(r), null)
+})
+
 test('usage: each request gets its estimated impact; an unknown model or no output gets none', { skip }, async () => {
   const known = record(A, { provider: 'openai', model: 'gpt-4o-mini', tokens_out: 400, duration_ms: 6000 })
   const unknown = record(A, { provider: 'ollama', model: 'mock-fast', tokens_out: 400 })

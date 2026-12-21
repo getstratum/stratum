@@ -5809,6 +5809,24 @@
               "null"
             ]
           },
+          "overhead_p50_us": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The gateway's own time per request in the last hour, median, in microseconds. Null: no measured requests."
+          },
+          "overhead_p99_us": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The same, 99th percentile."
+          },
+          "overhead_n": {
+            "type": "integer",
+            "description": "Requests of the last hour with their time measured."
+          },
           "versions": {
             "type": "array",
             "items": {
@@ -7353,6 +7371,13 @@
               "integer",
               "null"
             ]
+          },
+          "overhead_us": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The gateway's own time on the request, in microseconds (gateways 1.4): its checks before the provider and its handling of the answer after, without the provider, decision services, guardrails or the network. Null: it did not reach a provider, or an older gateway."
           },
           "trace_id": {
             "type": [

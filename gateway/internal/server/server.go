@@ -158,7 +158,10 @@ func cors(allowed []string, next http.Handler) http.Handler {
 			h.Add("Vary", "Origin")
 			h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Api-Key, Anthropic-Version, Anthropic-Beta, X-Request-Id, X-Stratum-Labels")
 			h.Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-			h.Set("Access-Control-Expose-Headers", "X-Stratum-Request-Id")
+			// Server-Timing too: a browser application can then read what
+			// the gateway itself added (proxy/overhead.go).
+			h.Set("Access-Control-Expose-Headers", "X-Stratum-Request-Id, Server-Timing")
+			h.Set("Timing-Allow-Origin", origin)
 			if r.Method == http.MethodOptions {
 				w.WriteHeader(http.StatusNoContent)
 				return

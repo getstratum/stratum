@@ -8,7 +8,7 @@ export const GET = route('logs.read', async (req, { session, db }) => {
   const { rows } = await db.query(`
     SELECT r.id, r.created_at, r.provider, r.model_id,
            r.tokens_input, r.tokens_output, r.cost_usd,
-           r.latency_ms, r.auth_ms, r.policy_ms, r.provider_ms,
+           r.latency_ms, r.auth_ms, r.policy_ms, r.provider_ms, r.overhead_us,
            r.trace_id, r.status_code, r.error_message, r.labels, r.pii_types, r.images, r.audio_seconds,
            t.name  AS team_name,
            u.email AS user_email,

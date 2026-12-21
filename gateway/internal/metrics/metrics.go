@@ -20,7 +20,8 @@ import (
 type Metrics struct {
 	mu       sync.Mutex
 	requests map[reqKey]*atomic.Int64
-	genai    genAI // OpenTelemetry GenAI client metrics (genai.go)
+	genai    genAI    // OpenTelemetry GenAI client metrics (genai.go)
+	overhead overhead // the gateway's own time per request (overhead.go)
 
 	Inflight        atomic.Int64
 	Overloaded      atomic.Int64 // requests shed by the concurrency limiter
@@ -137,6 +138,7 @@ func (m *Metrics) WriteTo(w io.Writer, now time.Time) {
 	m.mu.Unlock()
 
 	m.genai.write(&b)
+	m.overhead.write(&b)
 
 	gauge(&b, "stratum_inflight_requests", "Requests currently being served.", m.Inflight.Load())
 	counter(&b, "stratum_overload_rejections_total", "Requests rejected by the concurrency limiter.", m.Overloaded.Load())
