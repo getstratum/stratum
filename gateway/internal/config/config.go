@@ -80,6 +80,7 @@ type Config struct {
 	StreamIdleTimeout      time.Duration // max silence between upstream chunks
 	GuardStreamChars       int           // characters of a streamed answer checked at a time (ADR-0024)
 	PIIEnabled             bool
+	PromptCache            bool // ask providers to cache the prompt (proxy/cache.go)
 	CORSAllowedOrigins     []string
 
 	// Provider failures (ADR-0010)
@@ -194,6 +195,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		StreamIdleTimeout:      e.dur("STRATUM_STREAM_IDLE_TIMEOUT", 60*time.Second),
 		GuardStreamChars:       e.int("STRATUM_GUARDRAIL_STREAM_CHARS", 500),
 		PIIEnabled:             e.bool("STRATUM_PII_ENABLED", true),
+		PromptCache:            e.bool("STRATUM_PROMPT_CACHE", true),
 		CORSAllowedOrigins:     e.list("STRATUM_CORS_ALLOWED_ORIGINS"),
 		UpstreamRetries:        e.int("STRATUM_UPSTREAM_RETRIES", 2),
 		UpstreamRetryMaxWait:   e.dur("STRATUM_UPSTREAM_RETRY_MAX_WAIT", 5*time.Second),

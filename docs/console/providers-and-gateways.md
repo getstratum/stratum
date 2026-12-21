@@ -68,6 +68,34 @@ organization has a single provider.
 
 Roles: Owner and Admin manage providers; Auditor reads them.
 
+### Prompt cache
+
+Gateways from 1.4 ask the provider to cache the prompt when a request
+does not ask for it itself (`STRATUM_PROMPT_CACHE`, on by default): agents
+and chats resend their instructions, tools and history on every turn,
+and a cached prefix is billed at about a tenth of the input price.
+
+- **Anthropic** (Messages API): the top-level `cache_control`, Anthropic's
+  automatic caching, which keeps the breakpoint on the conversation's last
+  block as it grows. Only when the request has no `cache_control` of its
+  own: an application that places its breakpoints keeps them. Writing to
+  the cache costs 1.25 × the input price once; a prefix not reused within
+  five minutes costs that much more. Below the model's minimum length
+  nothing is cached and nothing extra is billed.
+- **OpenAI and Azure OpenAI** (Chat Completions, Responses): a
+  `prompt_cache_key`, the same for a key and its task (`X-Stratum-Task`)
+  and different for every other, a hash that does not reveal them. It
+  helps the provider send related requests to the machine with their
+  prefix, and keeps one agent's cache apart from another's. A request
+  with its own key keeps it.
+- Not for other OpenAI-compatible providers, which may refuse a field
+  they do not know, nor for requests in OpenAI's format to Anthropic.
+
+The response says when the gateway asked (`X-Stratum-Prompt-Cache:
+anthropic` or `key`), and Requests labels the request `prompt_cache_auto`.
+Requests and its CSV show the cached part of the input and price it
+apart, so the effect shows in Consumo.
+
 ## Gateways
 
 A gateway (data plane instance) is registered in the console and gets an

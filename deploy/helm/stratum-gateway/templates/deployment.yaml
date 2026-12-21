@@ -103,6 +103,8 @@ spec:
               value: {{ .Values.gateway.streamIdleTimeout | quote }}
             - name: STRATUM_PII_ENABLED
               value: {{ .Values.gateway.piiEnabled | quote }}
+            - name: STRATUM_PROMPT_CACHE
+              value: {{ .Values.gateway.promptCache | quote }}
             - name: STRATUM_RECORD_CLIENT
               value: {{ .Values.gateway.recordClient | quote }}
             {{- if .Values.incidents.url }}
