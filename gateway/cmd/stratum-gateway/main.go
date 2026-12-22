@@ -218,6 +218,7 @@ func serve() int {
 		StreamIdleTimeout: cfg.StreamIdleTimeout,
 		GuardStreamChars:  cfg.GuardStreamChars,
 		PIIEnabled:        cfg.PIIEnabled,
+		PromptCache:       cfg.PromptCache,
 		RecordClient:      cfg.RecordClient,
 		Incidents:         incidentService(cfg),
 		TrustedProxies:    cfg.TrustedProxies,
