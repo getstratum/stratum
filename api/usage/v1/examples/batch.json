@@ -51,6 +51,7 @@
       "tokens_in": 812,
       "tokens_out": 230,
       "tokens_cache_read": 768,
+      "overhead_us": 212,
       "client_ip": "198.51.100.9",
       "user_agent": "triage-bot/2.1 (python-httpx)",
       "policy_id": "30000000-0000-0000-0000-000000000002",

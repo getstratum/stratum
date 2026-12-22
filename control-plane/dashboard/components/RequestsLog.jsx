@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { formatCost, formatDateTime, formatMs, nf } from '../lib/format'
+import { formatCost, formatDateTime, formatMs, formatUs, nf } from '../lib/format'
 import { useNarrow } from './useNarrow'
 import { typeLabel } from '../lib/sensitive'
 import { L, tr, M } from '../lib/i18n.js'
@@ -26,16 +26,19 @@ function ProviderBadge({ provider }) {
   )
 }
 
-function TraceBar({ label, ms, total, color }) {
-  const pct = total > 0 ? Math.max(2, Math.round((ms / total) * 100)) : 0
+function TraceBar({ label, ms, total, color, text }) {
+  const raw = total > 0 ? (ms / total) * 100 : 0
+  const pct = total > 0 ? Math.max(2, Math.round(raw)) : 0
+  // A sliver (the gateway's own time is often microseconds): not "2 %".
+  const shown = raw > 0 && raw < 1 ? '< 1' : Math.round(raw)
   return (
     <div className="flex items-center gap-3">
       <div className="w-16 text-xs text-muted text-right flex-shrink-0">{label}</div>
       <div className="flex-1 h-1.5 bg-app rounded-full overflow-hidden">
         <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
       </div>
-      <div className="w-16 text-xs text-muted tabular text-right flex-shrink-0">{formatMs(ms)}</div>
-      <div className="w-10 text-xs text-subtle tabular text-right flex-shrink-0">{pct} %</div>
+      <div className="w-16 text-xs text-muted tabular text-right flex-shrink-0">{text ?? formatMs(ms)}</div>
+      <div className="w-10 text-xs text-subtle tabular text-right flex-shrink-0">{shown} %</div>
     </div>
   )
 }
@@ -145,7 +148,38 @@ function RequestFacts({ log }) {
   )
 }
 
+// What the gateway itself added (migration 075, gateways 1.4), next to the
+// provider's time; the rest is decision services, guardrails, the network
+// and the stream.
+function Overhead({ log }) {
+  const total = log.latency_ms ?? 0
+  const own = log.overhead_us / 1000
+  const provider = log.provider_ms ?? 0
+  const other = Math.max(0, total - provider - own)
+  return (
+    <div className="max-w-lg space-y-2.5" data-testid="request-overhead">
+      <div className="text-xs text-muted mb-3">
+        {L('Stratum')} <span className="font-semibold text-strong tabular">{formatUs(log.overhead_us)}</span>
+        {' · '}{L('proveedor')} <span className="tabular">{formatMs(provider)}</span>
+        {' · '}{L('total')} <span className="tabular">{formatMs(total)}</span>
+      </div>
+      <TraceBar label={L('Stratum')}   ms={own}      total={total} color="bg-accent-text" text={formatUs(log.overhead_us)} />
+      <TraceBar label={L('Proveedor')} ms={provider} total={total} color="bg-accent-text/30" />
+      {other > 2 && <TraceBar label={L('Otro')} ms={other} total={total} color="bg-border" />}
+      <p className="text-xs text-subtle">{L('Stratum: lo que tardó el gateway en revisar el pedido y pasar la respuesta. No cuenta el proveedor, los servicios de decisión, los guardrails ni la red.')}</p>
+    </div>
+  )
+}
+
 function TraceBody({ log }) {
+  if (log.overhead_us != null) {
+    return (
+      <>
+        <RequestFacts log={log} />
+        <Overhead log={log} />
+      </>
+    )
+  }
   const auth     = log.auth_ms     ?? 0
   const policy   = log.policy_ms   ?? 0
   const provider = log.provider_ms ?? 0

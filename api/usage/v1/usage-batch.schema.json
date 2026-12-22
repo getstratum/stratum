@@ -48,6 +48,10 @@
           "description": "Optional, from 1.0. The part of tokens_in written to the provider's prompt cache (Anthropic's cache_creation_input_tokens), priced apart.",
           "type": "integer", "minimum": 0
         },
+        "overhead_us": {
+          "description": "Optional, from 1.4. The gateway's own time on the request, in microseconds: its checks before the provider and its handling of the answer after, without the provider, decision services, guardrails or reading the client's body. Only for requests that reached a provider.",
+          "type": "integer", "minimum": 1, "maximum": 60000000
+        },
         "client_ip": {
           "description": "Optional, from 1.0. The address the request came from: the connection's, or X-Forwarded-For's from a trusted proxy (STRATUM_TRUSTED_PROXIES). Left out with STRATUM_RECORD_CLIENT=false.",
           "type": "string", "maxLength": 45

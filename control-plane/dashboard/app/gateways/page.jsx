@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import Modal, { Field, Input, Select, Btn } from '../../components/Modal'
 import { ignoresModelSwitch, olderThan, MODEL_SWITCH_SINCE } from '../../lib/gateway-version'
-import { formatInterval } from '../../lib/format'
+import { formatInterval, formatUs, nf } from '../../lib/format'
 import { L, tr, M } from '../../lib/i18n.js'
 
 const API = '/api/internal/instances'
@@ -37,6 +37,24 @@ function Versions({ versions }) {
       {sorted.map(v => ignoresModelSwitch(v)
         ? <span key={v} className="text-warn whitespace-nowrap" title={oldTitle()}>{v}</span>
         : <span key={v} className="whitespace-nowrap">{v}</span>)}
+    </span>
+  )
+}
+
+// The gateway's own time per request in the last hour (migration 075,
+// gateways 1.4), against the target decided on 2026-12-21: p50 under 1 ms
+// and p99 under 3 ms.
+const OVERHEAD_P50_US = 1000
+const OVERHEAD_P99_US = 3000
+
+function Overhead({ gw }) {
+  if (!gw.overhead_n) return <span className="text-subtle">—</span>
+  const over = gw.overhead_p50_us > OVERHEAD_P50_US || gw.overhead_p99_us > OVERHEAD_P99_US
+  return (
+    <span className={over ? 'text-warn font-semibold' : 'text-muted'}
+          title={L('{n} pedidos. p50: la mitad tardó menos; p99: 99 de cada 100 tardaron menos.', { n: nf(gw.overhead_n) })}>
+      {L('p50 {p50} · p99 {p99}', { p50: formatUs(gw.overhead_p50_us), p99: formatUs(gw.overhead_p99_us) })}
+      {over && <span className="block text-xs font-normal">{L('Por encima de la meta')}</span>}
     </span>
   )
 }
@@ -346,7 +364,7 @@ export default function GatewaysPage() {
         ) : data.instances.length === 0 ? (
           <p className="p-8 text-sm text-muted">{L('Todavía no hay gateways registrados.')}</p>
         ) : (
-          <table className="stack w-full min-w-[900px] text-sm">
+          <table className="stack w-full min-w-[1000px] text-sm">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wide text-muted border-b border-border">
                 <th className="px-5 py-3 font-semibold">{L('Gateway')}</th>
@@ -356,6 +374,7 @@ export default function GatewaysPage() {
                 <th className="px-4 py-3 font-semibold">{L('Versión')}</th>
                 <th className="px-4 py-3 font-semibold">{L('Configuración')}</th>
                 <th className="px-4 py-3 font-semibold whitespace-nowrap">{L('Último uso reportado')}</th>
+                <th className="px-4 py-3 font-semibold whitespace-nowrap" title={L('Lo que tardó el gateway mismo en cada pedido de la última hora, sin el proveedor ni los servicios externos. Meta: p50 menor a 1 ms y p99 menor a 3 ms.')}>{L('Sobrecarga (1 h)')}</th>
                 <th className="px-5 py-3"><span className="sr-only">{L('Acciones')}</span></th>
               </tr>
             </thead>
@@ -379,6 +398,7 @@ export default function GatewaysPage() {
                       {gw.last_version == null || gw.status === 'never' ? '—' : <>v{gw.last_version} {current ? <span className="text-ok">{L('(actual)')}</span> : <span className="text-warn">{L('(actual: v{current_version})', { current_version: data.current_version })}</span>}</>}
                     </td>
                     <td className="px-4 py-3.5 text-muted">{ago(gw.seconds_since_usage)}</td>
+                    <td className="px-4 py-3.5 tabular whitespace-nowrap" data-testid="gateway-overhead"><Overhead gw={gw} /></td>
                     <td className="px-5 py-3.5">
                       {canManage && !gw.disabled && (
                         <div className="flex justify-end gap-1">

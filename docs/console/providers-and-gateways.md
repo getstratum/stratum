@@ -117,11 +117,45 @@ once, on registration or rotation.
   (ADR-0009). A gateway that syncs but has not reported usage for a while
   is either idle or cannot reach `/api/internal/usage`: check its
   `stratum_usage_records_buffered` and `stratum_usage_push_failures_total`.
+- **Sobrecarga (1 h)** is what the gateway itself added to each request of
+  the last hour, p50 and p99 (gateways 1.4, migration 075). See below.
 - **Rotar token** replaces the token at once: the gateway keeps serving its
   last configuration until it is given the new one.
 - **Dar de baja** disables the token for good.
 
 Roles: Owner and Admin manage gateways; Auditor reads them.
+
+### What the gateway itself adds
+
+The target is close to nothing: **p50 under 1 ms and p99 under 3 ms** for
+the gateway's own work on a request (decided 2026-12-21). Gateways from 1.4
+measure it on every request that reaches a provider, as two parts:
+
+- **checks**: from the request's arrival to it going to the provider, less
+  reading the client's body (the client's network), the input guardrails
+  and the decision services;
+- **response**: from the provider's headers to the client's.
+
+The provider's time (retries and a route's fallbacks included), external
+services and the network are not the gateway's, and are measured apart.
+It shows in three places:
+
+- **each response**: `Server-Timing: stratum;dur=0.041;desc="gateway",
+  upstream;dur=812.400;desc="provider"` (milliseconds), plus `guardrail`
+  and `decision` when they ran. Browsers' developer tools and most HTTP
+  tools show it, so an application can check it on its own requests;
+- **Requests**: the detail of a request shows *Stratum*, *proveedor* and
+  the total, and the CSV has *Gateway overhead us*;
+- **Gateways**: p50 and p99 of the last hour per gateway, in amber above
+  the target;
+- **metrics**: `stratum_gateway_overhead_seconds` (histogram, from 50 µs)
+  and `stratum_gateway_phase_seconds{phase}` with `read`, `checks`,
+  `guardrail`, `decision` and `response`, for Prometheus or the
+  OpenTelemetry collector.
+
+PII and DLP run in *checks*: a very long prompt takes more there. A request
+with guardrails on the answer has no *response* part: that time is the
+guardrail's.
 
 ## Gateway groups (ADR-0030)
 

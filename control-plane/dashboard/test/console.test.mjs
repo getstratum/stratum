@@ -281,6 +281,23 @@ test('gateways: register shows the token once; rotate and disable', { skip }, as
   assert.equal((await call('internal/instances', 'PATCH', { as: A.owner, query: `?id=${reg.body.id}`, body: { action: 'rotate-token' } })).status, 404)
 })
 
+test('gateways: what each one itself added to its requests of the last hour, p50 and p99 (migration 075)', { skip }, async () => {
+  const reg = await call('internal/instances', 'POST', { as: A.owner, body: { name: 'gw-overhead' } })
+  const id = reg.body.id
+  const of = async () => (await call('internal/instances', 'GET', { as: A.auditor })).body.instances.find(i => i.id === id)
+  let gw = await of()
+  assert.deepEqual([gw.overhead_n, gw.overhead_p50_us], [0, null], 'none yet')
+  // 100 requests of 1..100 µs, one older than an hour and one that did not reach a provider.
+  await sql(`INSERT INTO request_logs (org_id, instance_id, provider, model_id, status_code, overhead_us)
+             SELECT $1, $2, 'openai', 'gpt-4o-mini', 200, g FROM generate_series(1, 100) g`, [A.id, id])
+  await sql(`INSERT INTO request_logs (org_id, instance_id, provider, model_id, status_code, overhead_us, created_at)
+             VALUES ($1, $2, 'openai', 'gpt-4o-mini', 200, 900000, now() - interval '2 hours'),
+                    ($1, $2, 'openai', 'gpt-4o-mini', 403, NULL, now())`, [A.id, id])
+  gw = await of()
+  assert.deepEqual([gw.overhead_n, gw.overhead_p50_us, gw.overhead_p99_us], [100, 50, 99])
+  await sql('DELETE FROM request_logs WHERE instance_id = $1', [id])
+})
+
 test('gateways: the versions their replicas run, from the User-Agent of each sync', { skip }, async () => {
   const { recordSync } = await import('../lib/instance-auth.js')
   const reg = await call('internal/instances', 'POST', { as: A.owner, body: { name: 'gw-versions' } })

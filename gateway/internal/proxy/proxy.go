@@ -176,6 +176,13 @@ type record struct {
 	policyVersion    int64
 	configVersion    int64
 	decisionVersions []string
+
+	// What the gateway itself adds (overhead.go): reading the client's
+	// body, the input guardrails, the provider's headers and the client's.
+	readDur, guardDur time.Duration
+	upHeaders         time.Time
+	respDur           time.Duration
+	respDone          bool
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -253,7 +260,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if isAudioPath(upstreamPath) && h.MaxAudioBytes > limit {
 		limit = h.MaxAudioBytes
 	}
+	readStart := time.Now()
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+	rec.readDur = time.Since(readStart)
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
@@ -423,7 +432,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	inUses, outUses := usesFor(pol, guardrail.StageInput), usesFor(pol, guardrail.StageOutput)
 	if (len(inUses) > 0 || len(outUses) > 0) && rec.form == nil && guardrailOp(operationName(first.path, kind)) {
 		asked = requestMessages(final)
+		guardStart := time.Now()
 		labels, flags, v := h.guard(r.Context(), snap, inUses, guardrail.StageInput, asked)
+		rec.guardDur = time.Since(guardStart)
 		rec.labels = mergeLabels(rec.labels, labels)
 		rec.piiTypes = append(rec.piiTypes, flags...)
 		if v != nil {
@@ -541,7 +552,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		h.Log.Warn("alias falling back", attrs...)
 	}
-	rec.upstreamMs = time.Since(rec.upStart).Milliseconds()
+	now := time.Now()
+	rec.upstreamMs = now.Sub(rec.upStart).Milliseconds()
+	if err == nil && res != nil {
+		rec.upHeaders = now // the provider answered: from here, the gateway's time again
+	}
 	if rec.alias != "" {
 		w.Header().Set("X-Stratum-Routed-To", rt.slug+"/"+rt.model)
 		if rec.fallbacks > 0 {
@@ -598,6 +613,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var stopped *policy.Violation
 	if !done {
 		copyResponseHeaders(w.Header(), res.Header)
+		h.serverTiming(w, rec)
 		w.WriteHeader(res.StatusCode)
 		rec.status, rec.reason, rec.upStatus = res.StatusCode, "ok", res.StatusCode
 		if res.StatusCode >= 400 {
@@ -829,6 +845,10 @@ func (h *Handler) finish(r *http.Request, rec *record) {
 		}
 		h.Metrics.GenAI(op)
 	}
+	ov, measured := rec.overhead()
+	if measured {
+		h.Metrics.Overhead(ov)
+	}
 	duration := time.Since(rec.start).Milliseconds()
 	var requestID string
 	if h.RequestID != nil {
@@ -850,6 +870,7 @@ func (h *Handler) finish(r *http.Request, rec *record) {
 			Alias: rec.alias, Images: rec.usage.Images, AudioSeconds: rec.usage.AudioSeconds, Task: rec.task,
 			AgentVersion: rec.version, PolicyID: rec.policyID, PolicyVersion: rec.policyVersion,
 			ConfigVersion: rec.configVersion, DecisionVersions: rec.decisionVersions,
+			OverheadUs: overheadUs(ov, measured),
 		})
 	}
 	attrs := []any{

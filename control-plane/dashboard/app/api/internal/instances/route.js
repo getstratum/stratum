@@ -62,6 +62,9 @@ export const GET = route('gateways.read', async (req, { session, db }) => {
               ARRAY(SELECT k FROM jsonb_each_text(gateway_versions) AS e(k, v)
                      WHERE v::timestamptz > now() - make_interval(mins => $2)
                      ORDER BY k) AS versions,
+              -- What each gateway itself added to its requests in the last
+              -- hour (migration 075, gateways 1.4): p50 and p99, in µs.
+              o.overhead_p50_us, o.overhead_p99_us, o.overhead_n,
               CASE
                 WHEN disabled                                     THEN 'disabled'
                 WHEN last_seen_at IS NULL                         THEN 'never'
@@ -71,6 +74,14 @@ export const GET = route('gateways.read', async (req, { session, db }) => {
               END AS status
          FROM data_plane_instances i
          LEFT JOIN gateway_groups g ON g.id = i.gateway_group_id
+         LEFT JOIN LATERAL (
+           SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY r.overhead_us))::int  AS overhead_p50_us,
+                  round(percentile_cont(0.99) WITHIN GROUP (ORDER BY r.overhead_us))::int AS overhead_p99_us,
+                  count(*)::int AS overhead_n
+             FROM request_logs r
+            WHERE r.org_id = $1 AND r.instance_id = i.id
+              AND r.created_at > now() - INTERVAL '1 hour' AND r.overhead_us IS NOT NULL
+         ) o ON true
         WHERE i.org_id = $1
         ORDER BY i.disabled, i.created_at DESC`,
       [session.orgId, RECENT_MINUTES]),
