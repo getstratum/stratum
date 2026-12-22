@@ -124,11 +124,18 @@ jobs:
       - name: bench, 8 KB prompts
         env:
           STRATUM_BENCH_OUT: ${{ runner.temp }}/capacity-8kb.json
-        run: gateway/bench/run.sh -prompt-kb 8 -rates 100,200,400,600,800,1000,1200,1600 -baseline gateway/bench/baseline-8kb.json
+        run: gateway/bench/run.sh -prompt-kb 8 -rates 200,400,800,1200,1600,2000,2400,2800,3200 -baseline gateway/bench/baseline-8kb.json
+      # An agent's request: about 300 KB, its whole history again on every
+      # turn. Reported only (no baseline yet): the number to watch while the
+      # gateway's time on these comes down.
+      - name: bench, 300 KB prompts (an agent)
+        env:
+          STRATUM_BENCH_OUT: ${{ runner.temp }}/capacity-300kb.json
+        run: gateway/bench/run.sh -prompt-kb 300 -rates 10,20,40,80,120,160
       - name: result in the job summary
         if: always()
         run: |
-          for f in capacity capacity-8kb; do
+          for f in capacity capacity-8kb capacity-300kb; do
             [ -f "$RUNNER_TEMP/$f.json" ] || continue
             { echo "### Gateway $f"; echo; echo '```json'; cat "$RUNNER_TEMP/$f.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           done

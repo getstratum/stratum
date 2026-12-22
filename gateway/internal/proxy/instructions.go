@@ -27,6 +27,7 @@ import (
 // in the request's format. It reports whether it did: legacy completions
 // and unknown paths have no system instruction and are left as they are.
 func addInstructions(body map[string]any, upstreamPath string, kind provider.Kind, text string) bool {
+	materialize(body, "system", "instructions", "messages")
 	p := strings.TrimSuffix(upstreamPath, "/")
 	switch {
 	case kind == provider.KindAnthropic && strings.HasSuffix(p, "messages"):

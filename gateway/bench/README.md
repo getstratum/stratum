@@ -58,17 +58,27 @@ repeats from request to request (and the gateway's scan cache answers
 it) and the last message is new. Measured on a 2-CPU machine
 (2026-12-22), with PII redacting and DLP blocking:
 
-| Prompt | Gateway's own time, p50 / p99 | CPU per request |
-|---|---|---|
-| short (0.3 KB) | 0.1 ms / 0.25 ms | 0.3 ms |
-| 8 KB | 0.38 ms / 1 ms | about 0.8 ms |
-| 32 KB | 0.93 ms / 4 ms | about 1.7 ms |
-| 64 KB | 1.8 ms / 6 ms | about 2.6 ms |
+| Prompt | Gateway's own time, p50 / p99 |
+|---|---|
+| short (0.3 KB) | 0.1 ms / 0.25 ms |
+| 8 KB | 0.18 ms / 0.5 ms |
+| 32 KB | 0.36 ms / 0.8 ms |
+| 64 KB | 0.40 ms / 1.2 ms |
+| 300 KB (an agent) | 1.8 ms / 3.5 to 4.5 ms |
 
-Up to about 8 KB the gateway stays well within its target; from 32 KB
-the p50 still does, the p99 not yet: decoding and encoding the body
-remains, and grows with it. The first request of a long conversation
-the gateway has not seen pays the whole scan. The CI job runs both the
-short prompt and 8 KB (`baseline-8kb.json`), and
-`STRATUM_CAPACITY_RPS_PER_CPU` (1000) is about what one CPU takes with
+The gateway does not rebuild the body: it decodes only the top level,
+passes the members it does not change as the client sent them, and PII
+and DLP walk the JSON's bytes, rewriting only the strings they redact.
+Up to 64 KB it stays within its target; at 300 KB, the size of an agent
+that resends its history, the p50 is about 1.8 ms and the p99 over 3 ms:
+what is left is hashing each string for the cache and walking the body.
+The first request of a long conversation the gateway has not seen pays
+the whole scan. The CI job runs the short prompt and 8 KB with a
+baseline (`baseline-8kb.json`) and reports 300 KB without one;
+`STRATUM_CAPACITY_RPS_PER_CPU` (1000) is below what one CPU takes with
 8 KB prompts.
+
+The gateway sets Go's collector for these requests at start, unless the
+environment already does: `GOGC=200` and, when the container has a
+memory limit, `GOMEMLIMIT` at 90 % of it (300 KB on one CPU: p99 7.9 ms
+at Go's 100, 4.8 ms at 200). It logs what it set.

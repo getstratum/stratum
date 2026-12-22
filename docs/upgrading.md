@@ -25,6 +25,26 @@ Back up the database before you upgrade.
   conversation went from about 4 ms of the gateway's own time to 0.4 ms
   at p50.
 
+- **Long requests, without rebuilding them** (no setting): the gateway
+  decodes only a request's top level and passes the members it does not
+  change exactly as the client sent them (before, it decoded the whole
+  body and encoded it again: whitespace and escapes such as `\u003c`
+  could change, the content did not). PII and DLP read the JSON's bytes
+  in place and rewrite only the strings they redact, with the same
+  results (a test checks it against the decoded way on thousands of
+  bodies). The body is read in one piece when the client sends its
+  Content-Length. An agent's request of 300 KB went from about 9 ms of
+  the gateway's own time to 1.8 ms at p50, and 64 KB from 1.8 ms to
+  0.4 ms ([the bench](../gateway/bench/README.md#prompt-size)).
+
+- **Go's collector, set for those requests**: at start the gateway sets
+  `GOGC=200` and, when its container has a memory limit, `GOMEMLIMIT` at
+  90 % of it, unless the environment already sets them (they keep
+  priority). It logs the values it set. The overhead histograms
+  (`stratum_gateway_overhead_seconds`, `stratum_gateway_phase_seconds`)
+  have new buckets at 0.75, 1.5, 2, 3 and 4 ms, where the target is: a
+  dashboard that lists buckets by hand needs them.
+
 - **Capacity, limits and minimum resources** (migration 076, additive):
   each replica says with its syncs its CPUs, memory, capacity and requests
   per second, shown in Gateways

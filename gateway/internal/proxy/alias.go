@@ -128,6 +128,9 @@ func (h *Handler) prepare(w http.ResponseWriter, rec *record, body map[string]an
 		}
 		body = b
 	}
+	// decodeObject keeps members as the client's bytes; each step decodes
+	// what it reads (materialize).
+	materialize(body, "stream_options")
 	if rt.model != "" {
 		body["model"] = rt.model
 	}
@@ -160,24 +163,23 @@ func (h *Handler) prepare(w http.ResponseWriter, rec *record, body map[string]an
 	if h.PromptCache {
 		notePromptCache(w, rec, askPromptCache(body, rec.raw, rt, rec))
 	}
+	final, err := encodeBody(body)
+	if err != nil {
+		return &policy.Violation{Status: http.StatusInternalServerError, Code: "internal", Message: "could not encode request"}
+	}
 	// ── PII / DLP ───────────────────────────────────────────────────────
-	// On the decoded body, before it is encoded: decoding it again for the
-	// rules cost as much as scanning it, on a long prompt.
-	var out any = body
+	// On the encoded body, in place (pii.ApplyRaw): the members the
+	// gateway did not touch are still the client's bytes.
 	if h.PIIEnabled && polFound {
-		res, found, v := applyContentRulesValue(body, pol)
-		if v != nil {
+		var found []string
+		var v *policy.Violation
+		if final, found, v = applyContentRulesRaw(final, pol); v != nil {
 			rec.piiTypes = found
 			return v
 		}
 		if rec.piiTypes == nil {
 			rec.piiTypes = found
 		}
-		out = res
-	}
-	final, err := json.Marshal(out)
-	if err != nil {
-		return &policy.Violation{Status: http.StatusInternalServerError, Code: "internal", Message: "could not encode request"}
 	}
 	rt.final, rt.ctype = final, "application/json"
 	return nil

@@ -22,7 +22,10 @@ import (
 // One observation per request that went to a provider. The buckets go from
 // 50 µs: the gateway's own work is expected well under a millisecond.
 
-var overheadBuckets = []float64{0.00005, 0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1}
+// Fine between 1 and 5 ms: that is where the target is (p99 under 3 ms)
+// and where an agent's long requests land; a quantile read from buckets
+// is only as good as the bucket around it.
+var overheadBuckets = []float64{0.00005, 0.0001, 0.00025, 0.0005, 0.00075, 0.001, 0.0015, 0.002, 0.0025, 0.003, 0.004, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1}
 
 // Phases of a request, in the order they happen.
 var Phases = []string{"read", "checks", "guardrail", "decision", "response"}

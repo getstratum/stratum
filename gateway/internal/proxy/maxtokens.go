@@ -22,6 +22,7 @@ import (
 //	                                    OpenAI and Azure (their reasoning models
 //	                                    refuse max_tokens) and max_tokens elsewhere
 func capOutputTokens(body map[string]any, upstreamPath, slug string, kind provider.Kind, limit int64) bool {
+	materialize(body, "max_tokens", "max_completion_tokens", "max_output_tokens")
 	p := strings.TrimSuffix(upstreamPath, "/")
 	var fields []string
 	var absent string
