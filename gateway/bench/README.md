@@ -47,7 +47,22 @@ commit it here, saying why in the commit.
 `baseline.json` is the first CI run on `main` (2026-12-22): 3200 requests
 per second per CPU, stopped by the gateway's CPU, so a run under 2400 fails.
 
-**The baseline is not the capacity a gateway reports.** The bench sends a
-short prompt; real ones, an agent's with its history, are far longer, and
-PII and DLP scan all of it. `STRATUM_CAPACITY_RPS_PER_CPU` stays at 1000
-until the bench measures with prompts of real size.
+## Prompt size
+
+PII and DLP scan every string of the request, so the gateway's own time
+grows with the prompt. `-prompt-kb N` sends a support conversation of
+about N KB (instructions, turns with mail addresses, phones, order ids
+and a card's last digits) instead of the short question. Measured on a
+2-CPU machine (2026-12-22), with PII redacting and DLP blocking:
+
+| Prompt | Gateway's own time, p50 / p99 | CPU per request |
+|---|---|---|
+| short (0.3 KB) | 0.1 ms / 0.25 ms | 0.3 ms |
+| 8 KB | 0.76 ms / 2.3 ms | about 1 ms |
+| 32 KB | 2.4 ms / over 10 ms | about 3 ms |
+
+Up to about 8 KB the gateway stays within its target; past that the
+scan dominates. The CI job runs both the short prompt and 8 KB
+(`baseline-8kb.json`), and `STRATUM_CAPACITY_RPS_PER_CPU` (1000) is what
+one CPU takes with 8 KB prompts. Longer prompts, where history repeats
+from turn to turn, are the next step: scanning only what a request adds.

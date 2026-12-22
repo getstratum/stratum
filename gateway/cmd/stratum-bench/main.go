@@ -59,6 +59,7 @@ type result struct {
 	TargetP99us       float64 `json:"target_p99_us"`
 	CapacityRPS       int     `json:"capacity_rps"`
 	CapacityRPSPerCPU float64 `json:"capacity_rps_per_cpu"`
+	PromptBytes       int     `json:"prompt_bytes"`
 	// LimitedBy: "gateway" when a step missed the target with the gateway
 	// busy; "load generator" when this machine could not send more and the
 	// gateway had room: the capacity is then at least the number.
@@ -82,12 +83,16 @@ func main() {
 	baseline := flag.String("baseline", "", "a previous result; fail when capacity per CPU drops more than -tolerance")
 	tolerance := flag.Float64("tolerance", 0.25, "allowed drop against -baseline (shared runners vary)")
 	out := flag.String("out", "", "write the result as JSON here")
+	promptKB := flag.Int("prompt-kb", 0, "a conversation of about this many KB instead of the short question: an agent with its history, which PII and DLP scan whole")
 	flag.Parse()
 	if *key == "" {
 		fail("no -key (or STRATUM_BENCH_KEY)")
 	}
 
 	body := fmt.Sprintf(`{"model":%q,"max_tokens":16,"messages":[{"role":"system","content":"Eres un asistente de soporte. Responde en una oración."},{"role":"user","content":"¿Cómo cambio la contraseña de mi cuenta? Mi correo es persona@example.com."}]}`, *model)
+	if *promptKB > 0 {
+		body = conversation(*model, *promptKB)
+	}
 	client := &http.Client{Transport: &http.Transport{MaxIdleConns: 4096, MaxIdleConnsPerHost: 4096, IdleConnTimeout: time.Minute}, Timeout: 30 * time.Second}
 	send := func() (int, error) {
 		req, _ := http.NewRequest(http.MethodPost, *gateway+"/v1/chat/completions", strings.NewReader(body))
@@ -108,7 +113,10 @@ func main() {
 	list := parseRates(*rates)
 	run(send, list[0], *warm) // connections and caches warm; not counted
 
-	res := result{CPUs: *cpus, TargetP50us: float64(p50.Microseconds()), TargetP99us: float64(p99.Microseconds()), Body: body, When: time.Now().UTC().Format(time.RFC3339)}
+	res := result{CPUs: *cpus, PromptBytes: len(body), TargetP50us: float64(p50.Microseconds()), TargetP99us: float64(p99.Microseconds()), When: time.Now().UTC().Format(time.RFC3339)}
+	if len(body) < 2048 {
+		res.Body = body // a long one would only bloat the result
+	}
 	for _, rate := range list {
 		before, err := scrape(*metricsURL)
 		if err != nil {
@@ -327,6 +335,34 @@ func (h hist) quantile(q float64) float64 {
 		return lo + (h.bounds[i]-lo)*(rank-below)/(c-below)
 	}
 	return h.bounds[len(h.bounds)-1]
+}
+
+// conversation is a support agent's request of about kb KB: instructions,
+// then turns of a conversation, with the personal data and identifiers a
+// real one has (mail addresses, phone numbers, order ids, a card's last
+// digits), so PII and DLP do the work they do in production.
+func conversation(model string, kb int) string {
+	turns := []string{
+		"Hola, hice un pedido la semana pasada y todavía no llegó. El número de pedido es PED-2026-118734 y lo pagué con la tarjeta terminada en 4417. ¿Me pueden decir dónde está? Si necesitan contactarme, mi teléfono es +598 99 123 456 y mi correo es lucia.pereyra@example.com.",
+		"Gracias por escribir. Revisé el pedido PED-2026-118734: salió del depósito el martes y está en manos del correo, con el código de seguimiento UY884213907. Normalmente tarda entre tres y cinco días hábiles. ¿Quieres que te avise por correo cuando cambie el estado del envío?",
+		"Sí, por favor. También quería saber si puedo cambiar la dirección de entrega, porque esta semana voy a estar en la casa de mis padres, en la calle Rivera 2345, apartamento 3. ¿Eso genera algún costo extra o demora?",
+		"Puedo pedirle al correo que redirija el envío. No tiene costo, pero suma uno o dos días. Para hacerlo necesito confirmar tu identidad: ¿me dices la fecha de nacimiento que figura en la cuenta y los últimos cuatro dígitos de tu documento?",
+	}
+	msgs := []map[string]string{{"role": "system", "content": "Eres el asistente de soporte de una tienda en línea. Respondes en español, con frases cortas, y nunca pides datos de tarjetas completos. Antes de cambiar una dirección confirmas la identidad. Si no sabes algo, derivas a una persona y lo dices."}}
+	for size, i := 0, 0; size < kb*1024; i++ {
+		role := "user"
+		if i%2 == 1 {
+			role = "assistant"
+		}
+		t := turns[i%len(turns)]
+		msgs = append(msgs, map[string]string{"role": role, "content": t})
+		size += len(t)
+	}
+	if msgs[len(msgs)-1]["role"] == "assistant" {
+		msgs = append(msgs, map[string]string{"role": "user", "content": turns[0]})
+	}
+	raw, _ := json.Marshal(map[string]any{"model": model, "max_tokens": 16, "messages": msgs})
+	return string(raw)
 }
 
 func parseRates(s string) []int {

@@ -13,6 +13,14 @@ Back up the database before you upgrade.
 
 ## From 1.3 to 1.4
 
+- **PII and DLP, five to seven times faster on long prompts** (no
+  setting): the detectors now run only on the stretches of text that
+  could hold a match, and a policy's block, redact and log rules share
+  one pass over the body. They find the same things at the same places
+  (a test checks it against the old way on thousands of texts). An 8 KB
+  conversation went from about 2.6 ms of the gateway's own time to under
+  1 ms.
+
 - **Capacity, limits and minimum resources** (migration 076, additive):
   each replica says with its syncs its CPUs, memory, capacity and requests
   per second, shown in Gateways
