@@ -44,5 +44,10 @@ fails when the capacity per CPU drops more than 25 % against
 the baseline, take the job summary's JSON of a clean run on `main` and
 commit it here, saying why in the commit.
 
-`baseline.json` starts at 1000 per CPU, under what a 2-CPU machine
-measured (3200, p99 under 0.5 ms): replace it with the first CI result.
+`baseline.json` is the first CI run on `main` (2026-12-22): 3200 requests
+per second per CPU, stopped by the gateway's CPU, so a run under 2400 fails.
+
+**The baseline is not the capacity a gateway reports.** The bench sends a
+short prompt; real ones, an agent's with its history, are far longer, and
+PII and DLP scan all of it. `STRATUM_CAPACITY_RPS_PER_CPU` stays at 1000
+until the bench measures with prompts of real size.
