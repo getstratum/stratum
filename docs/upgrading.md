@@ -17,9 +17,13 @@ Back up the database before you upgrade.
   setting): the detectors now run only on the stretches of text that
   could hold a match, and a policy's block, redact and log rules share
   one pass over the body. They find the same things at the same places
-  (a test checks it against the old way on thousands of texts). An 8 KB
-  conversation went from about 2.6 ms of the gateway's own time to under
-  1 ms.
+  (a test checks it against the old way on thousands of texts). They
+  run on the decoded body, without decoding it again, and a message seen
+  before (the history a conversation resends) is answered from a cache of
+  results kept by its SHA-256, never its text
+  (`STRATUM_PII_CACHE_ENTRIES`, 8192; 0 turns it off). An 8 KB
+  conversation went from about 4 ms of the gateway's own time to 0.4 ms
+  at p50.
 
 - **Capacity, limits and minimum resources** (migration 076, additive):
   each replica says with its syncs its CPUs, memory, capacity and requests

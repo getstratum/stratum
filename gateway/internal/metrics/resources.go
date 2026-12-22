@@ -52,3 +52,20 @@ func (g *resourcesBox) write(b *strings.Builder) {
 		fmt.Fprintf(b, "# HELP stratum_gateway_cpu_seconds_total The gateway process's CPU time, user and system.\n# TYPE stratum_gateway_cpu_seconds_total counter\nstratum_gateway_cpu_seconds_total %v\n", r.CPUSeconds())
 	}
 }
+
+type piiCacheBox struct {
+	f atomic.Pointer[func() (hits, misses uint64)]
+}
+
+// SetPIICache gives the PII/DLP scan cache's counters (pii.CacheStats).
+func (m *Metrics) SetPIICache(f func() (hits, misses uint64)) { m.piiCache.f.Store(&f) }
+
+func (g *piiCacheBox) write(b *strings.Builder) {
+	f := g.f.Load()
+	if f == nil {
+		return
+	}
+	hits, misses := (*f)()
+	fmt.Fprintf(b, "# HELP stratum_pii_cache_hits_total Strings whose PII/DLP scan was answered from the cache (a message seen before, as the history an agent resends).\n# TYPE stratum_pii_cache_hits_total counter\nstratum_pii_cache_hits_total %d\n", hits)
+	fmt.Fprintf(b, "# HELP stratum_pii_cache_misses_total Strings of 128 bytes or more scanned for PII/DLP and kept in the cache.\n# TYPE stratum_pii_cache_misses_total counter\nstratum_pii_cache_misses_total %d\n", misses)
+}

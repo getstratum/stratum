@@ -52,17 +52,23 @@ per second per CPU, stopped by the gateway's CPU, so a run under 2400 fails.
 PII and DLP scan every string of the request, so the gateway's own time
 grows with the prompt. `-prompt-kb N` sends a support conversation of
 about N KB (instructions, turns with mail addresses, phones, order ids
-and a card's last digits) instead of the short question. Measured on a
-2-CPU machine (2026-12-22), with PII redacting and DLP blocking:
+and a card's last digits) instead of the short question. Each request
+ends with a turn of its own, as in a real conversation: the history
+repeats from request to request (and the gateway's scan cache answers
+it) and the last message is new. Measured on a 2-CPU machine
+(2026-12-22), with PII redacting and DLP blocking:
 
 | Prompt | Gateway's own time, p50 / p99 | CPU per request |
 |---|---|---|
 | short (0.3 KB) | 0.1 ms / 0.25 ms | 0.3 ms |
-| 8 KB | 0.76 ms / 2.3 ms | about 1 ms |
-| 32 KB | 2.4 ms / over 10 ms | about 3 ms |
+| 8 KB | 0.38 ms / 1 ms | about 0.8 ms |
+| 32 KB | 0.93 ms / 4 ms | about 1.7 ms |
+| 64 KB | 1.8 ms / 6 ms | about 2.6 ms |
 
-Up to about 8 KB the gateway stays within its target; past that the
-scan dominates. The CI job runs both the short prompt and 8 KB
-(`baseline-8kb.json`), and `STRATUM_CAPACITY_RPS_PER_CPU` (1000) is what
-one CPU takes with 8 KB prompts. Longer prompts, where history repeats
-from turn to turn, are the next step: scanning only what a request adds.
+Up to about 8 KB the gateway stays well within its target; from 32 KB
+the p50 still does, the p99 not yet: decoding and encoding the body
+remains, and grows with it. The first request of a long conversation
+the gateway has not seen pays the whole scan. The CI job runs both the
+short prompt and 8 KB (`baseline-8kb.json`), and
+`STRATUM_CAPACITY_RPS_PER_CPU` (1000) is about what one CPU takes with
+8 KB prompts.

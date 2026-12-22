@@ -35,6 +35,7 @@ import (
 	"github.com/getstratum/stratum/gateway/internal/metrics"
 	"github.com/getstratum/stratum/gateway/internal/otlpmetrics"
 	"github.com/getstratum/stratum/gateway/internal/persontoken"
+	"github.com/getstratum/stratum/gateway/internal/pii"
 	"github.com/getstratum/stratum/gateway/internal/proxy"
 	"github.com/getstratum/stratum/gateway/internal/quota"
 	"github.com/getstratum/stratum/gateway/internal/resilience"
@@ -87,6 +88,9 @@ func serve() int {
 	log.Info("starting stratum-gateway", "version", version, "revision", revision(), "mode", cfg.Mode)
 
 	m := metrics.New()
+	// A repeated message (the history an agent resends) is not scanned again.
+	pii.SetCacheSize(cfg.PIICacheEntries)
+	m.SetPIICache(pii.CacheStats)
 	// What it runs on and can take: the bench's number per CPU times its
 	// CPUs (internal/resources); reported in /metrics and with each sync.
 	res := resources.Read("/")

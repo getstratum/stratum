@@ -20,7 +20,7 @@ var nonDigit = regexp.MustCompile(`[^\d]`)
 // scanText runs every enabled detector against a single string value and
 // returns the matches, filtered by their respective validators.
 func scanText(text string, enabledTypes map[string]bool) []Detection {
-	return scanWith(text, enabledTypes, map[*class][]stretch{})
+	return cachedScan(text, enabledTypes, map[*class][]stretch{})
 }
 
 // scanWith is scanText with the stretches of text found so far (per
@@ -216,6 +216,24 @@ func Apply(rawBody []byte, block, redact, log []string) (out []byte, blocked, fo
 	if err != nil {
 		return rawBody, nil, nil, err
 	}
+	result, changed, blocked, found := ApplyValue(parsed, block, redact, log)
+	if len(blocked) > 0 || !changed {
+		return rawBody, blocked, found, nil
+	}
+	if out, err = json.Marshal(result); err != nil {
+		return rawBody, nil, nil, err
+	}
+	return out, nil, found, nil
+}
+
+// ApplyValue is Apply on a body already decoded (with UseNumber), so the
+// gateway does not decode and encode it once more: the cost of a long
+// prompt. changed says whether something was redacted (then result is a
+// new value; the one given is not modified).
+func ApplyValue(parsed any, block, redact, log []string) (result any, changed bool, blocked, found []string) {
+	if len(block)+len(redact)+len(log) == 0 {
+		return parsed, false, nil, nil
+	}
 	sets := [3]map[string]bool{enabledSet(block), enabledSet(redact), enabledSet(log)}
 	var lists [3][]string
 	seen := [3]map[string]bool{{}, {}, {}}
@@ -227,14 +245,13 @@ func Apply(rawBody []byte, block, redact, log []string) (out []byte, blocked, fo
 			}
 		}
 	}
-	changed := false
-	result := transformStrings(parsed, func(s string) string {
+	fn := func(s string) string {
 		cache := map[*class][]stretch{}
 		if len(block) > 0 {
-			note(0, scanWith(s, sets[0], cache))
+			note(0, cachedScan(s, sets[0], cache))
 		}
 		if len(redact) > 0 {
-			if dets := scanWith(s, sets[1], cache); len(dets) > 0 {
+			if dets := cachedScan(s, sets[1], cache); len(dets) > 0 {
 				note(1, dets)
 				s = redactText(s, dets)
 				changed = true
@@ -242,20 +259,24 @@ func Apply(rawBody []byte, block, redact, log []string) (out []byte, blocked, fo
 			}
 		}
 		if len(log) > 0 {
-			note(2, scanWith(s, sets[2], cache))
+			note(2, cachedScan(s, sets[2], cache))
 		}
 		return s
-	})
+	}
+	if len(redact) > 0 {
+		result = transformStrings(parsed, fn)
+	} else {
+		// Nothing to change: walk without copying the body.
+		walkStrings(parsed, func(s string) { fn(s) })
+		result = parsed
+	}
 	if len(lists[0]) > 0 {
-		return rawBody, lists[0], nil, nil // refused: nothing else matters
+		return parsed, false, lists[0], nil // refused: nothing else matters
 	}
-	out = rawBody
-	if changed {
-		if out, err = json.Marshal(result); err != nil {
-			return rawBody, nil, nil, err
-		}
+	if !changed {
+		result = parsed
 	}
-	return out, nil, append(lists[1], lists[2]...), nil
+	return result, changed, nil, append(lists[1], lists[2]...)
 }
 
 // Images and other files a request carries inline are base64: digits and

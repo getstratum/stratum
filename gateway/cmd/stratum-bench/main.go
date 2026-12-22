@@ -93,9 +93,14 @@ func main() {
 	if *promptKB > 0 {
 		body = conversation(*model, *promptKB)
 	}
+	// Each request ends with a turn of its own, as a conversation does: the
+	// history repeats (and the gateway's scan cache answers it), the last
+	// message is new.
+	var seq atomic.Int64
 	client := &http.Client{Transport: &http.Transport{MaxIdleConns: 4096, MaxIdleConnsPerHost: 4096, IdleConnTimeout: time.Minute}, Timeout: 30 * time.Second}
 	send := func() (int, error) {
-		req, _ := http.NewRequest(http.MethodPost, *gateway+"/v1/chat/completions", strings.NewReader(body))
+		b := strings.Replace(body, "@@N@@", strconv.FormatInt(seq.Add(1), 10), 1)
+		req, _ := http.NewRequest(http.MethodPost, *gateway+"/v1/chat/completions", strings.NewReader(b))
 		req.Header.Set("Authorization", "Bearer "+*key)
 		req.Header.Set("Content-Type", "application/json")
 		res, err := client.Do(req)
@@ -358,9 +363,10 @@ func conversation(model string, kb int) string {
 		msgs = append(msgs, map[string]string{"role": role, "content": t})
 		size += len(t)
 	}
-	if msgs[len(msgs)-1]["role"] == "assistant" {
-		msgs = append(msgs, map[string]string{"role": "user", "content": turns[0]})
+	if msgs[len(msgs)-1]["role"] == "user" {
+		msgs = msgs[:len(msgs)-1]
 	}
+	msgs = append(msgs, map[string]string{"role": "user", "content": "Consulta @@N@@: " + turns[0]})
 	raw, _ := json.Marshal(map[string]any{"model": model, "max_tokens": 16, "messages": msgs})
 	return string(raw)
 }

@@ -741,6 +741,31 @@ func pickProvider(snap *snapshot.Snapshot, pol snapshot.Policy, found bool, mode
 // addresses only logged, so a model can write to them, while documents are
 // blocked. The body is the whole conversation, tool results included.
 func applyContentRules(body []byte, pol snapshot.Policy) ([]byte, []string, *policy.Violation) {
+	block, redact, log := contentRuleTypes(pol)
+	// One pass over the body for every action (pii.Apply): decoding it and
+	// finding each string's stretches once, the cost of a long prompt.
+	out, blocked, found, err := pii.Apply(body, block, redact, log)
+	if err != nil {
+		return body, nil, nil // not JSON: nothing these rules can read, as before
+	}
+	if len(blocked) > 0 {
+		return body, blocked, contentViolation(blocked)
+	}
+	return out, found, nil
+}
+
+// applyContentRulesValue is applyContentRules on a body already decoded.
+func applyContentRulesValue(body any, pol snapshot.Policy) (any, []string, *policy.Violation) {
+	block, redact, log := contentRuleTypes(pol)
+	out, _, blocked, found := pii.ApplyValue(body, block, redact, log)
+	if len(blocked) > 0 {
+		return body, blocked, contentViolation(blocked)
+	}
+	return out, found, nil
+}
+
+// contentRuleTypes are the policy's types to block, to redact and to log.
+func contentRuleTypes(pol snapshot.Policy) (block, redact, log []string) {
 	byAction := map[string][]string{}
 	for _, t := range pii.PersonalTypes {
 		a := pol.PIIAction
@@ -750,18 +775,12 @@ func applyContentRules(body []byte, pol snapshot.Policy) ([]byte, []string, *pol
 		byAction[a] = append(byAction[a], t)
 	}
 	byAction[pol.DLPAction] = append(byAction[pol.DLPAction], pii.SecretTypes...)
+	return byAction["block"], byAction["redact"], byAction["log"]
+}
 
-	// One pass over the body for every action (pii.Apply): decoding it and
-	// finding each string's stretches once, the cost of a long prompt.
-	out, blocked, found, err := pii.Apply(body, byAction["block"], byAction["redact"], byAction["log"])
-	if err != nil {
-		return body, nil, nil // not JSON: nothing these rules can read, as before
-	}
-	if len(blocked) > 0 {
-		return body, blocked, &policy.Violation{Status: http.StatusForbidden, Code: "sensitive_data_detected",
-			Message: "request blocked: sensitive data detected (" + strings.Join(blocked, ", ") + ")"}
-	}
-	return out, found, nil
+func contentViolation(types []string) *policy.Violation {
+	return &policy.Violation{Status: http.StatusForbidden, Code: "sensitive_data_detected",
+		Message: "request blocked: sensitive data detected (" + strings.Join(types, ", ") + ")"}
 }
 
 func decodeObject(raw []byte) (map[string]any, error) {
