@@ -1,0 +1,11 @@
+{
+  "cpus": 1,
+  "target_p50_us": 1000,
+  "target_p99_us": 3000,
+  "capacity_rps": 400,
+  "capacity_rps_per_cpu": 400,
+  "prompt_bytes": 8700,
+  "limited_by": "a start, from a 2-CPU machine where the load generator stopped first (2026-12-22: 400 per CPU passed with the gateway at 42 % of its CPU, its own p50 0.76 ms and p99 2.3 ms); replace with the first CI run's result",
+  "steps": [],
+  "when": "2026-12-22T00:00:00Z"
+}

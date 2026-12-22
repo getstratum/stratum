@@ -751,26 +751,17 @@ func applyContentRules(body []byte, pol snapshot.Policy) ([]byte, []string, *pol
 	}
 	byAction[pol.DLPAction] = append(byAction[pol.DLPAction], pii.SecretTypes...)
 
-	var found []string
-	if types := byAction["block"]; len(types) > 0 {
-		res, err := pii.ScanJSON(body, types)
-		if err == nil && res.Flagged {
-			return body, res.Types, &policy.Violation{Status: http.StatusForbidden, Code: "sensitive_data_detected",
-				Message: "request blocked: sensitive data detected (" + strings.Join(res.Types, ", ") + ")"}
-		}
+	// One pass over the body for every action (pii.Apply): decoding it and
+	// finding each string's stretches once, the cost of a long prompt.
+	out, blocked, found, err := pii.Apply(body, byAction["block"], byAction["redact"], byAction["log"])
+	if err != nil {
+		return body, nil, nil // not JSON: nothing these rules can read, as before
 	}
-	if types := byAction["redact"]; len(types) > 0 {
-		if out, res, err := pii.RedactJSON(body, types); err == nil {
-			body = out
-			found = append(found, res.Types...)
-		}
+	if len(blocked) > 0 {
+		return body, blocked, &policy.Violation{Status: http.StatusForbidden, Code: "sensitive_data_detected",
+			Message: "request blocked: sensitive data detected (" + strings.Join(blocked, ", ") + ")"}
 	}
-	if types := byAction["log"]; len(types) > 0 {
-		if res, err := pii.ScanJSON(body, types); err == nil {
-			found = append(found, res.Types...)
-		}
-	}
-	return body, found, nil
+	return out, found, nil
 }
 
 func decodeObject(raw []byte) (map[string]any, error) {

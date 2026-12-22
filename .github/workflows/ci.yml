@@ -118,11 +118,20 @@ jobs:
         env:
           STRATUM_BENCH_OUT: ${{ runner.temp }}/capacity.json
         run: gateway/bench/run.sh -baseline gateway/bench/baseline.json
+      # A support conversation of 8 KB, which PII and DLP scan whole: what an
+      # agent with some history sends, and what sets the capacity a gateway
+      # reports (STRATUM_CAPACITY_RPS_PER_CPU).
+      - name: bench, 8 KB prompts
+        env:
+          STRATUM_BENCH_OUT: ${{ runner.temp }}/capacity-8kb.json
+        run: gateway/bench/run.sh -prompt-kb 8 -rates 100,200,400,600,800,1000,1200,1600 -baseline gateway/bench/baseline-8kb.json
       - name: result in the job summary
         if: always()
         run: |
-          [ -f "$RUNNER_TEMP/capacity.json" ] || exit 0
-          { echo '### Gateway capacity'; echo; echo '```json'; cat "$RUNNER_TEMP/capacity.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          for f in capacity capacity-8kb; do
+            [ -f "$RUNNER_TEMP/$f.json" ] || continue
+            { echo "### Gateway $f"; echo; echo '```json'; cat "$RUNNER_TEMP/$f.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done
 
   contract:
     name: sync contract

@@ -20,6 +20,12 @@ var nonDigit = regexp.MustCompile(`[^\d]`)
 // scanText runs every enabled detector against a single string value and
 // returns the matches, filtered by their respective validators.
 func scanText(text string, enabledTypes map[string]bool) []Detection {
+	return scanWith(text, enabledTypes, map[*class][]stretch{})
+}
+
+// scanWith is scanText with the stretches of text found so far (per
+// class, regions.go), to share between scans of the same text.
+func scanWith(text string, enabledTypes map[string]bool, cache map[*class][]stretch) []Detection {
 	var out []Detection
 
 	for _, typ := range AllTypes {
@@ -27,7 +33,7 @@ func scanText(text string, enabledTypes map[string]bool) []Detection {
 			continue
 		}
 		re := patterns[typ]
-		for _, loc := range re.FindAllStringIndex(text, -1) {
+		for _, loc := range findAll(typ, re, text, cache) {
 			match := text[loc[0]:loc[1]]
 
 			switch typ {
@@ -194,6 +200,62 @@ func RedactJSON(rawBody []byte, types []string) ([]byte, Result, error) {
 
 	out, err := json.Marshal(redacted)
 	return out, Result{Flagged: len(order) > 0, Types: order}, err
+}
+
+// Apply is a policy's content rules in one pass over the body: the types
+// to block, to redact and to log, each scanned as its own ScanJSON or
+// RedactJSON call would (same detections), but decoding the body once and
+// finding each string's stretches once. blocked: the block types found
+// (the caller refuses the request); found: those redacted and logged.
+// out is body itself when nothing was redacted.
+func Apply(rawBody []byte, block, redact, log []string) (out []byte, blocked, found []string, err error) {
+	if len(block)+len(redact)+len(log) == 0 {
+		return rawBody, nil, nil, nil
+	}
+	parsed, err := decode(rawBody)
+	if err != nil {
+		return rawBody, nil, nil, err
+	}
+	sets := [3]map[string]bool{enabledSet(block), enabledSet(redact), enabledSet(log)}
+	var lists [3][]string
+	seen := [3]map[string]bool{{}, {}, {}}
+	note := func(k int, dets []Detection) {
+		for _, d := range dets {
+			if !seen[k][d.Type] {
+				seen[k][d.Type] = true
+				lists[k] = append(lists[k], d.Type)
+			}
+		}
+	}
+	changed := false
+	result := transformStrings(parsed, func(s string) string {
+		cache := map[*class][]stretch{}
+		if len(block) > 0 {
+			note(0, scanWith(s, sets[0], cache))
+		}
+		if len(redact) > 0 {
+			if dets := scanWith(s, sets[1], cache); len(dets) > 0 {
+				note(1, dets)
+				s = redactText(s, dets)
+				changed = true
+				cache = map[*class][]stretch{} // the text changed
+			}
+		}
+		if len(log) > 0 {
+			note(2, scanWith(s, sets[2], cache))
+		}
+		return s
+	})
+	if len(lists[0]) > 0 {
+		return rawBody, lists[0], nil, nil // refused: nothing else matters
+	}
+	out = rawBody
+	if changed {
+		if out, err = json.Marshal(result); err != nil {
+			return rawBody, nil, nil, err
+		}
+	}
+	return out, nil, append(lists[1], lists[2]...), nil
 }
 
 // Images and other files a request carries inline are base64: digits and
