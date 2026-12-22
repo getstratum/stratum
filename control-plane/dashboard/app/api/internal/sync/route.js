@@ -72,7 +72,8 @@ async function handleSync(request) {
   const currentVersion = body.current_version
 
   // Heartbeat, off the response path.
-  recordSync(getDb(), instance.id, currentVersion, request.headers.get('user-agent')).catch(err =>
+  recordSync(getDb(), instance.id, currentVersion, request.headers.get('user-agent'),
+    request.headers.get('x-stratum-resources')).catch(err =>
     console.error('[sync] heartbeat update failed:', err)
   )
 

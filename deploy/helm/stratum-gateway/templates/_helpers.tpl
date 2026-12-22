@@ -73,6 +73,12 @@ app.kubernetes.io/component: data-plane
 {{- if and (lt (int .Values.replicaCount) 2) (not .Values.allowSingleReplica) -}}
 {{- fail "replicaCount must be at least 2 for a highly available deployment (3 recommended); allowSingleReplica: true for a demo" -}}
 {{- end -}}
+{{- $cpu := (.Values.resources.requests).cpu -}}
+{{- if and $cpu .Values.minCpu (not .Values.allowSingleReplica) -}}
+{{- if lt (int (include "stratum-gateway.millicores" $cpu)) (int (include "stratum-gateway.millicores" .Values.minCpu)) -}}
+{{- fail (printf "resources.requests.cpu (%v) is under minCpu (%v): the gateway's own time would not stay under its target (gateway/bench); allowSingleReplica: true for a demo" $cpu .Values.minCpu) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 
 {{- define "stratum-gateway.configMapName" -}}
@@ -85,5 +91,15 @@ app.kubernetes.io/component: data-plane
 runAsUser: 65532
 runAsGroup: 65532
 fsGroup: 65532
+{{- end -}}
+{{- end -}}
+
+{{/* A CPU quantity in millicores: "250m" is 250, "0.5" and "1" are 500 and 1000. */}}
+{{- define "stratum-gateway.millicores" -}}
+{{- $c := toString . -}}
+{{- if hasSuffix "m" $c -}}
+{{- trimSuffix "m" $c -}}
+{{- else -}}
+{{- mulf (float64 $c) 1000 | int -}}
 {{- end -}}
 {{- end -}}

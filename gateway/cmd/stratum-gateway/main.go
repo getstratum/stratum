@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"regexp"
 	"runtime/debug"
 	"strings"
 	"syscall"
@@ -37,6 +38,7 @@ import (
 	"github.com/getstratum/stratum/gateway/internal/proxy"
 	"github.com/getstratum/stratum/gateway/internal/quota"
 	"github.com/getstratum/stratum/gateway/internal/resilience"
+	"github.com/getstratum/stratum/gateway/internal/resources"
 	"github.com/getstratum/stratum/gateway/internal/server"
 	"github.com/getstratum/stratum/gateway/internal/snapshot"
 	"github.com/getstratum/stratum/gateway/internal/snapstore"
@@ -85,6 +87,22 @@ func serve() int {
 	log.Info("starting stratum-gateway", "version", version, "revision", revision(), "mode", cfg.Mode)
 
 	m := metrics.New()
+	// What it runs on and can take: the bench's number per CPU times its
+	// CPUs (internal/resources); reported in /metrics and with each sync.
+	res := resources.Read("/")
+	if !res.Limited && cfg.CPURequest > 0 && cfg.CPURequest < res.CPUs {
+		// No CPU limit (the chart sets none, to avoid throttling): what the
+		// pod asked for is what it can count on, not the node's CPUs.
+		res.CPUs = cfg.CPURequest
+	}
+	rate := resources.NewRate()
+	capacity := resources.Capacity(res, cfg.CapacityPerCPU)
+	maxRPS := cfg.MaxRPS
+	if cfg.MaxRPSAuto {
+		maxRPS = capacity
+	}
+	m.SetResources(metrics.Resources{CPUs: res.CPUs, Limited: res.Limited, MemoryBytes: res.MemoryBytes,
+		CapacityRPS: capacity, MaxRPS: maxRPS, PerSecond: rate.PerSecond, CPUSeconds: resources.CPUSeconds})
 	holder := &snapshot.Holder{}
 	hc := &health.Health{Holder: holder, Version: version}
 	ctx, stopBackground := context.WithCancel(context.Background())
@@ -170,6 +188,7 @@ func serve() int {
 			MaxDropRatio: cfg.SnapshotMaxDropRatio, GuardMinKeys: cfg.SnapshotGuardMinKeys,
 			Holder: holder, Client: cpHTTP,
 			Log: log.With("component", "sync"), Metrics: m,
+			Resources:  func() string { return resourcesHeader(m) },
 			MonthUsage: func(u *snapshot.WireMonthUsage) { enforcer.SetReported(quota.FromWire(u)) },
 		}
 		if cfg.PersistenceEnabled() || shared != nil {
@@ -302,7 +321,8 @@ func serve() int {
 		MCPServers: http.HandlerFunc(px.MCPServers), TaskOutcome: http.HandlerFunc(px.TaskOutcome),
 		Incidents: http.HandlerFunc(px.ReportIncident),
 		MCP:       http.HandlerFunc(px.MCP), Health: hc, Metrics: m, Log: log,
-		MaxInflight: cfg.MaxInflight, AllowedOrigins: cfg.CORSAllowedOrigins}
+		MaxInflight: cfg.MaxInflight, AllowedOrigins: cfg.CORSAllowedOrigins,
+		Rate: rate, MaxRPS: maxRPS}
 
 	public := server.NewHTTPServer(cfg.ListenAddr, server.Public(opts), log)
 	if err := listen(public, log, "public"); err != nil {
@@ -601,3 +621,21 @@ func incidentService(cfg *config.Config) *proxy.IncidentService {
 	return &proxy.IncidentService{URL: cfg.IncidentsURL, Token: cfg.IncidentsToken,
 		Client: &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, IdleConnTimeout: 90 * time.Second}}}
 }
+
+// resourcesHeader is X-Stratum-Resources, with each sync: what this replica
+// runs on, takes and is taking, for Gateways in the console. host tells the
+// replicas of one registration apart.
+func resourcesHeader(m *metrics.Metrics) string {
+	r := m.Resources()
+	if r == nil {
+		return ""
+	}
+	host, _ := os.Hostname()
+	if !safeHost.MatchString(host) {
+		host = ""
+	}
+	return fmt.Sprintf("host=%s;cpus=%g;limited=%t;memory=%d;capacity_rps=%d;max_rps=%d;rps=%g;rejected=%d;overloaded=%d",
+		host, r.CPUs, r.Limited, r.MemoryBytes, r.CapacityRPS, r.MaxRPS, r.PerSecond(), m.OverCapacity.Load(), m.Overloaded.Load())
+}
+
+var safeHost = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)

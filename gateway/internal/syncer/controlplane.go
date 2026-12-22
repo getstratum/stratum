@@ -54,6 +54,9 @@ type ControlPlane struct {
 	Client     *http.Client
 	Log        *slog.Logger
 	Metrics    *metrics.Metrics
+	// Resources is optional: X-Stratum-Resources, what the gateway runs on
+	// and is taking, for Gateways in the console.
+	Resources func() string
 
 	now      func() time.Time
 	lastFull time.Time
@@ -175,6 +178,11 @@ func (c *ControlPlane) fetch(ctx context.Context, since int64) (*snapshot.SyncRe
 	req.Header.Set("Accept", "application/json")
 	if c.UserAgent != "" {
 		req.Header.Set("User-Agent", c.UserAgent)
+	}
+	if c.Resources != nil {
+		if v := c.Resources(); v != "" {
+			req.Header.Set("X-Stratum-Resources", v)
+		}
 	}
 
 	res, err := c.Client.Do(req)

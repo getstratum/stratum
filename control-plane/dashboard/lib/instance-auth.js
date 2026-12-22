@@ -30,7 +30,8 @@ export async function authenticateInstance(db, authHeader) {
  * Versions not seen for RECENT_MINUTES are dropped, so the list is what runs
  * now, also while the replicas of one gateway are being upgraded.
  */
-export async function recordSync(db, instanceId, configVersion, userAgent) {
+export async function recordSync(db, instanceId, configVersion, userAgent, resourcesHeader = null) {
+  const res = parseResources(resourcesHeader)
   await db.query(`
     UPDATE data_plane_instances
        SET last_seen_at = now(),
@@ -39,7 +40,46 @@ export async function recordSync(db, instanceId, configVersion, userAgent) {
              SELECT COALESCE(jsonb_object_agg(k, v), '{}'::jsonb)
                FROM jsonb_each(gateway_versions || jsonb_build_object($3::text, now())) AS e(k, v)
               WHERE (v #>> '{}')::timestamptz > now() - make_interval(mins => $4)
-           ) END
+           ) END,
+           gateway_resources = (
+             SELECT COALESCE(jsonb_object_agg(k, v), '{}'::jsonb)
+               FROM jsonb_each(gateway_resources || CASE WHEN $5::jsonb IS NULL THEN '{}'::jsonb
+                    ELSE jsonb_build_object($6::text, $5::jsonb || jsonb_build_object('at', now())) END) AS e(k, v)
+              WHERE (v ->> 'at')::timestamptz > now() - make_interval(mins => $4)
+           )
      WHERE id = $2`,
-    [configVersion, instanceId, gatewayVersion(userAgent), RECENT_MINUTES])
+    [configVersion, instanceId, gatewayVersion(userAgent), RECENT_MINUTES,
+     res ? JSON.stringify(res.values) : null, res?.host ?? null])
+}
+
+const RESOURCE_FIELDS = {
+  cpus: 'number', limited: 'boolean', memory: 'int', capacity_rps: 'int',
+  max_rps: 'int', rps: 'number', rejected: 'int', overloaded: 'int',
+}
+
+/**
+ * X-Stratum-Resources (gateways 1.4, migration 076): what one replica runs
+ * on and is taking, as `host=…;cpus=0.5;…`. Unknown keys and bad values are
+ * left out; null when there is nothing usable.
+ */
+export function parseResources(header) {
+  if (typeof header !== 'string' || !header || header.length > 1024) return null
+  let host = '?'
+  const values = {}
+  for (const part of header.split(';')) {
+    const [k, v] = part.split('=', 2).map(x => x?.trim())
+    if (!k || v == null) continue
+    if (k === 'host') {
+      if (/^[A-Za-z0-9._-]{1,128}$/.test(v)) host = v
+      continue
+    }
+    const kind = RESOURCE_FIELDS[k]
+    if (kind === 'boolean') {
+      if (v === 'true' || v === 'false') values[k] = v === 'true'
+    } else if (kind) {
+      const n = Number(v)
+      if (Number.isFinite(n) && n >= 0 && n < 1e15 && (kind === 'number' || Number.isInteger(n))) values[k] = n
+    }
+  }
+  return Object.keys(values).length ? { host, values } : null
 }

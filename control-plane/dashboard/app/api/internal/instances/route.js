@@ -16,6 +16,7 @@ import { route, readJson, json, badRequest, notFound } from '@/lib/route'
 import { audit } from '@/lib/audit'
 import { withRoom } from '@/lib/org-limits'
 import { RECENT_MINUTES } from '@/lib/gateway-version'
+import { summarizeResources } from '@/lib/gateway-resources'
 import { syncIntervalS } from '@/lib/sync-interval'
 import { readGroup } from '@/lib/gateway-groups'
 import { L } from '../../../../lib/i18n.js'
@@ -65,6 +66,8 @@ export const GET = route('gateways.read', async (req, { session, db }) => {
               -- What each gateway itself added to its requests in the last
               -- hour (migration 075, gateways 1.4): p50 and p99, in µs.
               o.overhead_p50_us, o.overhead_p99_us, o.overhead_n,
+              -- What each replica runs on and is taking (migration 076).
+              i.gateway_resources,
               CASE
                 WHEN disabled                                     THEN 'disabled'
                 WHEN last_seen_at IS NULL                         THEN 'never'
@@ -89,7 +92,10 @@ export const GET = route('gateways.read', async (req, { session, db }) => {
   ])
   // current_version: the configuration version gateways should be on.
   // sync_interval_s: how often they ask for it.
-  return json({ instances: rows, current_version: Number(v.v), sync_interval_s: syncIntervalS() })
+  return json({
+    instances: rows.map(({ gateway_resources: replicas, ...r }) => ({ ...r, resources: summarizeResources(replicas) })),
+    current_version: Number(v.v), sync_interval_s: syncIntervalS(),
+  })
 })
 
 export const PATCH = route('gateways.manage', async (req, { session, db }) => {

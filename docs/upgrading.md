@@ -13,6 +13,17 @@ Back up the database before you upgrade.
 
 ## From 1.3 to 1.4
 
+- **Capacity, limits and minimum resources** (migration 076, additive):
+  each replica says with its syncs its CPUs, memory, capacity and requests
+  per second, shown in Gateways
+  ([Capacity, limits and minimum resources](console/providers-and-gateways.md#capacity-limits-and-minimum-resources)).
+  New settings: `STRATUM_CAPACITY_RPS_PER_CPU` (chart
+  `gateway.capacityPerCpu`, 1000) and `STRATUM_MAX_RPS` (`gateway.maxRps`,
+  off). The chart now refuses `resources.requests.cpu` under `minCpu`
+  (250m) without `allowSingleReplica`: raise the request, or set `minCpu`
+  lower knowing the gateway's own time may go over its target. Three new
+  alerts in the PrometheusRule.
+
 - **What the gateway itself adds, measured** (migration 075, additive):
   gateways from 1.4 measure their own time on each request that reaches a
   provider, send it with its usage (`overhead_us`) and in a

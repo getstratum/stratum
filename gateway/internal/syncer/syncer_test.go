@@ -21,17 +21,19 @@ import (
 
 // fakeCP serves canned sync responses keyed by since_version == 0 (full) or not.
 type fakeCP struct {
-	mu     sync.Mutex
-	full   string
-	delta  string
-	status int
-	calls  []string
+	mu        sync.Mutex
+	full      string
+	delta     string
+	status    int
+	calls     []string
+	resources string // the last X-Stratum-Resources
 }
 
 func (f *fakeCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, r.URL.Query().Get("since_version"))
+	f.resources = r.Header.Get("X-Stratum-Resources")
 	if r.Header.Get("Authorization") != "Bearer tok" {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
@@ -213,5 +215,17 @@ func TestMonthUsageIsHandedOnEverySync(t *testing.T) {
 	}
 	if len(got) != 2 {
 		t.Fatalf("delta: %d calls", len(got))
+	}
+}
+
+func TestSyncSaysWhatTheGatewayRunsOn(t *testing.T) {
+	f := &fakeCP{full: keysJSON(5, "a1"), delta: keysJSON(6)}
+	c, _, _ := newCP(t, f)
+	if _, _, err := c.SyncOnce(context.Background(), false); err != nil || f.resources != "" {
+		t.Fatalf("without Resources: %v %q", err, f.resources)
+	}
+	c.Resources = func() string { return "host=gw-1;cpus=0.5" }
+	if _, _, err := c.SyncOnce(context.Background(), false); err != nil || f.resources != "host=gw-1;cpus=0.5" {
+		t.Fatalf("with Resources: %v %q", err, f.resources)
 	}
 }

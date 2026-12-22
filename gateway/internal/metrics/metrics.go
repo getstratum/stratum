@@ -23,8 +23,12 @@ type Metrics struct {
 	genai    genAI    // OpenTelemetry GenAI client metrics (genai.go)
 	overhead overhead // the gateway's own time per request (overhead.go)
 
+	// What it runs on and can take (resources.go).
+	resources resourcesBox
+
 	Inflight        atomic.Int64
 	Overloaded      atomic.Int64 // requests shed by the concurrency limiter
+	OverCapacity    atomic.Int64 // requests turned away over STRATUM_MAX_RPS
 	SyncSuccess     atomic.Int64
 	SyncFailure     atomic.Int64
 	GuardRejected   atomic.Int64 // full resyncs rejected by snapshot.Guard
@@ -139,9 +143,11 @@ func (m *Metrics) WriteTo(w io.Writer, now time.Time) {
 
 	m.genai.write(&b)
 	m.overhead.write(&b)
+	m.resources.write(&b)
 
 	gauge(&b, "stratum_inflight_requests", "Requests currently being served.", m.Inflight.Load())
 	counter(&b, "stratum_overload_rejections_total", "Requests rejected by the concurrency limiter.", m.Overloaded.Load())
+	counter(&b, "stratum_capacity_rejections_total", "Model requests turned away over the gateway's limit per second (STRATUM_MAX_RPS).", m.OverCapacity.Load())
 	counter(&b, "stratum_sync_success_total", "Successful syncs with the configuration source.", m.SyncSuccess.Load())
 	counter(&b, "stratum_sync_failure_total", "Failed syncs with the configuration source.", m.SyncFailure.Load())
 	counter(&b, "stratum_snapshot_guard_rejections_total", "Full resyncs rejected as suspicious.", m.GuardRejected.Load())

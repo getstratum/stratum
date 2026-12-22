@@ -298,6 +298,31 @@ test('gateways: what each one itself added to its requests of the last hour, p50
   await sql('DELETE FROM request_logs WHERE instance_id = $1', [id])
 })
 
+test('gateways: what each replica runs on and is taking, from its syncs (migration 076)', { skip }, async () => {
+  const { recordSync } = await import('../lib/instance-auth.js')
+  const reg = await call('internal/instances', 'POST', { as: A.owner, body: { name: 'gw-resources' } })
+  const id = reg.body.id
+  const of = async () => (await call('internal/instances', 'GET', { as: A.auditor })).body.instances.find(i => i.id === id)
+  assert.equal((await of()).resources, null, 'nothing said yet')
+  await recordSync(db, id, 5, 'stratum-gateway/v1.4.0', 'host=gw-a;cpus=0.5;limited=true;memory=268435456;capacity_rps=500;max_rps=0;rps=120;rejected=0;overloaded=0')
+  await recordSync(db, id, 5, 'stratum-gateway/v1.4.0', 'host=gw-b;cpus=0.5;limited=true;memory=268435456;capacity_rps=500;max_rps=0;rps=80.5;rejected=0;overloaded=0;junk=1;rps2=x')
+  let r = (await of()).resources
+  assert.deepEqual(r, { replicas: 2, cpus_min: 0.5, cpus_total: 1, limited: true, memory_min: 268435456,
+    capacity_rps: 1000, max_rps: null, rps: 200.5, turned_away: 0, state: 'ok' })
+  // A replica says again: replaced, not added.
+  await recordSync(db, id, 5, 'stratum-gateway/v1.4.0', 'host=gw-a;cpus=0.5;capacity_rps=500;rps=650;rejected=0;overloaded=0')
+  r = (await of()).resources
+  assert.deepEqual([r.replicas, r.rps, r.state], [2, 730.5, 'busy'])
+  await recordSync(db, id, 5, 'stratum-gateway/v1.4.0', 'host=gw-b;cpus=0.1;capacity_rps=100;rps=1')
+  assert.equal((await of()).resources.state, 'under_minimum')
+  await recordSync(db, id, 5, 'stratum-gateway/v1.4.0', 'host=gw-b;cpus=0.5;capacity_rps=500;rps=1;rejected=3')
+  assert.equal((await of()).resources.state, 'turning_away')
+  // A replica gone for good drops out after RECENT_MINUTES.
+  await sql(`UPDATE data_plane_instances SET gateway_resources = jsonb_set(gateway_resources, '{gw-a,at}', to_jsonb(now() - interval '1 hour')) WHERE id = $1`, [id])
+  await recordSync(db, id, 5, 'stratum-gateway/v1.4.0', null)
+  assert.equal((await of()).resources.replicas, 1)
+})
+
 test('gateways: the versions their replicas run, from the User-Agent of each sync', { skip }, async () => {
   const { recordSync } = await import('../lib/instance-auth.js')
   const reg = await call('internal/instances', 'POST', { as: A.owner, body: { name: 'gw-versions' } })

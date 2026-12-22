@@ -554,3 +554,31 @@ func TestMetricsExport(t *testing.T) {
 		}
 	}
 }
+
+func TestCapacitySettings(t *testing.T) {
+	static := func(extra map[string]string) map[string]string {
+		m := map[string]string{"STRATUM_CONFIG_FILE": "/etc/stratum/stratum.json"}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	c, err := Load(envOf(static(nil)))
+	if err != nil || c.CapacityPerCPU != 1000 || c.MaxRPS != 0 || c.MaxRPSAuto {
+		t.Fatalf("defaults: %v %+v", err, c)
+	}
+	if c, err = Load(envOf(static(map[string]string{"STRATUM_MAX_RPS": "auto", "STRATUM_CAPACITY_RPS_PER_CPU": "2500"}))); err != nil || !c.MaxRPSAuto || c.CapacityPerCPU != 2500 {
+		t.Errorf("auto: %v %+v", err, c)
+	}
+	if c, err = Load(envOf(static(map[string]string{"STRATUM_CPU_REQUEST_MILLICORES": "250"}))); err != nil || c.CPURequest != 0.25 {
+		t.Errorf("the pod's CPU request: %v %+v", err, c)
+	}
+	if c, err = Load(envOf(static(map[string]string{"STRATUM_MAX_RPS": "300"}))); err != nil || c.MaxRPS != 300 || c.MaxRPSAuto {
+		t.Errorf("a number: %v %+v", err, c)
+	}
+	for _, bad := range []map[string]string{{"STRATUM_MAX_RPS": "lots"}, {"STRATUM_MAX_RPS": "-1"}, {"STRATUM_CAPACITY_RPS_PER_CPU": "0"}} {
+		if _, err := Load(envOf(static(bad))); err == nil {
+			t.Errorf("%v: expected an error", bad)
+		}
+	}
+}

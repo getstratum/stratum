@@ -114,4 +114,30 @@ spec:
           annotations:
             summary: Stratum gateways cannot reach the shared quota store (Valkey).
             description: Each replica counts on its own meanwhile (ADR-0004), or, with STRATUM_QUOTA_FAIL_MODE=closed, teams with a quota are refused.
+        # What the gateway itself adds (decided 2026-12-21: p99 under 3 ms)
+        # and how close it runs to its capacity (gateway/bench).
+        - alert: StratumGatewayOverheadHigh
+          expr: histogram_quantile(0.99, sum by (namespace, job, le) (rate(stratum_gateway_overhead_seconds_bucket{ {{- $sel }}}[5m]))) > 0.003
+          for: 10m
+          labels:
+            severity: {{ $r.severity.slow }}
+          annotations:
+            summary: Stratum gateways take more than 3 ms of their own on 1 request in 100.
+            description: The gateway's own time, without the provider or external services (stratum_gateway_phase_seconds says which part). Usually replicas short of CPU or past their capacity; also PII and DLP on very long prompts.
+        - alert: StratumGatewayNearCapacity
+          expr: sum by (namespace, job) (stratum_gateway_requests_per_second{ {{- $sel }}}) / sum by (namespace, job) (stratum_gateway_capacity_rps{ {{- $sel }}}) > 0.8
+          for: 10m
+          labels:
+            severity: {{ $r.severity.slow }}
+          annotations:
+            summary: Stratum gateways run above 80 % of the requests per second they take within their target.
+            description: Past their capacity the gateway's own time grows. Add replicas or CPU (the HPA scales on CPU at 60 %), or check that STRATUM_CAPACITY_RPS_PER_CPU matches the capacity bench.
+        - alert: StratumGatewayTurningAway
+          expr: sum by (namespace, job) (rate(stratum_capacity_rejections_total{ {{- $sel }}}[5m]) + rate(stratum_overload_rejections_total{ {{- $sel }}}[5m])) > 0
+          for: 5m
+          labels:
+            severity: {{ $r.severity.fast }}
+          annotations:
+            summary: Stratum gateways are turning requests away at their limits.
+            description: Over STRATUM_MAX_RPS in a second or STRATUM_MAX_INFLIGHT at once, answered 503 with Retry-After. Add replicas or CPU now.
 {{- end }}

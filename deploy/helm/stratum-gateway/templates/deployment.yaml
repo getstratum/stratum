@@ -105,6 +105,19 @@ spec:
               value: {{ .Values.gateway.piiEnabled | quote }}
             - name: STRATUM_PROMPT_CACHE
               value: {{ .Values.gateway.promptCache | quote }}
+            - name: STRATUM_CAPACITY_RPS_PER_CPU
+              value: {{ .Values.gateway.capacityPerCpu | quote }}
+            - name: STRATUM_MAX_RPS
+              value: {{ .Values.gateway.maxRps | quote }}
+            {{- if (.Values.resources.requests).cpu }}
+            # What the pod asked for: its capacity without a CPU limit.
+            - name: STRATUM_CPU_REQUEST_MILLICORES
+              valueFrom:
+                resourceFieldRef:
+                  containerName: gateway
+                  resource: requests.cpu
+                  divisor: 1m
+            {{- end }}
             - name: STRATUM_RECORD_CLIENT
               value: {{ .Values.gateway.recordClient | quote }}
             {{- if .Values.incidents.url }}

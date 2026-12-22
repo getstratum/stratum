@@ -17,6 +17,7 @@ import (
 
 	"github.com/getstratum/stratum/gateway/internal/health"
 	"github.com/getstratum/stratum/gateway/internal/metrics"
+	"github.com/getstratum/stratum/gateway/internal/resources"
 )
 
 type Options struct {
@@ -32,6 +33,10 @@ type Options struct {
 	Log            *slog.Logger
 	MaxInflight    int
 	AllowedOrigins []string
+	// Rate counts model requests per second; MaxRPS, when not 0, turns away
+	// those over it in a second (STRATUM_MAX_RPS). Rate is optional.
+	Rate   *resources.Rate
+	MaxRPS int
 }
 
 // Public builds the handler for client traffic.
@@ -39,7 +44,7 @@ func Public(o Options) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /livez", o.Health.Live)
 	mux.HandleFunc("GET /readyz", o.Health.Ready)
-	limited := limit(o.Proxy, o.MaxInflight, o.Metrics)
+	limited := admit(limit(o.Proxy, o.MaxInflight, o.Metrics), o.Rate, o.MaxRPS, o.Metrics)
 	if o.Models != nil {
 		mux.Handle("GET /v1/models", limit(o.Models, o.MaxInflight, o.Metrics))
 	}
@@ -116,6 +121,26 @@ func limit(next http.Handler, max int, m *metrics.Metrics) http.Handler {
 			m.Inflight.Add(-1)
 			<-sem
 		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// admit counts model requests per second and, with a limit, turns away the
+// ones over it at once (503, Retry-After 1): past its capacity a gateway
+// slows every request, so it is better to send the rest to another replica
+// or have the client retry. Off unless STRATUM_MAX_RPS says.
+func admit(next http.Handler, rate *resources.Rate, max int, m *metrics.Metrics) http.Handler {
+	if rate == nil {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if n := rate.Add(); max > 0 && n > int64(max) {
+			m.OverCapacity.Add(1)
+			m.Request(http.StatusServiceUnavailable, "", "over_capacity")
+			w.Header().Set("Retry-After", "1")
+			writeError(w, http.StatusServiceUnavailable, "over_capacity", "gateway is over its capacity this second, retry shortly")
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }
