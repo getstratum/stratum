@@ -157,6 +157,41 @@ PII and DLP run in *checks*: a very long prompt takes more there. A request
 with guardrails on the answer has no *response* part: that time is the
 guardrail's.
 
+### Capacity, limits and minimum resources
+
+How much a gateway can take while its own time stays under target comes
+from the **capacity bench** ([gateway/bench](../../gateway/bench/README.md)):
+requests per second per CPU, measured on every change in CI, which fails
+when it drops more than 25 %. Each replica multiplies that number
+(`STRATUM_CAPACITY_RPS_PER_CPU`) by its CPUs (its CPU limit; without one,
+the pod's CPU request, which the chart passes as
+`STRATUM_CPU_REQUEST_MILLICORES`; capped by `GOMAXPROCS`) and says, with
+each sync (gateways 1.4, migration 076):
+
+- **Gateways → Uso y capacidad**: requests per second of the last minute
+  against the capacity, and the replicas with their CPUs. In amber above
+  70 % of the capacity or with less CPU than the minimum per replica; in
+  red once it turns requests away. A replica not heard from in 15 minutes
+  drops out.
+- **metrics**: `stratum_gateway_capacity_rps`,
+  `stratum_gateway_requests_per_second`, `stratum_gateway_cpu_limit_cores`,
+  `stratum_gateway_memory_limit_bytes`, `stratum_gateway_cpu_seconds_total`
+  and `stratum_capacity_rejections_total`.
+- **alerts** (the chart's PrometheusRule): `StratumGatewayOverheadHigh`
+  (p99 of its own time over 3 ms for 10 minutes),
+  `StratumGatewayNearCapacity` (over 80 % for 10 minutes) and
+  `StratumGatewayTurningAway` (any request turned away for 5 minutes).
+
+Two limits keep a replica from slowing every request when it gets more
+than it can take: `STRATUM_MAX_INFLIGHT` (requests at once, on by
+default) and `STRATUM_MAX_RPS` (requests per second: off by default,
+`auto` for the replica's capacity), both answered 503 with `Retry-After`.
+The per-second limit is off by default because the HPA should add
+replicas first; turn it on where a burst must not reach the providers.
+
+The chart refuses a gateway asking for less CPU than `minCpu` (250m)
+unless `allowSingleReplica` is on, as in the demo profile.
+
 ## Gateway groups (ADR-0030)
 
 An organization starts with one group, **General**: every gateway gets

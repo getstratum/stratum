@@ -12,6 +12,7 @@ import (
 
 	"github.com/getstratum/stratum/gateway/internal/health"
 	"github.com/getstratum/stratum/gateway/internal/metrics"
+	"github.com/getstratum/stratum/gateway/internal/resources"
 	"github.com/getstratum/stratum/gateway/internal/snapshot"
 )
 
@@ -128,5 +129,42 @@ func TestRequestIDAndCORS(t *testing.T) {
 	}
 	if res.Header.Get("Access-Control-Allow-Origin") != "" {
 		t.Fatal("unknown origin must not get CORS headers")
+	}
+}
+
+func TestAdmitTurnsAwayOverTheLimitPerSecond(t *testing.T) {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})
+	o := opts(ok, &snapshot.Holder{})
+	o.MaxInflight, o.Rate, o.MaxRPS = 100, resources.NewRate(), 3
+	srv := httptest.NewServer(Public(o))
+	defer srv.Close()
+	codes := map[int]int{}
+	for i := 0; i < 5; i++ {
+		res, err := http.Post(srv.URL+"/v1/chat/completions", "application/json", strings.NewReader("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		codes[res.StatusCode]++
+		if res.StatusCode == 503 && res.Header.Get("Retry-After") != "1" {
+			t.Errorf("no Retry-After")
+		}
+	}
+	// Five in one second, a limit of three; a second boundary in between
+	// can let one or two more through.
+	if codes[200] < 3 || codes[503] == 0 || o.Metrics.OverCapacity.Load() != int64(codes[503]) {
+		t.Errorf("codes %v, counted %d", codes, o.Metrics.OverCapacity.Load())
+	}
+	// Without a limit it only counts.
+	o2 := opts(ok, &snapshot.Holder{})
+	o2.MaxInflight, o2.Rate = 100, resources.NewRate()
+	srv2 := httptest.NewServer(Public(o2))
+	defer srv2.Close()
+	for i := 0; i < 5; i++ {
+		res, _ := http.Post(srv2.URL+"/v1/chat/completions", "application/json", strings.NewReader("{}"))
+		res.Body.Close()
+		if res.StatusCode != 200 {
+			t.Fatalf("no limit: %d", res.StatusCode)
+		}
 	}
 }

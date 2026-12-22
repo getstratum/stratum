@@ -2312,4 +2312,13 @@ export default {
   "Sobrecarga (1 h)": "Overhead (1 h)",
   "proveedor": "provider",
   "Stratum: lo que tardó el gateway en revisar el pedido y pasar la respuesta. No cuenta el proveedor, los servicios de decisión, los guardrails ni la red.": "Stratum: what the gateway took to check the request and pass the answer on. The provider, decision services, guardrails and the network are not counted.",
+  // gateway resources and capacity (migration 076)
+  "Rechazó pedidos por estar al límite": "Turned requests away at its limit",
+  "Menos CPU que el mínimo ({min} por réplica)": "Less CPU than the minimum ({min} per replica)",
+  "Por encima del {pct} % de su capacidad": "Above {pct} % of its capacity",
+  "{replicas} réplicas, {cpus} CPU en total. Límite por segundo: {max}.": "{replicas} replicas, {cpus} CPU in all. Limit per second: {max}.",
+  "{rps} de {cap} pedidos/s": "{rps} of {cap} requests/s",
+  "{n} × {cpus} CPU": "{n} × {cpus} CPU",
+  "Pedidos por segundo del último minuto contra lo que el gateway puede atender con su propio tiempo dentro de la meta: sus CPU por lo que mide el banco de capacidad.": "Requests per second in the last minute against what the gateway can take with its own time within the target: its CPUs times what the capacity bench measures.",
+  "Uso y capacidad": "Use and capacity",
 }

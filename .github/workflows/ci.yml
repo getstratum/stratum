@@ -95,6 +95,35 @@ jobs:
           sha256sum /tmp/a/stratum-gateway /tmp/b/stratum-gateway
           cmp /tmp/a/stratum-gateway /tmp/b/stratum-gateway
 
+  capacity:
+    # The capacity bench (gateway/bench): how many requests per second one
+    # gateway CPU takes with its own time under p50 1 ms and p99 3 ms. Fails
+    # when it drops more than 25 % against bench/baseline.json, so a change
+    # that makes the gateway slower does not reach a release unnoticed.
+    # Shared runners vary from run to run: the margin is wide on purpose.
+    name: gateway capacity
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: gateway/go.mod
+          cache-dependency-path: gateway/go.mod
+          check-latest: true
+      - name: bench
+        env:
+          STRATUM_BENCH_OUT: ${{ runner.temp }}/capacity.json
+        run: gateway/bench/run.sh -baseline gateway/bench/baseline.json
+      - name: result in the job summary
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/capacity.json" ] || exit 0
+          { echo '### Gateway capacity'; echo; echo '```json'; cat "$RUNNER_TEMP/capacity.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
   contract:
     name: sync contract
     needs: changes

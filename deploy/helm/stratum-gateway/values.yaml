@@ -12,6 +12,11 @@ replicaCount: 3
 # with one, every restart or upgrade drops requests.
 allowSingleReplica: false
 
+# The least CPU a replica may ask for (resources.requests.cpu) for the
+# gateway's own time to stay under target (p99 3 ms, gateway/bench). The
+# chart refuses less, unless allowSingleReplica is on (a demo).
+minCpu: 250m
+
 # OpenShift, or any platform that assigns each namespace's user and group
 # (the restricted-v2 security context constraint): the pods ask for no
 # fixed user, group or fsGroup. The umbrella chart sets global.openshift.
@@ -132,6 +137,15 @@ gateway:
   # Ask Anthropic (Messages) and OpenAI / Azure OpenAI to cache the prompt
   # when a request does not: a repeated prefix costs a tenth of the input.
   promptCache: true
+  # Requests per second one CPU takes with the gateway's own time under
+  # target, from the capacity bench (gateway/bench). Times the pod's CPU
+  # request (or limit) it is the capacity Gateways and the alerts compare
+  # traffic with.
+  capacityPerCpu: 1000
+  # Turn away requests over this many per second (503, Retry-After): "0"
+  # off, "auto" the replica's capacity, or a number. Off by default: let
+  # the HPA add replicas first.
+  maxRps: "0"
   # Where each request came from, in Requests: the client's address and its
   # User-Agent. false leaves them out.
   recordClient: true

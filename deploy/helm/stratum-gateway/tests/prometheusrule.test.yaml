@@ -114,3 +114,80 @@ tests:
       - alertname: StratumGatewayControlPlaneCertificateExpiring
         eval_time: 5m
         exp_alerts: []
+
+  # The gateway's own time: every request between 2.5 and 5 ms fires;
+  # under 1 ms does not.
+  - interval: 1m
+    input_series:
+      - series: 'stratum_gateway_overhead_seconds_bucket{namespace="stratum",job="stratum-stratum-gateway-metrics",pod="gw-0",le="0.001"}'
+        values: '0x30'
+      - series: 'stratum_gateway_overhead_seconds_bucket{namespace="stratum",job="stratum-stratum-gateway-metrics",pod="gw-0",le="0.0025"}'
+        values: '0x30'
+      - series: 'stratum_gateway_overhead_seconds_bucket{namespace="stratum",job="stratum-stratum-gateway-metrics",pod="gw-0",le="0.005"}'
+        values: '0+600x30'
+      - series: 'stratum_gateway_overhead_seconds_bucket{namespace="stratum",job="stratum-stratum-gateway-metrics",pod="gw-0",le="+Inf"}'
+        values: '0+600x30'
+    alert_rule_test:
+      - alertname: StratumGatewayOverheadHigh
+        eval_time: 20m
+        exp_alerts:
+          - exp_labels: { severity: warning, namespace: stratum, job: stratum-stratum-gateway-metrics }
+            exp_annotations:
+              summary: Stratum gateways take more than 3 ms of their own on 1 request in 100.
+              description: The gateway's own time, without the provider or external services (stratum_gateway_phase_seconds says which part). Usually replicas short of CPU or past their capacity; also PII and DLP on very long prompts.
+  - interval: 1m
+    input_series:
+      - series: 'stratum_gateway_overhead_seconds_bucket{namespace="stratum",job="stratum-stratum-gateway-metrics",pod="gw-0",le="0.001"}'
+        values: '0+600x30'
+      - series: 'stratum_gateway_overhead_seconds_bucket{namespace="stratum",job="stratum-stratum-gateway-metrics",pod="gw-0",le="+Inf"}'
+        values: '0+600x30'
+    alert_rule_test:
+      - alertname: StratumGatewayOverheadHigh
+        eval_time: 20m
+        exp_alerts: []
+
+  # Two replicas at 450 of 500 requests per second each: 90 % fires; 50 % does not.
+  - interval: 1m
+    input_series:
+      - series: 'stratum_gateway_requests_per_second{namespace="stratum",job="stratum-stratum-gateway-metrics",pod="gw-0"}'
+        values: '450x30'
+      - series: 'stratum_gateway_requests_per_second{namespace="stratum",job="stratum-stratum-gateway-metrics",pod="gw-1"}'
+        values: '450x30'
+      - series: 'stratum_gateway_capacity_rps{namespace="stratum",job="stratum-stratum-gateway-metrics",pod="gw-0"}'
+        values: '500x30'
+      - series: 'stratum_gateway_capacity_rps{namespace="stratum",job="stratum-stratum-gateway-metrics",pod="gw-1"}'
+        values: '500x30'
+    alert_rule_test:
+      - alertname: StratumGatewayNearCapacity
+        eval_time: 15m
+        exp_alerts:
+          - exp_labels: { severity: warning, namespace: stratum, job: stratum-stratum-gateway-metrics }
+            exp_annotations:
+              summary: Stratum gateways run above 80 % of the requests per second they take within their target.
+              description: Past their capacity the gateway's own time grows. Add replicas or CPU (the HPA scales on CPU at 60 %), or check that STRATUM_CAPACITY_RPS_PER_CPU matches the capacity bench.
+  - interval: 1m
+    input_series:
+      - series: 'stratum_gateway_requests_per_second{namespace="stratum",job="stratum-stratum-gateway-metrics",pod="gw-0"}'
+        values: '250x30'
+      - series: 'stratum_gateway_capacity_rps{namespace="stratum",job="stratum-stratum-gateway-metrics",pod="gw-0"}'
+        values: '500x30'
+    alert_rule_test:
+      - alertname: StratumGatewayNearCapacity
+        eval_time: 15m
+        exp_alerts: []
+
+  # Requests turned away at the limit per second: pages.
+  - interval: 1m
+    input_series:
+      - series: 'stratum_capacity_rejections_total{namespace="stratum",job="stratum-stratum-gateway-metrics",pod="gw-0"}'
+        values: '0+30x20'
+      - series: 'stratum_overload_rejections_total{namespace="stratum",job="stratum-stratum-gateway-metrics",pod="gw-0"}'
+        values: '0x20'
+    alert_rule_test:
+      - alertname: StratumGatewayTurningAway
+        eval_time: 15m
+        exp_alerts:
+          - exp_labels: { severity: critical, namespace: stratum, job: stratum-stratum-gateway-metrics }
+            exp_annotations:
+              summary: Stratum gateways are turning requests away at their limits.
+              description: Over STRATUM_MAX_RPS in a second or STRATUM_MAX_INFLIGHT at once, answered 503 with Retry-After. Add replicas or CPU now.

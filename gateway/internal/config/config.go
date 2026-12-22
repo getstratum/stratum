@@ -73,6 +73,10 @@ type Config struct {
 
 	// Request path
 	MaxInflight            int
+	CapacityPerCPU         float64 // requests per second one CPU takes under target, from the bench (gateway/bench)
+	CPURequest             float64 // CPUs the pod asked for (STRATUM_CPU_REQUEST_MILLICORES): its capacity without a CPU limit
+	MaxRPS                 int     // admit at most this many requests per second; 0: no limit
+	MaxRPSAuto             bool    // the limit is the gateway's capacity: CPUs × CapacityPerCPU
 	MaxRequestBytes        int64
 	MaxAudioBytes          int64         // a transcription's body (ADR-0018)
 	UpstreamHeaderTimeout  time.Duration // time to first byte from the provider
@@ -188,6 +192,8 @@ func Load(getenv func(string) string) (*Config, error) {
 		SnapshotBootstrapTimeout: e.dur("STRATUM_SNAPSHOT_BOOTSTRAP_TIMEOUT", 10*time.Second),
 
 		MaxInflight:            e.int("STRATUM_MAX_INFLIGHT", 1024),
+		CapacityPerCPU:         e.float("STRATUM_CAPACITY_RPS_PER_CPU", 1000),
+		CPURequest:             float64(e.int("STRATUM_CPU_REQUEST_MILLICORES", 0)) / 1000,
 		MaxRequestBytes:        int64(e.int("STRATUM_MAX_REQUEST_BYTES", 10<<20)),
 		MaxAudioBytes:          int64(e.int("STRATUM_MAX_AUDIO_BYTES", 25<<20)),
 		UpstreamHeaderTimeout:  e.dur("STRATUM_UPSTREAM_HEADER_TIMEOUT", 120*time.Second),
@@ -330,6 +336,20 @@ func Load(getenv func(string) string) (*Config, error) {
 		e.fail("STRATUM_LOG_LEVEL must be debug, info, warn or error")
 	}
 
+	switch v := strings.TrimSpace(getenv("STRATUM_MAX_RPS")); v {
+	case "", "0", "off":
+	case "auto":
+		c.MaxRPSAuto = true
+	default:
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			e.fail("STRATUM_MAX_RPS: a number of requests per second, 0 or auto")
+		}
+		c.MaxRPS = n
+	}
+	if c.CapacityPerCPU <= 0 {
+		e.fail("STRATUM_CAPACITY_RPS_PER_CPU must be positive")
+	}
 	if len(e.errs) > 0 {
 		return nil, errors.Join(e.errs...)
 	}

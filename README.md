@@ -341,6 +341,9 @@ See [Traces](docs/architecture/traces.md) and [ADR-0013](docs/adr/0013-traces.md
 | `STRATUM_USAGE_INTERVAL` / `STRATUM_USAGE_BUFFER` | `10s` / `100000` | How often usage is sent, and how many records are kept while the control plane is unreachable (past that, new ones are dropped and counted). |
 | `STRATUM_MCP_CATALOG_INTERVAL` | `10m` | Control plane mode: how often the gateway lists the tools of each MCP server (`tools/list`, never a call) and reports them to the console, which shows them to whoever administers the servers (ADR-0016). Also when the servers change. `0` turns it off. |
 | `STRATUM_MAX_INFLIGHT` | `1024` | Concurrent requests before shedding load with 503 + `Retry-After`. |
+| `STRATUM_CAPACITY_RPS_PER_CPU` | `1000` | Model requests per second one CPU takes with the gateway's own time under target (p50 1 ms, p99 3 ms), from the capacity bench ([gateway/bench](gateway/bench/README.md)). Times the gateway's CPUs it is its capacity, in `/metrics` and in Gateways. |
+| `STRATUM_MAX_RPS` | `0` | Turn away model requests over this many per second with 503 `over_capacity` + `Retry-After`: `0` off, `auto` the gateway's capacity, or a number. |
+| `STRATUM_CPU_REQUEST_MILLICORES` | | The pod's CPU request (the chart sets it): the CPUs the capacity counts on when there is no CPU limit. |
 | `STRATUM_UPSTREAM_CONNECT_TIMEOUT` | `5s` | Max wait to connect to a provider, DNS included (100ms to 1m). With a route (`stratum/<name>`), it is what an unreachable first model costs each request until its breaker opens. |
 | `STRATUM_UPSTREAM_HEADER_TIMEOUT` | `120s` | Max wait for the provider's first response byte. |
 | `STRATUM_STREAM_IDLE_TIMEOUT` | `60s` | Max silence between streamed chunks. |

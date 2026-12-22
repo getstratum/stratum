@@ -5827,6 +5827,64 @@
             "type": "integer",
             "description": "Requests of the last hour with their time measured."
           },
+          "resources": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "What the replicas run on and are taking, from what each says with its syncs (gateways 1.4). Null: none has said.",
+            "properties": {
+              "replicas": {
+                "type": "integer"
+              },
+              "cpus_min": {
+                "type": "number",
+                "description": "CPUs of the replica with the fewest: its cgroup limit, capped by GOMAXPROCS."
+              },
+              "cpus_total": {
+                "type": "number"
+              },
+              "limited": {
+                "type": "boolean",
+                "description": "Every replica has a CPU limit (not the host's CPUs)."
+              },
+              "memory_min": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Memory limit of the replica with the least, in bytes; null: none has one."
+              },
+              "capacity_rps": {
+                "type": "integer",
+                "description": "Requests per second the replicas take with the gateway's own time under target: their CPUs times the capacity bench's number per CPU."
+              },
+              "max_rps": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Their admission limits together (STRATUM_MAX_RPS); null: none."
+              },
+              "rps": {
+                "type": "number",
+                "description": "Model requests per second over the last minute."
+              },
+              "turned_away": {
+                "type": "integer",
+                "description": "Requests turned away at a limit since the replicas started."
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "busy",
+                  "under_minimum",
+                  "turning_away"
+                ]
+              }
+            }
+          },
           "versions": {
             "type": "array",
             "items": {

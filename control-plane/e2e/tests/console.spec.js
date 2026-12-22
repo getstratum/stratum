@@ -752,6 +752,8 @@ test('gateways: what the gateway itself adds, in Server-Timing, Requests and Gat
   await expect(page.getByTestId('request-overhead').first()).toContainText(/Stratum \d+ µs|Stratum [\d,.]+ ms/)
   await page.goto('/gateways')
   await expect(page.getByTestId('gateway-overhead').filter({ hasText: 'p50' }).first()).toBeVisible()
+  // What its replica runs on and can take, from its syncs (migration 076).
+  await expect(page.getByTestId('gateway-capacity').filter({ hasText: 'pedidos/s' }).first()).toContainText(/CPU/)
 })
 
 test('mcp: a server kept in the console, its tools as the policy allows, through the gateway (ADR-0016)', async () => {

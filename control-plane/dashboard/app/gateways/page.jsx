@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import Modal, { Field, Input, Select, Btn } from '../../components/Modal'
 import { ignoresModelSwitch, olderThan, MODEL_SWITCH_SINCE } from '../../lib/gateway-version'
 import { formatInterval, formatUs, nf } from '../../lib/format'
+import { MIN_CPUS, BUSY_SHARE } from '../../lib/gateway-resources'
 import { L, tr, M } from '../../lib/i18n.js'
 
 const API = '/api/internal/instances'
@@ -55,6 +56,29 @@ function Overhead({ gw }) {
           title={L('{n} pedidos. p50: la mitad tardó menos; p99: 99 de cada 100 tardaron menos.', { n: nf(gw.overhead_n) })}>
       {L('p50 {p50} · p99 {p99}', { p50: formatUs(gw.overhead_p50_us), p99: formatUs(gw.overhead_p99_us) })}
       {over && <span className="block text-xs font-normal">{L('Por encima de la meta')}</span>}
+    </span>
+  )
+}
+
+// What the replicas run on and are taking (migration 076, gateways 1.4).
+const CAPACITY_NOTE = {
+  turning_away: { cls: 'text-err font-semibold', note: () => L('Rechazó pedidos por estar al límite') },
+  under_minimum: { cls: 'text-warn font-semibold', note: () => L('Menos CPU que el mínimo ({min} por réplica)', { min: nf(MIN_CPUS, 2) }) },
+  busy: { cls: 'text-warn font-semibold', note: () => L('Por encima del {pct} % de su capacidad', { pct: Math.round(BUSY_SHARE * 100) }) },
+}
+
+function Capacity({ r }) {
+  if (!r) return <span className="text-subtle">—</span>
+  const flag = CAPACITY_NOTE[r.state]
+  return (
+    <span className={flag?.cls ?? 'text-muted'}
+          title={L('{replicas} réplicas, {cpus} CPU en total. Límite por segundo: {max}.', {
+            replicas: r.replicas, cpus: nf(r.cpus_total, 2), max: r.max_rps ? nf(r.max_rps) : L('ninguno'),
+          })}>
+      {L('{rps} de {cap} pedidos/s', { rps: nf(r.rps, 1), cap: nf(r.capacity_rps) })}
+      <span className="block text-xs font-normal">
+        {L('{n} × {cpus} CPU', { n: r.replicas, cpus: nf(r.cpus_min, 2) })}{flag ? ` · ${flag.note()}` : ''}
+      </span>
     </span>
   )
 }
@@ -364,7 +388,7 @@ export default function GatewaysPage() {
         ) : data.instances.length === 0 ? (
           <p className="p-8 text-sm text-muted">{L('Todavía no hay gateways registrados.')}</p>
         ) : (
-          <table className="stack w-full min-w-[1000px] text-sm">
+          <table className="stack w-full min-w-[1120px] text-sm">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wide text-muted border-b border-border">
                 <th className="px-5 py-3 font-semibold">{L('Gateway')}</th>
@@ -375,6 +399,7 @@ export default function GatewaysPage() {
                 <th className="px-4 py-3 font-semibold">{L('Configuración')}</th>
                 <th className="px-4 py-3 font-semibold whitespace-nowrap">{L('Último uso reportado')}</th>
                 <th className="px-4 py-3 font-semibold whitespace-nowrap" title={L('Lo que tardó el gateway mismo en cada pedido de la última hora, sin el proveedor ni los servicios externos. Meta: p50 menor a 1 ms y p99 menor a 3 ms.')}>{L('Sobrecarga (1 h)')}</th>
+                <th className="px-4 py-3 font-semibold whitespace-nowrap" title={L('Pedidos por segundo del último minuto contra lo que el gateway puede atender con su propio tiempo dentro de la meta: sus CPU por lo que mide el banco de capacidad.')}>{L('Uso y capacidad')}</th>
                 <th className="px-5 py-3"><span className="sr-only">{L('Acciones')}</span></th>
               </tr>
             </thead>
@@ -399,6 +424,7 @@ export default function GatewaysPage() {
                     </td>
                     <td className="px-4 py-3.5 text-muted">{ago(gw.seconds_since_usage)}</td>
                     <td className="px-4 py-3.5 tabular whitespace-nowrap" data-testid="gateway-overhead"><Overhead gw={gw} /></td>
+                    <td className="px-4 py-3.5 tabular whitespace-nowrap" data-testid="gateway-capacity"><Capacity r={gw.resources} /></td>
                     <td className="px-5 py-3.5">
                       {canManage && !gw.disabled && (
                         <div className="flex justify-end gap-1">

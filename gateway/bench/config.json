@@ -1,0 +1,14 @@
+{
+  "current_version": 1,
+  "policies": [
+    {"id": "bench", "team_id": "bench", "version": 1, "allow_all_models": true,
+     "pii_action": "redact", "dlp_action": "block", "monthly_token_quota": 1000000000000}
+  ],
+  "api_keys": [
+    {"id": "bench", "key_hash": "@HASH@", "team_id": "bench", "label": "bench", "version": 1, "revoked": false}
+  ],
+  "provider_configs": [
+    {"id": "mock", "provider": "ollama", "display_name": "mock", "api_key": "mock", "base_url": "http://127.0.0.1:8080",
+     "enabled": true, "version": 1, "revoked": false}
+  ]
+}
