@@ -2,10 +2,38 @@
   "cpus": 1,
   "target_p50_us": 1000,
   "target_p99_us": 3000,
-  "capacity_rps": 1600,
-  "capacity_rps_per_cpu": 1600,
+  "capacity_rps": 2400,
+  "capacity_rps_per_cpu": 2400,
   "prompt_bytes": 8700,
-  "limited_by": "rates: CI on main (2026-12-22) passed every rate up to 1600, the last asked, with the gateway at 89 % of its CPU, its own p50 0.29 ms and p99 0.50 ms there; the rates now go further, replace with the next run's result",
-  "steps": [],
-  "when": "2026-12-22T19:59:00Z"
+  "limited_by": "gateway: CI on the PR of oss-0208 and oss-0209 (the code now on main), 2026-12-22: 2400 rps passed (gateway CPU 81 %, its own p50 107 µs and p99 248 µs); at 3200 it reached 1971 with its CPU at 100 %. Of the runs seen, the slower runner (a faster one passed 3200 at 53 %)",
+  "steps": [
+    {
+      "rate": 1600,
+      "achieved_rps": 1599.7,
+      "gateway_cpu": 0.57,
+      "p50_us": 89,
+      "p99_us": 248,
+      "client_p99_us": 3242,
+      "pass": true
+    },
+    {
+      "rate": 2400,
+      "achieved_rps": 2399.6,
+      "gateway_cpu": 0.81,
+      "p50_us": 107,
+      "p99_us": 248,
+      "client_p99_us": 3830,
+      "pass": true
+    },
+    {
+      "rate": 3200,
+      "achieved_rps": 1971.4,
+      "gateway_cpu": 1.0,
+      "p50_us": 173,
+      "p99_us": 405,
+      "pass": false,
+      "why": "reached 1971 of 3200 requests per second"
+    }
+  ],
+  "when": "2026-12-22T20:50:00Z"
 }
