@@ -155,6 +155,11 @@ func (h *Handler) prepare(w http.ResponseWriter, rec *record, body map[string]an
 			w.Header().Set("X-Stratum-Instructions", instructionsID(pol.PeopleInstructions))
 		}
 	}
+	// The provider's prompt cache, when the request does not ask for it
+	// (cache.go).
+	if h.PromptCache {
+		notePromptCache(w, rec, askPromptCache(body, rec.raw, rt, rec))
+	}
 	final, err := json.Marshal(body)
 	if err != nil {
 		return &policy.Violation{Status: http.StatusInternalServerError, Code: "internal", Message: "could not encode request"}

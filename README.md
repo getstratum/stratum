@@ -359,6 +359,7 @@ See [Traces](docs/architecture/traces.md) and [ADR-0013](docs/adr/0013-traces.md
 | `STRATUM_TRACE_PROPAGATION` | `true` | Send `traceparent` to the provider and the decision services: the gateway's span with traces on, the client's own with them off. `false` sends none. |
 | `STRATUM_DRAIN_DELAY` / `STRATUM_SHUTDOWN_TIMEOUT` | `5s` / `10m` | Graceful shutdown: readiness fails first, then in-flight streams get up to the timeout to finish. |
 | `STRATUM_PII_ENABLED` | `true` | Global switch for PII/DLP scanning (actions are set per policy). |
+| `STRATUM_PROMPT_CACHE` | `true` | Ask providers to cache the prompt when a request does not: Anthropic's automatic caching on Messages, a `prompt_cache_key` per key and task on OpenAI and Azure OpenAI. `X-Stratum-Prompt-Cache` and the label `prompt_cache_auto` say when it did. |
 | `STRATUM_RECORD_CLIENT` | `true` | Each request's usage record says where it came from: the client's address and its User-Agent, shown in Requests. `false` leaves them out. They are kept as long as the request. |
 | `STRATUM_INCIDENTS_URL` / `STRATUM_INCIDENTS_TOKEN` | | Where agents' reports of a problem go (`POST /v1/stratum/incidents`, ADR-0021): Stratum Enterprise's address and the token it expects. Empty: the endpoint answers 404. |
 | `STRATUM_TRUSTED_PROXIES` | | Addresses or CIDRs, comma separated, of the proxies in front of the gateway (an ingress, a load balancer). Only from them is `X-Forwarded-For` believed; the client's address is then the nearest one in it that is not a trusted proxy. Empty: the connection's address. |
