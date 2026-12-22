@@ -20,6 +20,7 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -32,6 +33,7 @@ import (
 	"github.com/getstratum/stratum/gateway/internal/policy"
 	"github.com/getstratum/stratum/gateway/internal/provider"
 	"github.com/getstratum/stratum/gateway/internal/quota"
+	"github.com/getstratum/stratum/gateway/internal/rawjson"
 	"github.com/getstratum/stratum/gateway/internal/resilience"
 	"github.com/getstratum/stratum/gateway/internal/snapshot"
 	"github.com/getstratum/stratum/gateway/internal/trace"
@@ -261,7 +263,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		limit = h.MaxAudioBytes
 	}
 	readStart := time.Now()
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+	raw, err := readBody(http.MaxBytesReader(w, r.Body, limit), r.ContentLength, limit)
 	rec.readDur = time.Since(readStart)
 	if err != nil {
 		var tooBig *http.MaxBytesError
@@ -289,10 +291,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, rec, &policy.Violation{Status: http.StatusBadRequest, Code: "invalid_json", Message: "request body must be a JSON object"})
 		return
 	}
+	if rec.form == nil {
+		materialize(body, "model", "stream")
+	}
 	if h.Decision != nil {
 		if rec.form != nil {
 			rec.content = rec.form.fileHash()
 		} else {
+			materialize(body, contentKeys...)
 			rec.content = contentHash(body)
 		}
 	}
@@ -754,10 +760,16 @@ func applyContentRules(body []byte, pol snapshot.Policy) ([]byte, []string, *pol
 	return out, found, nil
 }
 
-// applyContentRulesValue is applyContentRules on a body already decoded.
-func applyContentRulesValue(body any, pol snapshot.Policy) (any, []string, *policy.Violation) {
+// applyContentRulesRaw is applyContentRules on the encoded body, walking
+// it in place (pii.ApplyRaw) instead of decoding it again. A body it cannot
+// read is refused: the gateway encoded it, so that would be a bug, and the
+// rules must not be skipped.
+func applyContentRulesRaw(body []byte, pol snapshot.Policy) ([]byte, []string, *policy.Violation) {
 	block, redact, log := contentRuleTypes(pol)
-	out, _, blocked, found := pii.ApplyValue(body, block, redact, log)
+	out, blocked, found, err := pii.ApplyRaw(body, block, redact, log)
+	if err != nil {
+		return body, nil, &policy.Violation{Status: http.StatusInternalServerError, Code: "internal", Message: "could not check the request's content"}
+	}
 	if len(blocked) > 0 {
 		return body, blocked, contentViolation(blocked)
 	}
@@ -784,16 +796,91 @@ func contentViolation(types []string) *policy.Violation {
 }
 
 func decodeObject(raw []byte) (map[string]any, error) {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber() // keep integers exact when we re-encode
-	var body map[string]any
-	if err := dec.Decode(&body); err != nil {
+	// One level only: each member stays as its bytes (json.RawMessage, which
+	// encodes back as itself) until something needs it (materialize). An
+	// agent's request is hundreds of KB, nearly all of it messages the
+	// gateway passes on: decoding them into a tree and encoding it again
+	// cost more than the gateway's whole target. rawjson still checks the
+	// whole body is valid JSON.
+	ms, err := rawjson.Object(raw)
+	if err != nil {
 		return nil, err
 	}
-	if body == nil {
-		return nil, errors.New("not an object")
+	body := make(map[string]any, len(ms))
+	for _, m := range ms {
+		body[m.Key] = json.RawMessage(raw[m.Start:m.End]) // a key given twice: the last, as Unmarshal
 	}
 	return body, nil
+}
+
+// readBody is io.ReadAll sized by Content-Length when the client sent it:
+// ReadAll starts at 512 bytes and doubles, and for an agent's request of
+// hundreds of KB that is a dozen copies and their garbage, paid by every
+// request in collections.
+func readBody(r io.Reader, size, limit int64) ([]byte, error) {
+	if size <= 0 || size > limit {
+		return io.ReadAll(r)
+	}
+	buf := bytes.NewBuffer(make([]byte, 0, size+bytes.MinRead))
+	_, err := buf.ReadFrom(r)
+	return buf.Bytes(), err
+}
+
+// encodeBody is json.Marshal(body) for a body from decodeObject, writing
+// the members still as bytes as they came instead of compacting and
+// checking them again (rawjson already did). Keys are sorted, as Marshal
+// does.
+func encodeBody(body map[string]any) ([]byte, error) {
+	keys := make([]string, 0, len(body))
+	size := 2
+	for k, v := range body {
+		keys = append(keys, k)
+		if r, ok := v.(json.RawMessage); ok {
+			size += len(r)
+		}
+		size += len(k) + 4
+	}
+	sort.Strings(keys)
+	out := make([]byte, 0, size+256)
+	out = append(out, '{')
+	for n, k := range keys {
+		if n > 0 {
+			out = append(out, ',')
+		}
+		kb, err := json.Marshal(k)
+		if err != nil {
+			return nil, err
+		}
+		out = append(append(out, kb...), ':')
+		if r, ok := body[k].(json.RawMessage); ok {
+			out = append(out, r...)
+			continue
+		}
+		vb, err := json.Marshal(body[k])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, vb...)
+	}
+	return append(out, '}'), nil
+}
+
+// materialize decodes the members keys of body that are still bytes, so
+// code that reads or changes them sees values (numbers as json.Number, to
+// keep integers exact).
+func materialize(body map[string]any, keys ...string) {
+	for _, k := range keys {
+		raw, ok := body[k].(json.RawMessage)
+		if !ok {
+			continue
+		}
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber()
+		var v any
+		if dec.Decode(&v) == nil {
+			body[k] = v
+		}
+	}
 }
 
 var hopByHop = map[string]bool{
@@ -932,9 +1019,11 @@ func (h *Handler) finish(r *http.Request, rec *record) {
 // sampling settings. Two requests with the same content have the same
 // hash, so a decision service can tell a loop without seeing the text.
 // json.Marshal sorts map keys, so the hash does not depend on key order.
+var contentKeys = []string{"messages", "prompt", "input", "system", "instructions", "contents"}
+
 func contentHash(body map[string]any) string {
 	content := map[string]any{}
-	for _, k := range []string{"messages", "prompt", "input", "system", "instructions", "contents"} {
+	for _, k := range contentKeys {
 		if v, ok := body[k]; ok {
 			content[k] = v
 		}

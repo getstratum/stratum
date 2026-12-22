@@ -27,6 +27,11 @@ const minCached = 128
 type cacheKey struct {
 	sum   [sha256.Size]byte
 	types uint8 // which types were scanned, one bit each (AllTypes order)
+	// literal: sum is of the JSON string literal as it came (ApplyRaw), not
+	// of the decoded text. after: the types redacted before this scan (the
+	// text scanned is the literal's, redacted for those), 0 for none.
+	literal bool
+	after   uint8
 }
 
 type cachedDet struct {
@@ -69,14 +74,26 @@ func typesMask(enabled map[string]bool) uint8 {
 // cachedScan is scanWith, answered from the cache when text was scanned
 // for the same types before.
 func cachedScan(text string, enabled map[string]bool, st map[*class][]stretch) []Detection {
-	c := scans
-	c.mu.Lock()
-	size := c.size
-	c.mu.Unlock()
-	if size <= 0 || len(text) < minCached {
+	if !cacheOn() || len(text) < minCached {
 		return scanWith(text, enabled, st)
 	}
 	key := cacheKey{sum: sha256.Sum256([]byte(text)), types: typesMask(enabled)}
+	if dets, ok := cacheGet(key); ok {
+		return fromCache(text, dets)
+	}
+	found := scanWith(text, enabled, st)
+	cachePut(key, found)
+	return found
+}
+
+func cacheOn() bool {
+	scans.mu.Lock()
+	defer scans.mu.Unlock()
+	return scans.size > 0
+}
+
+func cacheGet(key cacheKey) ([]cachedDet, bool) {
+	c := scans
 	c.mu.Lock()
 	dets, ok := c.cur[key]
 	if !ok {
@@ -87,22 +104,37 @@ func cachedScan(text string, enabled map[string]bool, st map[*class][]stretch) [
 	c.mu.Unlock()
 	if ok {
 		c.hits.Add(1)
-		out := make([]Detection, len(dets))
-		for i, d := range dets {
-			out[i] = Detection{Type: d.typ, Start: d.start, End: d.end, Value: text[d.start:d.end]}
-		}
-		return out
+	} else {
+		c.misses.Add(1)
 	}
-	c.misses.Add(1)
-	found := scanWith(text, enabled, st)
+	return dets, ok
+}
+
+func cachePut(key cacheKey, found []Detection) {
 	keep := make([]cachedDet, len(found))
 	for i, d := range found {
 		keep[i] = cachedDet{d.Type, d.Start, d.End}
 	}
-	c.mu.Lock()
-	c.put(key, keep)
-	c.mu.Unlock()
-	return found
+	scans.mu.Lock()
+	if scans.size > 0 {
+		scans.put(key, keep)
+	}
+	scans.mu.Unlock()
+}
+
+// fromCache gives cached detections their text, from the string at hand.
+func fromCache(text string, dets []cachedDet) []Detection {
+	if len(dets) == 0 {
+		return nil
+	}
+	out := make([]Detection, len(dets))
+	for i, d := range dets {
+		out[i] = Detection{Type: d.typ, Start: d.start, End: d.end}
+		if text != "" {
+			out[i].Value = text[d.start:d.end]
+		}
+	}
+	return out
 }
 
 // put stores under c.mu, turning generations over when the current is full.

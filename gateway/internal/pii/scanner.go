@@ -120,17 +120,36 @@ func redactText(text string, detections []Detection) string {
 	if len(detections) == 0 {
 		return text
 	}
-	// Sort by Start descending (simple insertion — detection lists are small)
-	for i := 1; i < len(detections); i++ {
-		for j := i; j > 0 && detections[j].Start > detections[j-1].Start; j-- {
-			detections[j], detections[j-1] = detections[j-1], detections[j]
+	sortByStart(detections)
+	var b strings.Builder
+	b.Grow(len(text) + 24*len(detections))
+	last := 0
+	for _, d := range detections {
+		b.WriteString(text[last:d.Start])
+		writeMarker(&b, d.Type)
+		last = d.End
+	}
+	b.WriteString(text[last:])
+	return b.String()
+}
+
+// sortByStart orders detections (disjoint, few) by where they start.
+func sortByStart(ds []Detection) {
+	for i := 1; i < len(ds); i++ {
+		for j := i; j > 0 && ds[j].Start < ds[j-1].Start; j-- {
+			ds[j], ds[j-1] = ds[j-1], ds[j]
 		}
 	}
-	for _, d := range detections {
-		marker := "[REDACTED:" + strings.ToUpper(d.Type) + "]"
-		text = text[:d.Start] + marker + text[d.End:]
-	}
-	return text
+}
+
+type byteWriter interface {
+	WriteString(string) (int, error)
+}
+
+func writeMarker(b byteWriter, typ string) {
+	b.WriteString("[REDACTED:")
+	b.WriteString(strings.ToUpper(typ))
+	b.WriteString("]")
 }
 
 func enabledSet(types []string) map[string]bool {

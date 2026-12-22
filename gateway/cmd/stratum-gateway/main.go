@@ -99,6 +99,9 @@ func serve() int {
 		// pod asked for is what it can count on, not the node's CPUs.
 		res.CPUs = cfg.CPURequest
 	}
+	// The collector, for requests of hundreds of KB (internal/resources/gc.go).
+	gc := resources.TuneGC(res.MemoryBytes, os.Getenv)
+	slog.Info("garbage collector", "gogc", gc.Percent, "memory_limit_bytes", gc.MemoryLimit)
 	rate := resources.NewRate()
 	capacity := resources.Capacity(res, cfg.CapacityPerCPU)
 	maxRPS := cfg.MaxRPS
