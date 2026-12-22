@@ -44,6 +44,11 @@ fails when the capacity per CPU drops more than 25 % against
 the baseline, take the job summary's JSON of a clean run on `main` and
 commit it here, saying why in the commit.
 
+The job's rates go well past what a runner has taken so far: a result
+that says `limited_by: rates` passed every step and only shows the list
+ended, not the gateway's limit. Lengthen the list before taking such a
+run as a baseline.
+
 `baseline.json` is the first CI run on `main` (2026-12-22): 3200 requests
 per second per CPU, stopped by the gateway's CPU, so a run under 2400 fails.
 
