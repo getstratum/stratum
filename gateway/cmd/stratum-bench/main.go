@@ -73,7 +73,7 @@ func main() {
 	metricsURL := flag.String("metrics", "http://127.0.0.1:9090/metrics", "the gateway's /metrics")
 	key := flag.String("key", os.Getenv("STRATUM_BENCH_KEY"), "an API key the gateway accepts")
 	model := flag.String("model", "ollama/mock", "model to ask for")
-	rates := flag.String("rates", "100,200,400,800,1200,1600,2400,3200,4800", "requests per second, in order")
+	rates := flag.String("rates", "100,200,400,800,1200,1600,2400,3200,3600,4000,4800", "requests per second, in order")
 	dur := flag.Duration("step", 10*time.Second, "how long each rate runs")
 	warm := flag.Duration("warmup", 3*time.Second, "warm-up at the first rate, not counted")
 	cpus := flag.Float64("cpus", 1, "CPUs the gateway has (GOMAXPROCS or its CPU limit)")
