@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-11-26",
+  "updated": "2026-12-22",
   "about": "Stratum model catalog feed (ADR-0012). List prices in US$ per million tokens. The control plane reads this file once a day; a model removed from it stays in installations, use \"retired\": true instead. \"kind\" (chat, embedding, image, transcription, speech, moderation, other) is left out for chat models. \"per_image\" and \"per_audio_minute\" (US$) price images and transcriptions, beside the tokens a provider reports. Change it with a pull request.",
   "models": [
     {"provider": "anthropic", "id": "claude-fable-5", "name": "Claude Fable 5", "aliases": [], "input_per_mtok": 10, "output_per_mtok": 50, "cache_write_per_mtok": 12.5, "cache_read_per_mtok": 1, "deprecated_on": null},
@@ -14,10 +14,12 @@
     {"provider": "anthropic", "id": "claude-opus-4-8", "name": "Claude Opus 4.8", "aliases": [], "input_per_mtok": 5, "output_per_mtok": 25, "cache_write_per_mtok": 6.25, "cache_read_per_mtok": 0.5, "deprecated_on": null},
     {"provider": "anthropic", "id": "claude-opus-5", "name": "Claude Opus 5", "aliases": [], "input_per_mtok": 5, "output_per_mtok": 25, "cache_write_per_mtok": 6.25, "cache_read_per_mtok": 0.5, "deprecated_on": null},
     {"provider": "anthropic", "id": "claude-opus-5-5", "name": "Claude Opus 5.5", "aliases": [], "input_per_mtok": 4, "output_per_mtok": 20, "cache_write_per_mtok": 5, "cache_read_per_mtok": 0.2, "deprecated_on": null},
+    {"provider": "anthropic", "id": "claude-opus-5-6", "name": "Claude Opus 5 6", "aliases": [], "input_per_mtok": 4, "output_per_mtok": 20, "cache_write_per_mtok": 5, "cache_read_per_mtok": 0.2, "deprecated_on": null},
     {"provider": "anthropic", "id": "claude-sonnet-4-5-20250929", "name": "Claude Sonnet 4.5", "aliases": ["claude-sonnet-4-5"], "input_per_mtok": 3, "output_per_mtok": 15, "cache_write_per_mtok": 3.75, "cache_read_per_mtok": 0.3, "deprecated_on": "2026-11-30"},
     {"provider": "anthropic", "id": "claude-sonnet-4-6", "name": "Claude Sonnet 4.6", "aliases": [], "input_per_mtok": 3, "output_per_mtok": 15, "cache_write_per_mtok": 3.75, "cache_read_per_mtok": 0.3, "deprecated_on": null},
     {"provider": "anthropic", "id": "claude-sonnet-5", "name": "Claude Sonnet 5", "aliases": [], "input_per_mtok": 2, "output_per_mtok": 10, "cache_write_per_mtok": 2.5, "cache_read_per_mtok": 0.2, "deprecated_on": null},
     {"provider": "anthropic", "id": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5", "aliases": [], "input_per_mtok": 2, "output_per_mtok": 10, "cache_write_per_mtok": 2.5, "cache_read_per_mtok": 0.1, "deprecated_on": null},
+    {"provider": "anthropic", "id": "claude-sonnet-5-6", "name": "Claude Sonnet 5 6", "aliases": [], "input_per_mtok": 2, "output_per_mtok": 10, "cache_write_per_mtok": 2.5, "cache_read_per_mtok": 0.1, "deprecated_on": null},
     {"provider": "bonsai", "id": "bonsai-8b", "name": "Bonsai 8B — local", "aliases": [], "input_per_mtok": 0, "output_per_mtok": 0, "deprecated_on": null},
     {"provider": "gemini", "id": "gemini-3.1-flash-lite", "name": "Gemini 3.1 Flash-Lite", "aliases": [], "input_per_mtok": 0.25, "output_per_mtok": 1.5, "cache_read_per_mtok": 0.025, "deprecated_on": "2027-05-07"},
     {"provider": "gemini", "id": "gemini-3.1-pro-preview", "name": "Gemini 3.1 Pro (preview)", "aliases": [], "input_per_mtok": 2, "output_per_mtok": 12, "cache_read_per_mtok": 0.2, "deprecated_on": null},
