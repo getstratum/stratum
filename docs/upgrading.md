@@ -13,6 +13,15 @@ Back up the database before you upgrade.
 
 ## From 1.3 to 1.4
 
+- **Prompt cache asked for by the gateway** (no migration): gateways from
+  1.4 add Anthropic's automatic caching to Messages requests without any
+  `cache_control`, and a `prompt_cache_key` per key and task to OpenAI and
+  Azure OpenAI requests without one
+  ([Prompt cache](console/providers-and-gateways.md#prompt-cache)).
+  Writing a prefix to Anthropic's cache costs 1.25 × its input once, so
+  one-off long prompts cost a little more; repeated ones much less.
+  `STRATUM_PROMPT_CACHE=false` (chart: `gateway.promptCache`) turns it off.
+
 - **What a provider promises about the data** (migration 074, additive):
   a provider configuration can be marked *Sin retención de datos (ZDR)*
   and *Sin entrenamiento*, with what backs it, and a policy can require

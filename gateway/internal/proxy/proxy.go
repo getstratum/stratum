@@ -74,6 +74,7 @@ type Handler struct {
 	GuardStreamChars  int
 	StreamIdleTimeout time.Duration
 	PIIEnabled        bool
+	PromptCache       bool // ask providers to cache the prompt when the request does not (cache.go)
 	UserAgent         string
 	RequestID         func(context.Context) string
 	Usage             UsageSink // optional

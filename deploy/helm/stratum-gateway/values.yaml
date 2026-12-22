@@ -129,6 +129,9 @@ gateway:
   upstreamHeaderTimeout: 120s
   streamIdleTimeout: 60s
   piiEnabled: true
+  # Ask Anthropic (Messages) and OpenAI / Azure OpenAI to cache the prompt
+  # when a request does not: a repeated prefix costs a tenth of the input.
+  promptCache: true
   # Where each request came from, in Requests: the client's address and its
   # User-Agent. false leaves them out.
   recordClient: true
