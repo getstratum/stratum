@@ -160,21 +160,24 @@ func (h *Handler) prepare(w http.ResponseWriter, rec *record, body map[string]an
 	if h.PromptCache {
 		notePromptCache(w, rec, askPromptCache(body, rec.raw, rt, rec))
 	}
-	final, err := json.Marshal(body)
-	if err != nil {
-		return &policy.Violation{Status: http.StatusInternalServerError, Code: "internal", Message: "could not encode request"}
-	}
 	// ── PII / DLP ───────────────────────────────────────────────────────
+	// On the decoded body, before it is encoded: decoding it again for the
+	// rules cost as much as scanning it, on a long prompt.
+	var out any = body
 	if h.PIIEnabled && polFound {
-		var found []string
-		var v *policy.Violation
-		if final, found, v = applyContentRules(final, pol); v != nil {
+		res, found, v := applyContentRulesValue(body, pol)
+		if v != nil {
 			rec.piiTypes = found
 			return v
 		}
 		if rec.piiTypes == nil {
 			rec.piiTypes = found
 		}
+		out = res
+	}
+	final, err := json.Marshal(out)
+	if err != nil {
+		return &policy.Violation{Status: http.StatusInternalServerError, Code: "internal", Message: "could not encode request"}
 	}
 	rt.final, rt.ctype = final, "application/json"
 	return nil

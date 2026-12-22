@@ -25,6 +25,8 @@ type Metrics struct {
 
 	// What it runs on and can take (resources.go).
 	resources resourcesBox
+	// The PII/DLP scan cache's counters (resources.go).
+	piiCache piiCacheBox
 
 	Inflight        atomic.Int64
 	Overloaded      atomic.Int64 // requests shed by the concurrency limiter
@@ -144,6 +146,7 @@ func (m *Metrics) WriteTo(w io.Writer, now time.Time) {
 	m.genai.write(&b)
 	m.overhead.write(&b)
 	m.resources.write(&b)
+	m.piiCache.write(&b)
 
 	gauge(&b, "stratum_inflight_requests", "Requests currently being served.", m.Inflight.Load())
 	counter(&b, "stratum_overload_rejections_total", "Requests rejected by the concurrency limiter.", m.Overloaded.Load())

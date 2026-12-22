@@ -11,7 +11,10 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="$(mktemp -d)"
-trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf "$WORK"' EXIT
+# Stop the gateway and the mock and wait for them: a second run right after
+# (CI runs two) must find the ports free.
+stop() { kill $(jobs -p) 2>/dev/null || true; wait 2>/dev/null || true; rm -rf "$WORK"; }
+trap stop EXIT
 
 # The gateway on CPU 0, the mock on CPU 1, the load on the rest: with fewer
 # than 4 CPUs the mock and the load share one, and the result is only a
@@ -28,10 +31,27 @@ KEY="aig_sk_bench_$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 HASH=$("$WORK/gateway" hash-key "$KEY")
 sed -e "s/@HASH@/$HASH/" "$ROOT/gateway/bench/config.json" > "$WORK/config.json"
 
+# The ports must be free: a gateway still draining from an earlier run would
+# answer the readiness check while this one fails to start.
+for port in 8080 20128 9090; do
+  for _ in $(seq 100); do (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null || break; sleep 0.2; done
+  if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then echo "port $port is still taken" >&2; exit 1; fi
+done
+
 MOCK_LATENCY_MS=0 taskset -c "$MOCK_CPUS" "$WORK/mock" > "$WORK/mock.log" 2>&1 &
 GOMAXPROCS=1 STRATUM_CONFIG_FILE="$WORK/config.json" STRATUM_SNAPSHOT_PATH="$WORK/snap" \
   STRATUM_LISTEN_ADDR=127.0.0.1:20128 STRATUM_ADMIN_ADDR=127.0.0.1:9090 STRATUM_LOG_LEVEL=warn \
-  STRATUM_MAX_INFLIGHT=100000 taskset -c 0 "$WORK/gateway" > "$WORK/gateway.log" 2>&1 &
-for _ in $(seq 50); do curl -fsS http://127.0.0.1:9090/readyz >/dev/null 2>&1 && break; sleep 0.2; done
+  STRATUM_MAX_INFLIGHT=100000 STRATUM_DRAIN_DELAY=0s STRATUM_SHUTDOWN_TIMEOUT=5s \
+  taskset -c 0 "$WORK/gateway" > "$WORK/gateway.log" 2>&1 &
+GW=$!
+ready=""
+for _ in $(seq 100); do
+  if ! kill -0 "$GW" 2>/dev/null; then break; fi
+  if curl -fsS http://127.0.0.1:9090/readyz >/dev/null 2>&1 && (exec 3<>/dev/tcp/127.0.0.1/8080) 2>/dev/null; then ready=1; break; fi
+  sleep 0.2
+done
+if [ -z "$ready" ] || ! kill -0 "$GW" 2>/dev/null; then
+  echo "the gateway did not start:" >&2; tail -20 "$WORK/gateway.log" >&2; exit 1
+fi
 
 taskset -c "$LOAD_CPUS" "$WORK/bench" -key "$KEY" -cpus 1 ${STRATUM_BENCH_OUT:+-out "$STRATUM_BENCH_OUT"} "$@"

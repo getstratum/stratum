@@ -564,7 +564,7 @@ func TestCapacitySettings(t *testing.T) {
 		return m
 	}
 	c, err := Load(envOf(static(nil)))
-	if err != nil || c.CapacityPerCPU != 1000 || c.MaxRPS != 0 || c.MaxRPSAuto {
+	if err != nil || c.CapacityPerCPU != 1000 || c.MaxRPS != 0 || c.MaxRPSAuto || c.PIICacheEntries != 8192 {
 		t.Fatalf("defaults: %v %+v", err, c)
 	}
 	if c, err = Load(envOf(static(map[string]string{"STRATUM_MAX_RPS": "auto", "STRATUM_CAPACITY_RPS_PER_CPU": "2500"}))); err != nil || !c.MaxRPSAuto || c.CapacityPerCPU != 2500 {

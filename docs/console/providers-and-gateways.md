@@ -154,10 +154,14 @@ It shows in three places:
   OpenTelemetry collector.
 
 PII and DLP run in *checks*, and scan every string of the request: the
-gateway's own time grows with the prompt. Measured (2026-12-22, PII
-redacting and DLP blocking): a short question 0.1 ms at p50; a support
-conversation of 8 KB 0.76 ms at p50 and 2.3 ms at p99, within the target;
-32 KB about 2.4 ms at p50 and over 10 ms at p99, past it
+gateway's own time grows with the prompt. A message seen before (the
+history an agent or a chat resends on every turn) is not scanned again:
+the gateway keeps what each scan found, by the message's SHA-256 and
+never its text (`STRATUM_PII_CACHE_ENTRIES`, 8192 per generation;
+`stratum_pii_cache_hits_total`). Measured (2026-12-22, PII redacting and
+DLP blocking, the last turn new): a short question 0.1 ms at p50; a
+conversation of 8 KB 0.38 ms at p50 and 1 ms at p99; 32 KB 0.93 ms and
+4 ms, past the target at p99
 ([gateway/bench](../../gateway/bench/README.md#prompt-size)). A request
 with guardrails on the answer has no *response* part: that time is the
 guardrail's.
