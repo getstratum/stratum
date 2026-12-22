@@ -101,6 +101,9 @@ jobs:
     # when it drops more than 25 % against bench/baseline.json, so a change
     # that makes the gateway slower does not reach a release unnoticed.
     # Shared runners vary from run to run: the margin is wide on purpose.
+    # The rates go past what a runner has taken so far, so each run finds
+    # where the gateway stops, not where the list ends ("limited by:
+    # rates" means the list was too short).
     name: gateway capacity
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -117,21 +120,21 @@ jobs:
       - name: bench
         env:
           STRATUM_BENCH_OUT: ${{ runner.temp }}/capacity.json
-        run: gateway/bench/run.sh -baseline gateway/bench/baseline.json
+        run: gateway/bench/run.sh -rates 400,800,1600,2400,3200,4800,6400,8000,9600,12000 -baseline gateway/bench/baseline.json
       # A support conversation of 8 KB, which PII and DLP scan whole: what an
       # agent with some history sends, and what sets the capacity a gateway
       # reports (STRATUM_CAPACITY_RPS_PER_CPU).
       - name: bench, 8 KB prompts
         env:
           STRATUM_BENCH_OUT: ${{ runner.temp }}/capacity-8kb.json
-        run: gateway/bench/run.sh -prompt-kb 8 -rates 200,400,800,1200,1600,2000,2400,2800,3200 -baseline gateway/bench/baseline-8kb.json
+        run: gateway/bench/run.sh -prompt-kb 8 -rates 400,800,1600,2400,3200,4000,4800,6400,8000 -baseline gateway/bench/baseline-8kb.json
       # An agent's request: about 300 KB, its whole history again on every
       # turn. Reported only (no baseline yet): the number to watch while the
       # gateway's time on these comes down.
       - name: bench, 300 KB prompts (an agent)
         env:
           STRATUM_BENCH_OUT: ${{ runner.temp }}/capacity-300kb.json
-        run: gateway/bench/run.sh -prompt-kb 300 -rates 10,20,40,80,120,160
+        run: gateway/bench/run.sh -prompt-kb 300 -rates 20,40,80,160,240,320,480,640,800
       - name: result in the job summary
         if: always()
         run: |
