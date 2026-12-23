@@ -51,7 +51,8 @@ function PriceModal({ model, onClose, onSaved }) {
   const cache = !unit
   const [cacheWrite, setCacheWrite] = useState(toM(model.org_cost_per_1k_cache_write_tokens))
   const [cacheRead, setCacheRead] = useState(toM(model.org_cost_per_1k_cache_read_tokens))
-  const anthropic = model.provider === 'anthropic'
+  // Claude, at Anthropic or on Google Cloud: the same multipliers.
+  const anthropic = model.provider === 'anthropic' || /^claude/i.test(model.model_id ?? '')
   const cacheHint = (list, factor) => list != null ? L('Lista: {price}', { price: perMillion(list) })
     : anthropic ? L('Vacío: {factor} × la entrada, como cobra Anthropic', { factor }) : L('Vacío: el precio de entrada')
   const [error, setError] = useState('')

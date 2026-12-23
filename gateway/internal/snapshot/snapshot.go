@@ -100,7 +100,20 @@ type Provider struct {
 	NoTraining bool
 	// RoutesOnly: only route targets that name it reach it (migration 077).
 	RoutesOnly bool
+	// Claude on Google Cloud (ADR-0032): the service account of its key
+	// (APIKey), read once per snapshot; nil, the metadata server's.
+	// GoogleErr says why the key could not be read.
+	Google    *gsa.Account
+	GoogleErr string
 }
+
+// GoogleCloudScope is what a token for Claude on Google Cloud asks for.
+const GoogleCloudScope = "https://www.googleapis.com/auth/cloud-platform"
+
+// GoogleCloud: the providers that are Claude on Google Cloud (ADR-0032),
+// authenticated with a Google access token: vertex (Google managed, Vertex
+// AI) and anthropic-gcp (Anthropic managed, claude.googleapis.com).
+func GoogleCloud(slug string) bool { return slug == "vertex" || slug == "anthropic-gcp" }
 
 // Snapshot is an immutable, fully indexed view of a State.
 type Snapshot struct {
@@ -385,6 +398,13 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 		}
 		if pc.BaseURL != nil {
 			p.BaseURL = strings.TrimRight(*pc.BaseURL, "/")
+		}
+		if GoogleCloud(p.Slug) && strings.TrimSpace(p.APIKey) != "" {
+			if acc, err := gsa.New(p.APIKey, []string{GoogleCloudScope}); err != nil {
+				p.GoogleErr = err.Error()
+			} else {
+				p.Google = acc
+			}
 		}
 		s.providersByID[p.ID] = p
 		if p.RoutesOnly {

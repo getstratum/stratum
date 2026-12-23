@@ -363,8 +363,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				to = slug // only the model is fixed
 			}
 			// Messages only to Anthropic; OpenAI's format to any, Anthropic
-			// through its OpenAI SDK compatibility endpoint (wireKind).
-			if anthropicFormat && provider.KindOf(to) != provider.KindAnthropic {
+			// through its OpenAI SDK compatibility endpoint (wireKind), but
+			// Claude on Google Cloud, which has none (ADR-0032).
+			if anthropicFormat && provider.KindOf(to) != provider.KindAnthropic || !anthropicFormat && provider.MessagesOnly(to) {
 				h.fail(w, rec, &policy.Violation{Status: http.StatusBadRequest, Code: "agent_model_mismatch",
 					Message: "this agent is set to use " + to + "/" + key.Model + ", which takes a different API format than this request"})
 				return
@@ -405,6 +406,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			h.fail(w, rec, &policy.Violation{Status: http.StatusBadGateway, Code: "provider_misconfigured",
 				Message: "provider " + slug + " has no base_url"})
+			return
+		}
+		// Claude on Google Cloud has no OpenAI SDK compatibility endpoint
+		// (ADR-0032): an OpenAI-format request to it cannot be sent.
+		if provider.MessagesOnly(slug) && !strings.HasPrefix(upstreamPath, "v1/messages") {
+			h.fail(w, rec, &policy.Violation{Status: http.StatusBadRequest, Code: "provider_format_mismatch",
+				Message: "provider " + slug + " takes only Anthropic's Messages API (/v1/messages)"})
 			return
 		}
 		routes = []route{{slug: slug, model: model, prov: prov, base: base, kind: wireKind(slug, upstreamPath), path: upstreamPath}}
@@ -514,8 +522,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for i := range routes {
 		rt = &routes[i]
 		rec.provider, rec.model = rt.slug, rt.model
-		target := provider.TargetURL(rt.prov, rt.base, rt.path, r.URL.RawQuery)
+		target, terr := provider.Target(rt.prov, rt.base, rt.path, rt.model, rec.stream, r.URL.RawQuery)
 		build := func() (*http.Request, error) {
+			if terr != nil {
+				return nil, terr // nothing to send it to
+			}
 			rec.attempts++
 			ureq, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(rt.final))
 			if err != nil {
@@ -532,7 +543,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if h.UserAgent != "" {
 				ureq.Header.Set("User-Agent", h.UserAgent)
 			}
-			provider.SetAuth(ureq.Header, rt.prov)
+			// A Google access token for Claude on Google Cloud (ADR-0032);
+			// with none, nothing is sent.
+			if err := provider.Authorize(ctx, ureq.Header, rt.prov); err != nil {
+				return nil, err
+			}
 			return ureq, nil
 		}
 		// With another model to go to, an error connecting is not retried
@@ -582,8 +597,19 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		rec.upEnd = time.Now()
-		var paused *breakerOpenError
+		var (
+			paused  *breakerOpenError
+			badPath *provider.PathError
+			noCred  *provider.CredentialError
+		)
 		switch {
+		case errors.As(err, &badPath):
+			h.fail(w, rec, &policy.Violation{Status: badPath.Status, Code: badPath.Code, Message: badPath.Message})
+		case errors.As(err, &noCred):
+			// The detail (which key, what Google said) is for the operator.
+			h.Log.Warn("no credential for the provider", "provider", rt.slug, "config", rt.prov.ID, "error", noCred.Error())
+			h.fail(w, rec, &policy.Violation{Status: http.StatusBadGateway, Code: "provider_credential_failed",
+				Message: "the gateway could not get a credential for the AI provider"})
 		case errors.As(err, &paused):
 			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(paused.wait.Seconds()))))
 			h.fail(w, rec, &policy.Violation{Status: http.StatusServiceUnavailable, Code: "provider_unavailable",

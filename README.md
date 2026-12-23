@@ -9,8 +9,8 @@ energy, water and emissions.**
 ![Consumo: cost, tokens and estimated emissions by team](docs/images/consumo.png)
 
 Stratum sits between your applications and LLM providers (OpenAI, Anthropic,
-Gemini, Mistral, Groq, Azure OpenAI, Ollama and other OpenAI-compatible
-APIs). It authenticates every developer, agent and application, applies each
+Gemini, Mistral, Groq, Azure OpenAI, Claude on Google Cloud, Ollama and
+other OpenAI-compatible APIs). It authenticates every developer, agent and application, applies each
 team's policy, quota and budget, keeps personal data and secrets from
 reaching the provider, and forwards the request with your organization's own
 provider credentials. Prompts and responses never leave your network except
