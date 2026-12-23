@@ -238,11 +238,11 @@ func TestHolderReplace(t *testing.T) {
 
 func TestModelAliases(t *testing.T) {
 	resp := &SyncResponse{CurrentVersion: 1, ModelAliases: []WireAlias{
-		{Name: " Rapido ", Targets: []WireAliasTarget{{"OpenAI", " gpt-4o-mini "}, {"stratum", "loop"}, {"", "x"},
-			{"groq", "a"}, {"groq", "b"}, {"groq", "c"}, {"groq", "d"}}},
-		{Name: "bad name!", Targets: []WireAliasTarget{{"openai", "gpt-4o"}}},
+		{Name: " Rapido ", Targets: []WireAliasTarget{{Provider: "OpenAI", Model: " gpt-4o-mini "}, {Provider: "stratum", Model: "loop"}, {Provider: "", Model: "x"},
+			{Provider: "groq", Model: "a"}, {Provider: "groq", Model: "b"}, {Provider: "groq", Model: "c"}, {Provider: "groq", Model: "d"}}},
+		{Name: "bad name!", Targets: []WireAliasTarget{{Provider: "openai", Model: "gpt-4o"}}},
 		{Name: "vacio", Targets: nil},
-		{Name: "claude", Targets: []WireAliasTarget{{"anthropic", "claude-haiku-4-5"}}},
+		{Name: "claude", Targets: []WireAliasTarget{{Provider: "anthropic", Model: "claude-haiku-4-5"}}},
 	}}
 	st, err := (*State)(nil).Apply(resp, true)
 	if err != nil {
@@ -250,7 +250,7 @@ func TestModelAliases(t *testing.T) {
 	}
 	s := Build(st, time.Now())
 	got, ok := s.Alias("RAPIDO")
-	want := []AliasTarget{{"openai", "gpt-4o-mini"}, {"groq", "a"}, {"groq", "b"}, {"groq", "c"}}
+	want := []AliasTarget{{Provider: "openai", Model: "gpt-4o-mini"}, {Provider: "groq", Model: "a"}, {Provider: "groq", Model: "b"}, {Provider: "groq", Model: "c"}}
 	if !ok || !slices.Equal(got, want) {
 		t.Errorf("rapido = %v (at most %d targets, never stratum, lowercase providers)", got, MaxAliasTargets)
 	}
@@ -350,5 +350,38 @@ func TestMCPServerWithAGoogleServiceAccountAndPeopleEmails(t *testing.T) {
 		if _, ok := s.PersonEmail(id); ok {
 			t.Fatalf("%s has an email", id)
 		}
+	}
+}
+
+// A route-only config (migration 077) is reached by its id, never as the
+// config of its provider; a target keeps the config it names.
+func TestRouteOnlyConfigs(t *testing.T) {
+	resp := &SyncResponse{CurrentVersion: 1,
+		ProviderConfigs: []WireProviderConfig{
+			{ID: "b", Provider: "azure", Enabled: true, Version: 1},
+			{ID: "a", Provider: "azure", Enabled: true, Version: 1, RoutesOnly: true},
+			{ID: "c", Provider: "groq", Enabled: true, Version: 1, RoutesOnly: true},
+		},
+		ModelAliases: []WireAlias{{Name: "dos", Targets: []WireAliasTarget{{Provider: "azure", Model: "gpt", Config: " a "}, {Provider: "azure", Model: "gpt"}}}},
+	}
+	st, err := (*State)(nil).Apply(resp, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := Build(st, time.Now())
+	if p, ok := s.Provider("azure"); !ok || p.ID != "b" {
+		t.Errorf("azure by name = %+v (the route-only config sorts first and must not win)", p)
+	}
+	if _, ok := s.Provider("groq"); ok {
+		t.Error("a provider with only a route-only config serves requests by name")
+	}
+	if p, ok := s.ProviderConfig("a"); !ok || !p.RoutesOnly || p.Slug != "azure" {
+		t.Errorf("config a = %+v", p)
+	}
+	if got := s.ProviderSlugs(); !slices.Equal(got, []string{"azure"}) {
+		t.Errorf("slugs %v", got)
+	}
+	if got, _ := s.Alias("dos"); len(got) != 2 || got[0].Config != "a" || got[1].Config != "" {
+		t.Errorf("targets %+v", got)
 	}
 }

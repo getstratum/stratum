@@ -6173,6 +6173,13 @@
           },
           "model": {
             "type": "string"
+          },
+          "config": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One configuration of the provider, by id (Provider.id): two regions or accounts of one provider in a route. Absent: the configuration that serves the provider in each gateway's group (gateways 1.4)."
           }
         },
         "required": [
@@ -7284,6 +7291,10 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "routes_only": {
+            "type": "boolean",
+            "description": "It serves only the route targets that name it (ModelAliasTarget.config), not requests to its provider by name, so a gateway group can have it besides the provider's configuration (gateways 1.4)."
           }
         },
         "required": [
@@ -7513,6 +7524,20 @@
               "string",
               "null"
             ]
+          },
+          "provider_config_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider configuration that answered (Provider.id; gateways 1.4). Null: the request did not reach a provider, or an older gateway."
+          },
+          "provider_config_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That configuration's name now; null when it was deleted."
           },
           "gateway_name": {
             "type": [

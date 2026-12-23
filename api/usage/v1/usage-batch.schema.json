@@ -52,6 +52,10 @@
           "description": "Optional, from 1.4. The gateway's own time on the request, in microseconds: its checks before the provider and its handling of the answer after, without the provider, decision services, guardrails or reading the client's body. Only for requests that reached a provider.",
           "type": "integer", "minimum": 1, "maximum": 60000000
         },
+        "provider_config": {
+          "description": "Optional, from 1.4. The id of the provider config that answered (provider_configs[].id of the sync), so a route between two configs of one provider shows which one did.",
+          "type": "string", "minLength": 1, "maxLength": 100
+        },
         "client_ip": {
           "description": "Optional, from 1.0. The address the request came from: the connection's, or X-Forwarded-For's from a trusted proxy (STRATUM_TRUSTED_PROXIES). Left out with STRATUM_RECORD_CLIENT=false.",
           "type": "string", "maxLength": 45

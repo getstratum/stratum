@@ -212,7 +212,8 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
     providerConfigs = await q(`
       SELECT id::text AS id, provider, display_name, api_key_encrypted, base_url,
              extra_config, enabled, version, COALESCE(revoked, false) AS revoked,
-             gateway_groups::text[] AS gateway_groups, zdr, no_training
+             gateway_groups::text[] AS gateway_groups, zdr, no_training,
+             COALESCE(routes_only, false) AS routes_only
       FROM provider_configs
       WHERE org_id = $2 AND version > $1
       ORDER BY version ASC
@@ -352,6 +353,8 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
         // 074); only when marked, so older gateways see what they did.
         ...(pc.zdr ? { zdr: true } : {}),
         ...(pc.no_training ? { no_training: true } : {}),
+        // Only the route targets that name it (migration 077).
+        ...(pc.routes_only ? { routes_only: true } : {}),
       }
     }).filter(Boolean),
     models: models.map(m => {
@@ -364,7 +367,11 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
     }),
     model_aliases: aliases.map(a => ({
       name: a.name,
-      targets: (Array.isArray(a.targets) ? a.targets : []).map(t => ({ provider: t.provider, model: t.model })),
+      // config: one config of the provider (migration 077); absent, the
+      // one that serves the provider in the gateway's group.
+      targets: (Array.isArray(a.targets) ? a.targets : []).map(t => ({
+        provider: t.provider, model: t.model, ...(typeof t.config === 'string' && t.config ? { config: t.config } : {}),
+      })),
     })),
     mcp_servers: mcpServers.flatMap(s => withAlwaysOn(s, () => {
       if (s.auth_kind === 'github_app') {

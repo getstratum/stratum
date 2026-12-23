@@ -108,7 +108,9 @@ function AddModal({ presets, existing, groups, onClose, onSaved }) {
   // With gateway groups (ADR-0030), a provider may have another
   // configuration, for other groups; null: every group.
   const [where, setWhere] = useState(null)
-  const [another, setAnother] = useState(false)
+  // With one already: replace it, add another for other groups, or add
+  // another that only routes reach (migration 077).
+  const [mode, setMode] = useState('replace')
   const [error, setError]   = useState('')
   const [saving, setSaving] = useState(false)
   const [test, setTest]     = useState(null)
@@ -120,7 +122,8 @@ function AddModal({ presets, existing, groups, onClose, onSaved }) {
   const needsUrl = custom || !preset?.base
   const already  = existing.filter(p => p.provider === provider)
   const canAdd   = groups.length > 1
-  const adding   = already.length > 0 && (another || already.length > 1)
+  const onlyRoutes = already.length > 0 && mode === 'routes'
+  const adding   = already.length > 0 && (mode !== 'replace' || already.length > 1)
   const replaces = !adding && already[0]
   const testable = !custom && preset?.testable && !form.baseUrl
 
@@ -133,6 +136,7 @@ function AddModal({ presets, existing, groups, onClose, onSaved }) {
       ...(form.kind === 'azure' ? { extra_config: { api_version: form.apiVersion } } : {}),
       ...(canAdd ? { gateway_groups: where } : {}),
       ...(adding ? { add: true } : {}),
+      ...(onlyRoutes ? { routes_only: true } : {}),
     }
   }
 
@@ -195,22 +199,31 @@ function AddModal({ presets, existing, groups, onClose, onSaved }) {
           <Input type="password" autoComplete="off" value={form.apiKey} onChange={e => set('apiKey', e.target.value)} />
         </Field>
 
-        {already.length > 0 && canAdd && (
+        {already.length > 0 && (
           <div className="space-y-1.5 text-sm text-default">
             {already.length === 1 && (
               <label className="flex items-center gap-2">
-                <input type="radio" name="provider-mode" checked={!another} onChange={() => setAnother(false)} />
+                <input type="radio" name="provider-mode" checked={!adding} onChange={() => setMode('replace')} />
                 {L('Reemplazar {name}', { name: already[0].display_name })}
               </label>
             )}
-            <label className="flex items-center gap-2">
-              <input type="radio" name="provider-mode" checked={adding} onChange={() => setAnother(true)} data-testid="provider-add-another" />
-              {L('Agregar otra configuración, para otros grupos de gateways')}
+            {canAdd && (
+              <label className="flex items-center gap-2">
+                <input type="radio" name="provider-mode" checked={adding && !onlyRoutes} onChange={() => setMode('groups')} data-testid="provider-add-another" />
+                {L('Agregar otra configuración, para otros grupos de gateways')}
+              </label>
+            )}
+            <label className="flex items-start gap-2">
+              <input type="radio" name="provider-mode" className="mt-1" checked={onlyRoutes} onChange={() => setMode('routes')} data-testid="provider-add-routes-only" />
+              <span>
+                {L('Agregar otra configuración, solo para rutas')}
+                <span className="block text-xs text-muted mt-0.5">{L('Por ejemplo, otra región o cuenta del mismo proveedor, como respaldo en una ruta. Los pedidos a {provider}/… siguen yendo a la configuración de siempre.', { provider })}</span>
+              </span>
             </label>
           </div>
         )}
         <GatewayGroupsPicker groups={groups} value={where} onChange={setWhere}
-          hint={adding ? L('Cada grupo usa una sola configuración por proveedor: elige grupos donde las otras no estén.') : null} />
+          hint={adding && !onlyRoutes ? L('Cada grupo usa una sola configuración por proveedor: elige grupos donde las otras no estén.') : null} />
         {replaces && (
           <p className="text-xs text-warn bg-warn-light rounded-lg px-3 py-2">{L('Ya hay una configuración de {provider_label}: guardar la reemplaza (los gateways usan una por proveedor).', { provider_label: replaces.provider_label })}</p>
         )}
@@ -236,6 +249,7 @@ function EditModal({ provider, groups, onClose, onSaved }) {
     displayName: provider.display_name, baseUrl: provider.base_url ?? '',
     apiVersion: provider.extra_config?.api_version ?? '', apiKey: '',
     zdr: !!provider.zdr, noTraining: !!provider.no_training, note: provider.data_terms_note ?? '',
+    routesOnly: !!provider.routes_only,
   })
   const [error, setError]   = useState('')
   const [saving, setSaving] = useState(false)
@@ -253,6 +267,7 @@ function EditModal({ provider, groups, onClose, onSaved }) {
     if (form.noTraining !== !!provider.no_training) body.no_training = form.noTraining
     if (form.note.trim() !== (provider.data_terms_note ?? '')) body.data_terms_note = form.note.trim() || null
     if (JSON.stringify(where) !== JSON.stringify(provider.gateway_groups ?? null)) body.gateway_groups = where
+    if (form.routesOnly !== !!provider.routes_only) body.routes_only = form.routesOnly
     if (!Object.keys(body).length) return onClose()
     setSaving(true); setError('')
     const { ok, data } = await send(`${API}?id=${provider.id}`, 'PATCH', body)
@@ -276,6 +291,14 @@ function EditModal({ provider, groups, onClose, onSaved }) {
           </Field>
         )}
         <GatewayGroupsPicker groups={groups} value={where} onChange={setWhere} />
+        <label className="flex items-start gap-2.5 text-sm text-default">
+          <input type="checkbox" className="accent-accent-text mt-0.5" checked={form.routesOnly} data-testid="provider-routes-only"
+                 onChange={e => set('routesOnly', e.target.checked)} />
+          <span>
+            {L('Solo para rutas')}
+            <span className="block text-xs text-muted mt-0.5">{L('Solo la usan las rutas que la eligen (Modelos → Rutas). Los pedidos a {provider}/… van a otra configuración de este proveedor.', { provider: provider.provider })}</span>
+          </span>
+        </label>
         <fieldset className="space-y-2" data-testid="provider-data-terms">
           <legend className="block text-xs font-semibold text-muted uppercase tracking-wide">{L('Qué promete el proveedor sobre los datos')}</legend>
           <p className="text-xs text-subtle">
@@ -419,7 +442,16 @@ export default function ProvidersPage() {
                 <tr key={p.id} className="border-b border-border last:border-0 align-top">
                   <td className="px-5 py-3.5">
                     <div className="font-semibold text-strong">{p.display_name}</div>
-                    <div className="text-xs text-muted">{p.provider_label} {L('· modelo')} <code>{p.provider}/…</code></div>
+                    <div className="text-xs text-muted">
+                      {p.routes_only
+                        ? <>{p.provider_label} {L('· solo en las rutas que la eligen')}</>
+                        : <>{p.provider_label} {L('· modelo')} <code>{p.provider}/…</code></>}
+                    </div>
+                    {p.routes_only && (
+                      <div className="flex flex-wrap gap-1 mt-1.5">
+                        <span className="text-xs border border-border rounded px-1.5 py-0.5 text-default" data-testid="provider-routes-only-badge">{L('Solo para rutas')}</span>
+                      </div>
+                    )}
                     {(p.zdr || p.no_training) && (
                       <div className="flex flex-wrap gap-1 mt-1.5" data-testid="provider-terms" title={p.data_terms_note ?? undefined}>
                         {p.zdr && <span className="text-xs border border-border rounded px-1.5 py-0.5 text-default">{L('Sin retención (ZDR)')}</span>}

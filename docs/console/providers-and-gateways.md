@@ -40,7 +40,17 @@ organization has a single provider.
   list in `GET /v1/models` the ones a policy names as
   `custom-<name>/<model>` (from 1.2).
 - One active configuration per provider name and organization (gateways
-  address providers by name). Adding the same provider again replaces it.
+  address providers by name). Adding the same provider again replaces it,
+  unless you add another for other gateway groups (below) or **only for
+  routes** (from 1.4, migration 077).
+- **Solo para rutas**: a configuration that only the routes that choose it
+  use (Modelos → Rutas): another region or account of the same provider, as
+  a fallback. Requests to `<provider>/…` by name never go to it, and it does
+  not count for "one configuration per provider in a group", so a group can
+  have the provider's own plus as many of these as it needs. It can be set
+  when adding one (*Agregar otra configuración, solo para rutas*) or in
+  *Editar*. A configuration a route names cannot be revoked until the route
+  stops naming it.
 - Credentials are encrypted with `STRATUM_ENCRYPTION_KEY` (AES-256-GCM) and
   never returned: the console shows their last four characters, who set them
   and when.
@@ -219,7 +229,7 @@ share infrastructure) gets a group of its own:
    each one is available (default: every group). A provider may have a
    second configuration for other groups, for example the same provider
    through a private endpoint, as long as no group has two of the same
-   provider enabled.
+   provider enabled, besides the ones *solo para rutas*.
 
 What a gateway does not have does not exist for it: an agent of another
 group gets 401, and its provider keys never reach it. Each group's card
@@ -603,15 +613,27 @@ or Admin makes them in Modelos → Rutas: the models of the catalog, or any
 - When the provider of that model is paused (its breaker), cannot be
   reached, or answers 429 or 5xx after the gateway's retries, the gateway
   tries the next one, before anything reached the application.
+- **A model through two configurations of its provider** (from 1.4,
+  migration 077): when a provider has more than one configuration, each of
+  its models in the route says which one it goes to, or *La del grupo del
+  gateway* (the one that serves the provider in that gateway's group, as
+  before). The same model can be in the route once per configuration: Azure
+  OpenAI in Brazil, then in the US; one OpenAI account, then another. Each
+  configuration has its own credential and its own breaker, and its own
+  marks: a policy that requires ZDR skips the ones not marked.
 - Anthropic takes another API format than the other providers and gateways
-  do not translate between them, so a route goes only to Anthropic models,
-  or only to the others.
+  do not translate between them. A request in OpenAI's format goes to any
+  model of the route, Anthropic's through its OpenAI SDK compatibility
+  endpoint; a request in Anthropic's (Messages, as Claude Code sends) goes
+  only to the route's Anthropic models. Before 1.4 a route went only to
+  Anthropic models or only to the others.
 - Changing a route's models changes them for every application and agent
   that uses it, at the next sync. A route an agent has as its fixed model
   cannot be deleted until the agent's model changes.
 - Each change is in the audit log (`model_alias.create`, `.update`,
   `.delete`). Consumo shows the model that answered; requests that went past
-  the first model carry the label `routed_fallback`.
+  the first model carry the label `routed_fallback`. Requests says which
+  configuration answered (gateways from 1.4).
 - Gateways before 0.5.0 refuse `stratum/<name>`; Modelos warns while some
   run.
 

@@ -109,6 +109,11 @@ function RequestFacts({ log }) {
           {log.user_agent && <span className="text-strong">{log.user_agent}</span>}
         </span>
       )}
+      {log.provider_config_id && (
+        <span className="text-muted" data-testid="request-provider-config" title={L('La configuración del proveedor que respondió (Proveedores), con su nombre de hoy.')}>
+          {L('Configuración')} <span className="text-strong">{log.provider_config_name ?? L('borrada')}</span>
+        </span>
+      )}
       {log.gateway_name && (
         <span className="text-muted" data-testid="request-gateway" title={L('El gateway que lo atendió, y su grupo de hoy.')}>
           {L('Gateway')} <span className="text-strong">{log.gateway_name}</span>

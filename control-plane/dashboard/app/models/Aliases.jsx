@@ -3,6 +3,12 @@
 // is a name an application or an agent asks for ("stratum/rapido") and the
 // models it goes to, in order: the first one the team's policy allows, and
 // the next while a provider fails.
+//
+// A target may name one configuration of its provider (migration 077): two
+// Azure OpenAI regions, two OpenAI accounts. Without one, it goes to the
+// configuration that serves the provider in each gateway's group. A route
+// may mix Anthropic with the other providers: an OpenAI-format request
+// goes to any of them, a Messages request only to Anthropic's.
 
 import { useState } from 'react'
 import Modal, { Field, Input, Btn } from '../../components/Modal'
@@ -11,11 +17,29 @@ import { KINDS, KIND_LABELS, kindOf } from '../../lib/model-kind'
 import { L } from '../../lib/i18n.js'
 
 const MAX = 4
-const formatOf = (provider) => (provider === 'anthropic' ? 'anthropic' : 'openai')
 const keyOf = (t) => `${t.provider}/${t.model}`
+const targetKey = (t) => `${keyOf(t)}@${t.config ?? ''}`
 const TYPED_RE = /^[a-z0-9][a-z0-9-]*\/.+/
 
-function AliasModal({ alias, options, onClose, onSaved }) {
+/**
+ * Where a target of `provider` can go, given its enabled configurations
+ * (null: this role cannot list them): null for the one that serves the
+ * provider in each gateway's group, when there is one, and each by id.
+ */
+function slotsOf(configs, provider) {
+  if (!configs) return [null]
+  const mine = configs.filter(c => c.provider === provider)
+  return [...(mine.some(c => !c.routes_only) ? [null] : []), ...mine.map(c => c.id)]
+}
+
+/** A target's configuration, as people read it. */
+function configLabel(configs, t) {
+  if (!t.config) return null
+  const c = configs?.find(x => x.id === t.config)
+  return c ? c.display_name : L('configuración desactivada o borrada')
+}
+
+function AliasModal({ alias, options, configs, onClose, onSaved }) {
   // A route's models are of one kind (lib/model-kind.js): what a model
   // outside the list is, its ID says.
   const kindOfTarget = (t) => options.find(o => keyOf(o) === keyOf(t))?.kind ?? kindOf(t.model)
@@ -30,9 +54,22 @@ function AliasModal({ alias, options, onClose, onSaved }) {
   const [pickedKind, setPickedKind] = useState('chat')
   const kind = targets.length ? kindOfTarget(targets[0]) : pickedKind
   const kinds = KINDS.filter(k => k === 'chat' || options.some(o => o.kind === k))
-  const format = targets.length ? formatOf(targets[0].provider) : null
-  const choices = options.filter(o => !targets.some(t => keyOf(t) === keyOf(o)) && o.kind === kind &&
-    (!format || formatOf(o.provider) === format))
+  // A model can be in the route once per configuration of its provider.
+  const freeSlot = (t) => slotsOf(configs, t.provider).find(c => !targets.some(x => keyOf(x) === keyOf(t) && (x.config ?? null) === c))
+  const choices = options.filter(o => o.kind === kind && freeSlot(o) !== undefined)
+  const withSlot = (t) => {
+    const c = freeSlot(t)
+    return c ? { ...t, config: c } : t
+  }
+  const showConfigs = (provider) => {
+    const mine = (configs ?? []).filter(c => c.provider === provider)
+    return mine.length > 1 || mine.some(c => c.routes_only)
+  }
+  const setConfig = (i, value) => setTargets(ts => ts.map((t, j) => {
+    if (j !== i) return t
+    const { config, ...rest } = t
+    return value ? { ...rest, config: value } : rest
+  }))
 
   const move = (i, d) => setTargets(ts => {
     const out = [...ts]
@@ -47,10 +84,9 @@ function AliasModal({ alias, options, onClose, onSaved }) {
     const [provider, ...rest] = v.split('/')
     const t = { provider, model: rest.join('/') }
     if (provider === 'stratum') return setError(L('stratum/… es una ruta, no un modelo.'))
-    if (targets.some(x => keyOf(x) === keyOf(t))) return setError(L('Ese modelo ya está en la ruta.'))
-    if (format && formatOf(provider) !== format) return setError(L('Anthropic y los demás proveedores usan formatos de API distintos: la ruta va solo a uno de los dos.'))
+    if (freeSlot(t) === undefined) return setError(L('Ese modelo ya está en la ruta.'))
     if (targets.length && kindOfTarget(t) !== kind) return setError(L('La ruta es de {v1}: {v} es de {v3}.', { v1: KIND_LABELS[kind].toLowerCase(), v, v3: KIND_LABELS[kindOfTarget(t)].toLowerCase() }))
-    setError(''); setTargets(ts => [...ts, t]); setTyped('')
+    setError(''); setTargets(ts => [...ts, withSlot(t)]); setTyped('')
   }
 
   async function save() {
@@ -95,9 +131,26 @@ function AliasModal({ alias, options, onClose, onSaved }) {
           )}
           <ol className="space-y-1.5" aria-label={L('Modelos de la ruta')}>
             {targets.map((t, i) => (
-              <li key={keyOf(t)} className="flex items-center gap-2 text-sm">
+              <li key={targetKey(t)} className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="w-5 text-right text-muted tabular">{i + 1}.</span>
                 <span className="flex-1 min-w-0 truncate font-mono text-strong">{keyOf(t)}</span>
+                {showConfigs(t.provider) && (
+                  <>
+                    <label htmlFor={`alias-config-${i}`} className="sr-only">{L('Configuración de {name}', { name: keyOf(t) })}</label>
+                    <select id={`alias-config-${i}`} value={t.config ?? ''} onChange={e => setConfig(i, e.target.value)}
+                            className="max-w-[12rem] bg-card border border-border rounded-md px-2 h-8 text-xs text-strong">
+                      {slotsOf(configs, t.provider).map(c => {
+                        const taken = c !== (t.config ?? null) && targets.some(x => keyOf(x) === keyOf(t) && (x.config ?? null) === c)
+                        return (
+                          <option key={c ?? ''} value={c ?? ''} disabled={taken}>
+                            {c ? configs.find(x => x.id === c).display_name : L('La del grupo del gateway')}
+                          </option>
+                        )
+                      })}
+                      {t.config && !configs?.some(x => x.id === t.config) && <option value={t.config}>{configLabel(configs, t)}</option>}
+                    </select>
+                  </>
+                )}
                 <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={L('Subir {name}', { name: keyOf(t) })} className="px-2 h-8 rounded border border-border disabled:opacity-30">↑</button>
                 <button type="button" onClick={() => move(i, 1)} disabled={i === targets.length - 1} aria-label={L('Bajar {name}', { name: keyOf(t) })} className="px-2 h-8 rounded border border-border disabled:opacity-30">↓</button>
                 <button type="button" onClick={() => setTargets(ts => ts.filter((_, j) => j !== i))} aria-label={L('Quitar {name}', { name: keyOf(t) })} className="px-2 h-8 rounded border border-border text-err">✕</button>
@@ -111,7 +164,7 @@ function AliasModal({ alias, options, onClose, onSaved }) {
               <label htmlFor="alias-pick" className="sr-only">{L('Modelo para agregar')}</label>
               <select id="alias-pick" value="" onChange={e => {
                 const o = options.find(x => keyOf(x) === e.target.value)
-                if (o) { setError(''); setTargets(ts => [...ts, { provider: o.provider, model: o.model }]) }
+                if (o) { setError(''); setTargets(ts => [...ts, withSlot({ provider: o.provider, model: o.model })]) }
               }}
                       className="flex-1 min-w-0 bg-card border border-border rounded-lg px-3 h-10 text-sm text-strong">
                 <option value="">{targets.length ? L('Si ese falla, probar con…') : L('Elige un modelo')}</option>
@@ -127,7 +180,10 @@ function AliasModal({ alias, options, onClose, onSaved }) {
             </div>
             </>
           )}
-          <p className="text-xs text-subtle">{L('Cada pedido va al primer modelo que la política del equipo permite. Si su proveedor falla o está pausado, el gateway prueba el siguiente, antes de enviarle nada a la aplicación. Hasta {MAX} modelos, del mismo tipo, y todos de Anthropic o todos de los demás proveedores: usan formatos de API distintos.', { MAX })}</p>
+          <p className="text-xs text-subtle">{L('Cada pedido va al primer modelo que la política del equipo permite. Si su proveedor falla o está pausado, el gateway prueba el siguiente, antes de enviarle nada a la aplicación. Hasta {MAX} modelos, del mismo tipo. Un modelo puede estar una vez por cada configuración de su proveedor (por ejemplo, dos regiones de Azure).', { MAX })}</p>
+          {targets.some(t => t.provider === 'anthropic') && targets.some(t => t.provider !== 'anthropic') && (
+            <p className="text-xs text-muted" data-testid="alias-formats">{L('Los pedidos en formato de OpenAI usan todos los modelos de la ruta. Los pedidos en formato de Anthropic (Messages, como los de Claude Code) usan solo los de Anthropic: los gateways no traducen entre formatos.')}</p>
+          )}
         </div>
 
         {error && <p className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
@@ -146,6 +202,8 @@ function AliasModal({ alias, options, onClose, onSaved }) {
  * show which teams can use each route.
  */
 export default function Aliases({ aliases, catalog, configured, policies, canManage, onChanged }) {
+  // The enabled configurations a target can name (null: this role cannot list them).
+  const configs = configured
   const [editing, setEditing] = useState(null) // an alias, or {} for a new one
   const [error, setError] = useState('')
   const options = catalog
@@ -198,9 +256,12 @@ export default function Aliases({ aliases, catalog, configured, policies, canMan
                   {a.description && <p className="text-sm text-muted">{a.description}</p>}
                   <p className="text-sm text-default flex flex-wrap items-center gap-1.5">
                     {a.targets.map((t, i) => (
-                      <span key={keyOf(t)} className="flex items-center gap-1.5">
+                      <span key={targetKey(t)} className="flex items-center gap-1.5">
                         {i > 0 && <span className="text-subtle" aria-hidden="true">→</span>}
-                        <span className="font-mono text-xs bg-raised rounded px-1.5 py-0.5">{keyOf(t)}</span>
+                        <span className="font-mono text-xs bg-raised rounded px-1.5 py-0.5">
+                          {keyOf(t)}
+                          {t.config && <span className="font-sans text-muted"> · {configLabel(configs, t)}</span>}
+                        </span>
                       </span>
                     ))}
                   </p>
@@ -220,7 +281,7 @@ export default function Aliases({ aliases, catalog, configured, policies, canMan
         </ul>
       )}
       {editing && (
-        <AliasModal alias={editing.name ? editing : null} options={options}
+        <AliasModal alias={editing.name ? editing : null} options={options} configs={configs}
                     onClose={() => setEditing(null)} onSaved={() => { setEditing(null); onChanged() }} />
       )}
     </section>
