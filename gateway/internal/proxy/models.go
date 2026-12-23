@@ -86,7 +86,7 @@ func (h *Handler) Models(w http.ResponseWriter, r *http.Request) {
 		var caps []string
 		usable := 0
 		for _, t := range targets {
-			if !modelUsable(snap, pol, found, t.Provider, t.Model) {
+			if !targetUsable(snap, pol, found, t) {
 				continue
 			}
 			c := modelIn(list, t.Provider, t.Model).Capabilities
@@ -206,6 +206,16 @@ func modelIn(list []snapshot.WireModel, provider, id string) snapshot.WireModel 
 // record: no provider was called and nothing was consumed.
 func (h *Handler) finishModels(rec *record) {
 	h.Metrics.Request(rec.status, "", rec.reason)
+}
+
+// targetUsable: a route target the request could go to, also through a
+// route-only config it names (migration 077).
+func targetUsable(snap *snapshot.Snapshot, pol snapshot.Policy, found bool, t snapshot.AliasTarget) bool {
+	prov, configured := aliasProvider(snap, t)
+	if !configured || policy.Check(pol, found, t.Provider, t.Model) != nil {
+		return false
+	}
+	return policy.CheckDataTerms(pol, prov) == nil
 }
 
 // modelUsable: a model of a configured provider that the team's policy allows,

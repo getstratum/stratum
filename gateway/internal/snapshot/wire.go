@@ -199,6 +199,8 @@ type WireGuardrailUse struct {
 type WireAliasTarget struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
+	// Config: one config of the provider, by id (from 1.4).
+	Config string `json:"config,omitempty"`
 }
 
 // WireModel is one model the organization can use. Each policy shows the
@@ -322,4 +324,7 @@ type WireProviderConfig struct {
 	// provider promises (the gateway cannot verify it). Absent before 1.4.
 	ZDR        bool `json:"zdr,omitempty"`
 	NoTraining bool `json:"no_training,omitempty"`
+	// RoutesOnly: the config serves only route targets that name it, not
+	// requests to its provider by name (from 1.4).
+	RoutesOnly bool `json:"routes_only,omitempty"`
 }

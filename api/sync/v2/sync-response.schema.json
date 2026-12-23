@@ -278,7 +278,8 @@
             "required": ["provider", "model"],
             "properties": {
               "provider": { "type": "string", "minLength": 1, "not": { "const": "stratum" } },
-              "model": { "type": "string", "minLength": 1 }
+              "model": { "type": "string", "minLength": 1 },
+              "config": { "type": "string", "minLength": 1, "description": "The id of one of the provider's configs (provider_configs[].id; migration 077). Absent: the config that serves the provider's requests. A config the gateway does not have (deleted, turned off, not in its group) leaves the target out. Control planes before 1.4 do not send it; gateways before 1.4 ignore it." }
             }
           }
         }
@@ -311,7 +312,8 @@
         "version": { "$ref": "#/$defs/integer" },
         "revoked": { "type": "boolean" },
         "zdr": { "type": "boolean", "description": "The organization says its agreement with the provider keeps no data (zero data retention; migration 074). Stratum cannot verify it. Sent only when true." },
-        "no_training": { "type": "boolean", "description": "The organization says the provider does not train on its data (migration 074). Sent only when true." }
+        "no_training": { "type": "boolean", "description": "The organization says the provider does not train on its data (migration 074). Sent only when true." },
+        "routes_only": { "type": "boolean", "description": "The config serves only the route targets that name it (model_aliases[].targets[].config; migration 077): not requests to its provider by name, nor GET /v1/models. A group may have several of one provider besides the one that serves it. Sent only when true; gateways before 1.4 ignore it." }
       }
     },
     "monthUsage": {

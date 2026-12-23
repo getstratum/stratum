@@ -231,6 +231,15 @@ test('usage: the gateway\'s own time on a request (migration 075), in microsecon
   for (const r of [...bad, none]) assert.equal(await us(r), null)
 })
 
+test('usage: the provider config that answered (migration 077); anything malformed is left out', { skip }, async () => {
+  const ok = record(A, { provider_config: 'pc_0123abcd' })
+  const bad = [record(A, { provider_config: 'pc 1' }), record(A, { provider_config: 'x'.repeat(101) }), record(A, { provider_config: 7 })]
+  assert.equal((await post(A.token, { records: [ok, ...bad] })).body.accepted, 4)
+  const pc = async r => (await sql('SELECT provider_config_id FROM request_logs WHERE id = $1', [r.id]))[0].provider_config_id
+  assert.equal(await pc(ok), 'pc_0123abcd')
+  for (const r of bad) assert.equal(await pc(r), null)
+})
+
 test('usage: each request gets its estimated impact; an unknown model or no output gets none', { skip }, async () => {
   const known = record(A, { provider: 'openai', model: 'gpt-4o-mini', tokens_out: 400, duration_ms: 6000 })
   const unknown = record(A, { provider: 'ollama', model: 'mock-fast', tokens_out: 400 })

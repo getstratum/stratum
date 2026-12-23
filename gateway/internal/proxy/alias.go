@@ -63,8 +63,13 @@ func aliasName(explicit bool, key snapshot.Key, model string) string {
 }
 
 // aliasRoutes are the alias's targets this request may use, in order: the
-// ones the team's policy allows, of configured providers, in the request's
-// API format. With none, the reason the first one was left out.
+// ones the team's policy allows, of configured providers, that take the
+// request's API format. A Messages request goes only to Anthropic; an
+// OpenAI-format one to any, Anthropic through its OpenAI SDK compatibility
+// endpoint (wireKind), as an agent's fixed model does. A target that names
+// a config (migration 077) goes to that one, route-only or not; otherwise
+// to the one that serves its provider. With none, the reason the first one
+// was left out.
 func aliasRoutes(snap *snapshot.Snapshot, pol snapshot.Policy, polFound bool, name, upstreamPath string, anthropicFormat bool) ([]route, *policy.Violation) {
 	targets, ok := snap.Alias(name)
 	if !ok {
@@ -80,7 +85,7 @@ func aliasRoutes(snap *snapshot.Snapshot, pol snapshot.Policy, polFound bool, na
 	}
 	for _, t := range targets {
 		kind := provider.KindOf(t.Provider)
-		if (kind == provider.KindAnthropic) != anthropicFormat {
+		if anthropicFormat && kind != provider.KindAnthropic {
 			note(&policy.Violation{Status: http.StatusBadRequest, Code: "alias_format_mismatch",
 				Message: "model alias " + strconv.Quote(name) + " goes to models that take a different API format than this request"})
 			continue
@@ -89,7 +94,7 @@ func aliasRoutes(snap *snapshot.Snapshot, pol snapshot.Policy, polFound bool, na
 			note(v)
 			continue
 		}
-		prov, ok := snap.Provider(t.Provider)
+		prov, ok := aliasProvider(snap, t)
 		if !ok {
 			note(&policy.Violation{Status: http.StatusBadRequest, Code: "provider_not_configured",
 				Message: "provider " + t.Provider + " is not configured for this organization"})
@@ -111,6 +116,21 @@ func aliasRoutes(snap *snapshot.Snapshot, pol snapshot.Policy, polFound bool, na
 		return nil, first
 	}
 	return out, nil
+}
+
+// aliasProvider is the config a target goes to: the one it names, if this
+// gateway has it enabled and it is of the target's provider (a config id
+// is never trusted to change the provider the policy checked), or the one
+// that serves the provider.
+func aliasProvider(snap *snapshot.Snapshot, t snapshot.AliasTarget) (snapshot.Provider, bool) {
+	if t.Config == "" {
+		return snap.Provider(t.Provider)
+	}
+	p, ok := snap.ProviderConfig(t.Config)
+	if !ok || p.Slug != t.Provider {
+		return snapshot.Provider{}, false
+	}
+	return p, true
 }
 
 // prepare makes rt's body: its model, usage in streams, the policy's

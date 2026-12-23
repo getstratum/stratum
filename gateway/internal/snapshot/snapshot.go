@@ -76,6 +76,9 @@ type Policy struct {
 type AliasTarget struct {
 	Provider string
 	Model    string
+	// Config is one config of the provider, by id (migration 077); empty,
+	// the one that serves the provider's requests.
+	Config string
 }
 
 // MaxAliasTargets bounds how many models one request may be tried on.
@@ -95,6 +98,8 @@ type Provider struct {
 	// the provider: no data kept, no training on it.
 	ZDR        bool
 	NoTraining bool
+	// RoutesOnly: only route targets that name it reach it (migration 077).
+	RoutesOnly bool
 }
 
 // Snapshot is an immutable, fully indexed view of a State.
@@ -104,10 +109,11 @@ type Snapshot struct {
 
 	keysByHash      map[string]Key
 	policiesByTeam  map[string]Policy
-	providersBySlug map[string][]Provider
-	people          map[string]string // person id → team id; active people only
-	emails          map[string]string // person id → email, for Google service accounts (ADR-0026)
-	models          []WireModel       // the organization's, sorted by provider and id
+	providersBySlug map[string][]Provider // the configs that serve requests to the provider by name
+	providersByID   map[string]Provider   // every enabled config, route-only ones too
+	people          map[string]string     // person id → team id; active people only
+	emails          map[string]string     // person id → email, for Google service accounts (ADR-0026)
+	models          []WireModel           // the organization's, sorted by provider and id
 	aliases         map[string][]AliasTarget
 	aliasNames      []string // sorted
 	mcp             map[string]MCPServer
@@ -204,6 +210,7 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 		keysByHash:      make(map[string]Key, len(st.APIKeys)),
 		policiesByTeam:  make(map[string]Policy, len(st.Policies)),
 		providersBySlug: map[string][]Provider{},
+		providersByID:   map[string]Provider{},
 		people:          make(map[string]string, len(st.People)),
 	}
 
@@ -298,7 +305,7 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 			if p == "" || m == "" || p == "stratum" || len(targets) == MaxAliasTargets {
 				continue
 			}
-			targets = append(targets, AliasTarget{Provider: p, Model: m})
+			targets = append(targets, AliasTarget{Provider: p, Model: m, Config: strings.TrimSpace(t.Config)})
 		}
 		if len(targets) == 0 {
 			continue
@@ -371,12 +378,17 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 			Extra:       pc.ExtraConfig,
 			ZDR:         pc.ZDR,
 			NoTraining:  pc.NoTraining,
+			RoutesOnly:  pc.RoutesOnly,
 		}
 		if pc.APIKey != nil {
 			p.APIKey = *pc.APIKey
 		}
 		if pc.BaseURL != nil {
 			p.BaseURL = strings.TrimRight(*pc.BaseURL, "/")
+		}
+		s.providersByID[p.ID] = p
+		if p.RoutesOnly {
+			continue // reached only by a route target that names it
 		}
 		s.providersBySlug[p.Slug] = append(s.providersBySlug[p.Slug], p)
 	}
@@ -491,7 +503,15 @@ func (s *Snapshot) Provider(slug string) (Provider, bool) {
 	return list[0], true
 }
 
-// ProviderSlugs lists every provider with at least one enabled config.
+// ProviderConfig returns an enabled configuration by id, route-only ones
+// included (migration 077).
+func (s *Snapshot) ProviderConfig(id string) (Provider, bool) {
+	p, ok := s.providersByID[id]
+	return p, ok
+}
+
+// ProviderSlugs lists every provider with at least one enabled config
+// that serves requests to it by name (not only routes).
 func (s *Snapshot) ProviderSlugs() []string {
 	out := make([]string, 0, len(s.providersBySlug))
 	for slug := range s.providersBySlug {

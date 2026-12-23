@@ -157,6 +157,7 @@ type record struct {
 	form       *form          // a transcription's multipart body (ADR-0018)
 	formFields map[string]any // its text fields
 	alias      string         // the model alias the request named (ADR-0015)
+	provConfig string         // the provider config it went to (migration 077)
 	fallbacks  int            // how many of the alias's models failed before the one that answered
 
 	// For the trace (ADR-0013).
@@ -552,7 +553,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		rec.fallbacks++
 		h.Metrics.AliasFallbacks.Add(1)
-		attrs := []any{"alias", rec.alias, "from", rt.slug + "/" + rt.model, "to", next.slug + "/" + next.model, "why", why}
+		attrs := []any{"alias", rec.alias, "from", rt.slug + "/" + rt.model, "to", next.slug + "/" + next.model, "why", why,
+			"from_config", rt.prov.ID, "to_config", next.prov.ID}
 		if err != nil && why != "paused" {
 			attrs = append(attrs, "error", err.Error())
 		}
@@ -563,6 +565,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err == nil && res != nil {
 		rec.upHeaders = now // the provider answered: from here, the gateway's time again
 	}
+	rec.provConfig = rt.prov.ID
 	if rec.alias != "" {
 		w.Header().Set("X-Stratum-Routed-To", rt.slug+"/"+rt.model)
 		if rec.fallbacks > 0 {
@@ -967,7 +970,7 @@ func (h *Handler) finish(r *http.Request, rec *record) {
 			Alias: rec.alias, Images: rec.usage.Images, AudioSeconds: rec.usage.AudioSeconds, Task: rec.task,
 			AgentVersion: rec.version, PolicyID: rec.policyID, PolicyVersion: rec.policyVersion,
 			ConfigVersion: rec.configVersion, DecisionVersions: rec.decisionVersions,
-			OverheadUs: overheadUs(ov, measured),
+			OverheadUs: overheadUs(ov, measured), ProviderConfig: usage.Clip(rec.provConfig, 100),
 		})
 	}
 	attrs := []any{

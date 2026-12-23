@@ -128,6 +128,15 @@ test('whyNot: a policy held to what providers promise about the data', () => {
   assert.deepEqual([st.state, st.to], ['degraded', 'groq/llama-3.3-70b-versatile'])
 })
 
+test('whyNot: a route target that names a configuration (migration 077) goes by its own marks', () => {
+  const withConfigs = { ...ctx, terms: new Map([['openai', { zdr: false, noTraining: false }]]),
+    configs: new Map([['pc_zdr', { provider: 'openai', zdr: true, noTraining: false }], ['pc_g', { provider: 'groq', zdr: false }]]) }
+  assert.equal(whyNot({ ...all, require_zdr: true }, withConfigs, 'openai', 'gpt-4o-mini', 'pc_zdr'), null)
+  assert.match(whyNot({ ...all, require_zdr: true }, withConfigs, 'openai', 'gpt-4o-mini'), /ZDR/)
+  assert.match(whyNot(all, withConfigs, 'openai', 'gpt-4o-mini', 'pc_g'), /openai no está configurado/, 'a configuration of another provider')
+  assert.match(whyNot(all, withConfigs, 'openai', 'gpt-4o-mini', 'pc_gone'), /openai no está configurado/)
+})
+
 test('defaultState: ok, a route without its first model, unusable', () => {
   assert.equal(defaultState({ ...all, default_model: null }, ctx).state, 'none')
   assert.deepEqual(defaultState({ ...all, default_model: 'openai/gpt-4o-mini' }, ctx),

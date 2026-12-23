@@ -13,6 +13,27 @@ Back up the database before you upgrade.
 
 ## From 1.3 to 1.4
 
+- **A route between two configurations of one provider** (migration 077,
+  additive): a route's model can name one configuration of its provider,
+  so a route goes from one Azure OpenAI region or OpenAI account to
+  another. A configuration can be **only for routes**: requests to its
+  provider by name never reach it, and it does not count for "one enabled
+  configuration per provider in a group" (ADR-0030). Requests and the CSV
+  say which configuration answered (`provider_config` in the usage report,
+  `provider_config_id` in `request_logs`). Gateways before 1.4 ignore both:
+  they take a route-only configuration as one more of its provider and may
+  answer requests by name with it. **Redeploy the gateways before marking
+  a configuration only for routes** (the console does not check it).
+  ([Rutas](console/providers-and-gateways.md#rutas))
+
+- **A route may mix Anthropic with the other providers** (no setting): a
+  request in OpenAI's format goes to a route's Anthropic models through
+  Anthropic's OpenAI SDK compatibility endpoint, as an agent's fixed model
+  already did; before, such a target was left out with
+  `alias_format_mismatch`. A Messages request still goes only to
+  Anthropic's. An OpenAI-format request to a route whose first model is
+  Anthropic's now goes there, where before it skipped to the next one.
+
 - **PII and DLP, five to seven times faster on long prompts** (no
   setting): the detectors now run only on the stretches of text that
   could hold a match, and a policy's block, redact and log rules share

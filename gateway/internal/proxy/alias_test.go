@@ -138,8 +138,11 @@ func TestAliasFollowsThePolicy(t *testing.T) {
 	if res.StatusCode != 200 || e.up.body != nil || up2.body["model"] != "llama-3.3-70b" {
 		t.Fatalf("status %d; first got %v", res.StatusCode, e.up.body)
 	}
-	if res := e.post("/v1/chat/completions", devKey, `{"model":"stratum/claude"}`); res.StatusCode != 400 || errCode(t, res) != "alias_format_mismatch" {
-		t.Errorf("an Anthropic alias on chat/completions: %d", res.StatusCode)
+	if res := e.post("/v1/chat/completions", devKey, `{"model":"stratum/claude"}`); res.StatusCode != 403 || errCode(t, res) != "model_not_allowed" {
+		t.Errorf("an Anthropic alias on chat/completions, not allowed: %d", res.StatusCode)
+	}
+	if res := e.post("/v1/messages", devKey, `{"model":"stratum/rapido","max_tokens":10}`); res.StatusCode != 400 || errCode(t, res) != "alias_format_mismatch" {
+		t.Errorf("an OpenAI-format alias on Messages: %d", res.StatusCode)
 	}
 	if res := e.post("/v1/messages", devKey, `{"model":"stratum/claude","max_tokens":10}`); res.StatusCode != 403 || errCode(t, res) != "model_not_allowed" {
 		t.Errorf("nothing allowed: %d", res.StatusCode)
@@ -276,5 +279,142 @@ func TestFallbackReason(t *testing.T) {
 		if got := fallbackReason(c.res, c.err); got != c.want {
 			t.Errorf("%v %v: %q, want %q", c.res, c.err, got, c.want)
 		}
+	}
+}
+
+// An OpenAI-format request may go to Anthropic in a route, through its
+// OpenAI SDK compatibility endpoint, as an agent's fixed model can; a
+// Messages request still goes only to Anthropic (the finding of 21/12).
+func TestAliasSendsOpenAIFormatToAnthropic(t *testing.T) {
+	e := newEnv(t, allowAll, time.Minute)
+	up2 := withAliases(t, e, rapido)
+	res := e.post("/v1/chat/completions", devKey, `{"model":"stratum/mixto","messages":[{"role":"user","content":"hola"}]}`)
+	if res.StatusCode != 200 || res.Header.Get("X-Stratum-Routed-To") != "anthropic/claude-haiku-4-5" {
+		t.Fatalf("status %d, routed to %q", res.StatusCode, res.Header.Get("X-Stratum-Routed-To"))
+	}
+	if e.up.path != "/v1/chat/completions" || e.up.header.Get("X-Api-Key") != "ak-up" || e.up.body["model"] != "claude-haiku-4-5" || up2.body != nil {
+		t.Errorf("upstream %s key %q model %v; second got %v", e.up.path, e.up.header.Get("X-Api-Key"), e.up.body["model"], up2.body)
+	}
+	// Anthropic failing: on to the next, in OpenAI's format.
+	e.up.handler = func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }
+	if res := e.post("/v1/chat/completions", devKey, `{"model":"stratum/mixto"}`); res.StatusCode != 200 || res.Header.Get("X-Stratum-Routed-To") != "groq/llama-3.3-70b" {
+		t.Errorf("fallback: %d %q", res.StatusCode, res.Header.Get("X-Stratum-Routed-To"))
+	}
+	// Messages: only the Anthropic target.
+	e.up.handler = func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"id":"m","type":"message","content":[],"usage":{"input_tokens":3,"output_tokens":2}}`)
+	}
+	up2.body = nil
+	if res := e.post("/v1/messages", devKey, `{"model":"stratum/mixto","max_tokens":10}`); res.StatusCode != 200 || res.Header.Get("X-Stratum-Routed-To") != "anthropic/claude-haiku-4-5" || up2.body != nil {
+		t.Errorf("messages: %d %q, second got %v", res.StatusCode, res.Header.Get("X-Stratum-Routed-To"), up2.body)
+	}
+}
+
+// withConfigs adds two more configs to an env: a second OpenAI config that
+// serves only routes ("oa-2", its own server), and a route-only Anthropic
+// config ("an-2") on the first server. It returns the second OpenAI's
+// upstream.
+func withConfigs(t *testing.T, e *env, aliases string) *upstream {
+	t.Helper()
+	up2 := &upstream{handler: func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"id":"z","choices":[],"usage":{"prompt_tokens":2,"completion_tokens":1}}`)
+	}}
+	srv := httptest.NewServer(up2)
+	t.Cleanup(srv.Close)
+	delta := `{"current_version": 4,
+	  "provider_configs": [
+	    {"id":"oa-2","provider":"openai","api_key":"sk-two","base_url":"` + srv.URL + `","enabled":true,"version":4,"revoked":false,"routes_only":true,"zdr":true},
+	    {"id":"off","provider":"openai","api_key":"sk-off","base_url":"` + srv.URL + `","enabled":false,"version":4,"revoked":false,"routes_only":true}],
+	  "model_aliases": ` + aliases + `}`
+	var resp snapshot.SyncResponse
+	if err := json.Unmarshal([]byte(delta), &resp); err != nil {
+		t.Fatal(err)
+	}
+	st, err := e.h.Holder.State().Apply(&resp, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.h.Holder.Store(st, snapshot.Build(st, time.Now()))
+	return up2
+}
+
+const regiones = `[{"name":"regiones","targets":[{"provider":"openai","model":"gpt-4o","config":"oa"},{"provider":"openai","model":"gpt-4o","config":"oa-2"}]},
+                   {"name":"segunda","targets":[{"provider":"openai","model":"gpt-4o","config":"oa-2"}]},
+                   {"name":"apagada","targets":[{"provider":"openai","model":"gpt-4o","config":"off"},{"provider":"openai","model":"gpt-4o"}]},
+                   {"name":"ajena","targets":[{"provider":"anthropic","model":"claude-haiku-4-5","config":"oa-2"}]}]`
+
+func TestRouteBetweenTwoConfigsOfOneProvider(t *testing.T) {
+	e := newEnv(t, allowAll, time.Minute)
+	up2 := withConfigs(t, e, regiones)
+
+	// The first config answers; the second, route-only one, takes over
+	// while it fails, with its own credential and breaker.
+	e.up.handler = func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }
+	res := e.post("/v1/chat/completions", devKey, `{"model":"stratum/regiones","messages":[]}`)
+	if res.StatusCode != 200 || res.Header.Get("X-Stratum-Routed-To") != "openai/gpt-4o" {
+		t.Fatalf("status %d, routed to %q", res.StatusCode, res.Header.Get("X-Stratum-Routed-To"))
+	}
+	if up2.header.Get("Authorization") != "Bearer sk-two" {
+		t.Errorf("second config auth %q", up2.header.Get("Authorization"))
+	}
+	got := e.usage.wait(t, 1)
+	if len(got) != 1 || got[0].ProviderConfig != "oa-2" || !strings.Contains(strings.Join(got[0].Labels, ","), "routed_fallback") ||
+		!strings.Contains(strings.Join(got[0].Labels, ","), "zdr") {
+		t.Errorf("usage %+v", got)
+	}
+
+	// A request to the provider by name never reaches a route-only config.
+	up2.body = nil
+	e.up.handler = func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"id":"x","choices":[]}`)
+	}
+	if res := e.post("/v1/chat/completions", devKey, `{"model":"openai/gpt-4o","messages":[]}`); res.StatusCode != 200 || up2.body != nil || e.up.header.Get("Authorization") != "Bearer sk-up" {
+		t.Errorf("by name: %d, route-only got %v", res.StatusCode, up2.body)
+	}
+	if got := e.usage.wait(t, 2); got[1].ProviderConfig != "oa" {
+		t.Errorf("by name, config %q", got[1].ProviderConfig)
+	}
+
+	// A route that names only the route-only config goes there.
+	if res := e.post("/v1/chat/completions", devKey, `{"model":"stratum/segunda","messages":[]}`); res.StatusCode != 200 || up2.body["model"] != "gpt-4o" {
+		t.Errorf("segunda: %d, got %v", res.StatusCode, up2.body)
+	}
+
+	// A config that is off is left out like an unconfigured provider.
+	up2.body = nil
+	if res := e.post("/v1/chat/completions", devKey, `{"model":"stratum/apagada","messages":[]}`); res.StatusCode != 200 || up2.body != nil {
+		t.Errorf("apagada: %d, the config that is off got %v", res.StatusCode, up2.body)
+	}
+
+	// A config id never changes the provider the policy checked.
+	if res := e.post("/v1/messages", devKey, `{"model":"stratum/ajena","max_tokens":5}`); res.StatusCode != 400 || errCode(t, res) != "provider_not_configured" {
+		t.Errorf("ajena: %d", res.StatusCode)
+	}
+}
+
+func TestRouteOnlyConfigsFollowDataTermsAndModels(t *testing.T) {
+	zdr := `{"id":"p","team_id":"t1","version":1,"allow_all_models":true,"pii_action":"redact","dlp_action":"block","require_zdr":true}`
+	e := newEnv(t, zdr, time.Minute)
+	up2 := withConfigs(t, e, regiones)
+	// Only the route-only config is marked: the route skips the first.
+	res := e.post("/v1/chat/completions", devKey, `{"model":"stratum/regiones","messages":[]}`)
+	if res.StatusCode != 200 || e.up.body != nil || up2.body == nil {
+		t.Fatalf("status %d; first got %v", res.StatusCode, e.up.body)
+	}
+	// The provider by name is the unmarked config: refused.
+	if res := e.post("/v1/chat/completions", devKey, `{"model":"openai/gpt-4o","messages":[]}`); res.StatusCode != 403 || errCode(t, res) != "provider_not_zdr" {
+		t.Errorf("by name: %d", res.StatusCode)
+	}
+	// GET /v1/models: the routes it can use, not the provider by name.
+	req, _ := http.NewRequest(http.MethodGet, e.gw.URL+"/v1/models", nil)
+	req.Header.Set("Authorization", "Bearer "+devKey)
+	r := httptest.NewRecorder()
+	e.h.Models(r, req)
+	body := r.Body.String()
+	if !strings.Contains(body, `"id":"stratum/segunda"`) || !strings.Contains(body, `"id":"stratum/regiones"`) || strings.Contains(body, `"id":"stratum/apagada"`) {
+		t.Errorf("models %s", body)
 	}
 }

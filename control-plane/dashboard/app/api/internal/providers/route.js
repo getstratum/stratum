@@ -5,7 +5,7 @@
  * GET    /api/internal/providers            — list; never a credential, only its last 4 characters
  * POST   /api/internal/providers            — add one; or replace the one for that provider, when it has one
  *                                            and the body does not say { add: true }
- * PATCH  /api/internal/providers?id=pc_...  — change name, address, enabled, groups, data terms, or the credential
+ * PATCH  /api/internal/providers?id=pc_...  — change name, address, enabled, groups, data terms, routes only, or the credential
  * DELETE /api/internal/providers?id=pc_...  — revoke: the credential is discarded, gateways drop it in the next sync
  *
  * Credentials are stored encrypted (lib/secrets.js) and never returned.
@@ -18,6 +18,12 @@
  * says its agreement with the provider promises (no data kept, no training
  * on it) and what backs it. Stratum cannot verify it; policies can require
  * it, and gateways hold teams to it.
+ *
+ * routes_only (migration 077): the configuration serves only the route
+ * targets that name it, not requests to its provider by name. It does not
+ * count for "one enabled configuration per provider in a group", so a
+ * route can go from one region or account of a provider to another. A
+ * configuration that a route names cannot be deleted under it.
  */
 
 import { route, readJson, json, badRequest, notFound, conflict, HttpError } from '@/lib/route'
@@ -33,7 +39,7 @@ export const dynamic = 'force-dynamic'
 
 const COLUMNS = `id, provider, display_name, base_url, extra_config, enabled, version, updated_at,
                  api_key_hint, key_updated_by, key_updated_at, gateway_groups::text[] AS gateway_groups,
-                 zdr, no_training, data_terms_note, data_terms_updated_by, data_terms_updated_at`
+                 zdr, no_training, data_terms_note, data_terms_updated_by, data_terms_updated_at, routes_only`
 
 const NOTE_MAX = 500
 
@@ -63,6 +69,15 @@ function displayName(value, fallback) {
 function mark(value, name) {
   if (typeof value !== 'boolean') throw badRequest(L('{name} tiene que ser true o false.', { name }))
   return value
+}
+
+/** The routes that name a configuration (migration 077), by name. */
+async function routesNaming(db, orgId, id) {
+  const { rows } = await db.query(
+    `SELECT name FROM model_aliases
+      WHERE org_id = $1 AND EXISTS (SELECT 1 FROM jsonb_array_elements(targets) t WHERE t->>'config' = $2)
+      ORDER BY name`, [orgId, id])
+  return rows.map(r => r.name)
 }
 
 function termsNote(value) {
@@ -123,6 +138,7 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
 
   const groups = await readGroupList(db, session.orgId, body.gateway_groups)
   const add = body.add === true
+  const routesOnly = body.routes_only === undefined ? null : mark(body.routes_only, 'routes_only')
   // Replacing keeps the marks the configuration had, unless the body says.
   const terms = dataTerms(body)
 
@@ -130,14 +146,16 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
   // existed: the one it has is replaced (scripts that set a provider up
   // again stay as they were); with several, which one is not clear.
   const { rows: existing } = add ? { rows: [] } : await db.query(
-    'SELECT id, gateway_groups::text[] AS gateway_groups FROM provider_configs WHERE org_id = $1 AND provider = $2 AND revoked = false',
+    'SELECT id, gateway_groups::text[] AS gateway_groups, routes_only FROM provider_configs WHERE org_id = $1 AND provider = $2 AND revoked = false',
     [session.orgId, provider])
   if (existing.length > 1) {
     throw conflict(L('Este proveedor tiene varias configuraciones: cambia una (PATCH con su id) o agrega otra ({ add: true }).'))
   }
   // Replacing keeps where it was available, unless the body says.
   const where = body.gateway_groups !== undefined ? groups : (existing[0]?.gateway_groups ?? null)
-  await checkProviderGroups(db, session.orgId, { id: existing[0]?.id ?? null, provider, groups: where })
+  // Replacing keeps whether it serves only routes, unless the body says.
+  const onlyRoutes = routesOnly ?? existing[0]?.routes_only ?? false
+  await checkProviderGroups(db, session.orgId, { id: existing[0]?.id ?? null, provider, groups: where, routesOnly: onlyRoutes })
 
   let row
   try {
@@ -146,20 +164,20 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
         `UPDATE provider_configs
             SET display_name = $3, api_key_encrypted = $4, base_url = $5, extra_config = $6::jsonb,
                 enabled = true, api_key_hint = $7, key_updated_by = $8, key_updated_at = now(),
-                gateway_groups = $9::uuid[]
+                gateway_groups = $9::uuid[], routes_only = $10
           WHERE id = $1 AND org_id = $2
           RETURNING ${COLUMNS}`,
         [existing[0].id, session.orgId, values.display_name, encrypt(key ?? ''), values.base_url,
-         JSON.stringify(values.extra_config), secretHint(key), session.email, where]))
+         JSON.stringify(values.extra_config), secretHint(key), session.email, where, onlyRoutes]))
     } else {
       ;({ rows: [row] } = await db.query(
         `INSERT INTO provider_configs
            (id, org_id, provider, display_name, api_key_encrypted, base_url, extra_config,
-            api_key_hint, key_updated_by, key_updated_at, gateway_groups)
-         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, now(), $10::uuid[])
+            api_key_hint, key_updated_by, key_updated_at, gateway_groups, routes_only)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, now(), $10::uuid[], $11)
          RETURNING ${COLUMNS}`,
         [`pc_${randomBytes(16).toString('hex')}`, session.orgId, provider, values.display_name, encrypt(key ?? ''),
-         values.base_url, JSON.stringify(values.extra_config), secretHint(key), session.email, where]))
+         values.base_url, JSON.stringify(values.extra_config), secretHint(key), session.email, where, onlyRoutes]))
     }
   } catch (err) {
     if (err.code === '23505') throw conflict(L('Otra persona acaba de configurar este proveedor. Recarga la página.'))
@@ -181,7 +199,7 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
     req, session, action: existing[0] ? 'provider.replace' : 'provider.create',
     targetType: 'provider_config', targetId: row.id,
     details: { provider, displayName: values.display_name, baseUrl: values.base_url, credential: key ? 'set' : 'none', gatewayGroups: where,
-               ...(terms ? { dataTerms: terms } : {}) },
+               routesOnly: onlyRoutes, ...(terms ? { dataTerms: terms } : {}) },
   })
   return json(withLabels(row), existing[0] ? 200 : 201)
 })
@@ -190,7 +208,7 @@ export const PATCH = route('providers.manage', async (req, { session, db }) => {
   const id = new URL(req.url).searchParams.get('id')
   if (!id) throw badRequest(L('id es obligatorio.'))
   const { rows: [cur] } = await db.query(
-    'SELECT id, provider, enabled, gateway_groups::text[] AS gateway_groups FROM provider_configs WHERE id = $1 AND org_id = $2 AND revoked = false', [id, session.orgId])
+    'SELECT id, provider, enabled, routes_only, gateway_groups::text[] AS gateway_groups FROM provider_configs WHERE id = $1 AND org_id = $2 AND revoked = false', [id, session.orgId])
   if (!cur) throw notFound(L('Proveedor no encontrado.'))
   const info = describe(cur.provider) ?? { label: cur.provider, protocol: 'openai', base: null, key: false, custom: true }
   const body = await readJson(req)
@@ -214,8 +232,14 @@ export const PATCH = route('providers.manage', async (req, { session, db }) => {
     set('gateway_groups', groups, 'gatewayGroups')
     fields[fields.length - 1] += '::uuid[]'
   }
-  if (body.gateway_groups !== undefined || body.enabled === true) {
-    await checkProviderGroups(db, session.orgId, { id, provider: cur.provider, groups, enabled: body.enabled ?? cur.enabled })
+  // Only for routes that name it (migration 077), or for the provider too.
+  let routesOnly = cur.routes_only
+  if (body.routes_only !== undefined) {
+    routesOnly = mark(body.routes_only, 'routes_only')
+    set('routes_only', routesOnly, 'routesOnly')
+  }
+  if (body.gateway_groups !== undefined || body.enabled === true || body.routes_only === false) {
+    await checkProviderGroups(db, session.orgId, { id, provider: cur.provider, groups, enabled: body.enabled ?? cur.enabled, routesOnly })
   }
   // The data terms, with who said them and when (ISO/IEC 42001: suppliers).
   const terms = dataTerms(body)
@@ -248,6 +272,7 @@ export const PATCH = route('providers.manage', async (req, { session, db }) => {
       provider: cur.provider, changed,
       ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
       ...(body.gateway_groups !== undefined ? { gatewayGroups: groups } : {}),
+      ...(body.routes_only !== undefined ? { routesOnly } : {}),
       ...(terms ? { dataTerms: terms } : {}),
     },
   })
@@ -257,6 +282,11 @@ export const PATCH = route('providers.manage', async (req, { session, db }) => {
 export const DELETE = route('providers.manage', async (req, { session, db }) => {
   const id = new URL(req.url).searchParams.get('id')
   if (!id) throw badRequest(L('id es obligatorio.'))
+  // A route that names it would lose a target without anyone deciding it.
+  const routes = await routesNaming(db, session.orgId, id)
+  if (routes.length) {
+    throw conflict(L('La usan estas rutas: {v1}. Quítala de ellas primero.', { v1: routes.map(n => `stratum/${n}`).join(', ') }))
+  }
   const { rows } = await db.query(
     `UPDATE provider_configs SET revoked = true, api_key_encrypted = '', api_key_hint = NULL
       WHERE id = $1 AND org_id = $2 AND revoked = false

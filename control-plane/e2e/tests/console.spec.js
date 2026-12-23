@@ -566,6 +566,86 @@ test('routes: an agent on a route answers through its next model while the first
   expect((await api('DELETE', `/api/model-aliases/${route}`)).status).toBe(200)
 })
 
+test('routes: one model through two configurations of its provider; the route-only one never answers by name (migration 077)', async () => {
+  test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
+  const [provider, model] = MODEL.split(/\/(.*)/s)
+  const main = (await api('GET', '/api/internal/providers')).body.providers.find((p) => p.provider === provider && p.enabled && !p.routes_only)
+
+  // In Proveedores: another configuration of the same provider, only for
+  // routes, at an address nobody answers at.
+  const label = `${RUN} solo rutas`
+  await page.goto('/providers')
+  await page.getByRole('button', { name: 'Agregar proveedor' }).click()
+  const d = dialog('Agregar proveedor')
+  await d.getByLabel('Buscar proveedor').fill(provider)
+  await d.getByRole('button').filter({ has: page.getByText(main.provider_label, { exact: true }) }).click()
+  await d.getByLabel('Nombre visible').fill(label)
+  await d.getByLabel(/^URL base/).fill('http://127.0.0.1:9')
+  await d.getByTestId('provider-add-routes-only').check()
+  await d.getByRole('button', { name: 'Guardar' }).click()
+  const row = page.locator('tr').filter({ hasText: label })
+  await expect(row.getByTestId('provider-routes-only-badge')).toBeVisible()
+  const extra = (await api('GET', '/api/internal/providers')).body.providers.find((p) => p.display_name === label)
+  created.providerIds.push(extra.id)
+  expect(extra.routes_only).toBe(true)
+
+  // In Modelos → Rutas: the same model twice, first through the new
+  // configuration, then through the one of the gateway's group.
+  const route = `${RUN}-dos`
+  await page.goto('/models')
+  const section = page.getByTestId('aliases')
+  await section.getByRole('button', { name: 'Nueva ruta' }).click()
+  const r = dialog('Nueva ruta')
+  await r.getByLabel('Nombre').fill(route)
+  for (let i = 0; i < 2; i++) {
+    await r.getByLabel('Otro modelo').fill(MODEL)
+    await r.getByLabel('Otro modelo').press('Enter')
+  }
+  await r.getByLabel(`Configuración de ${MODEL}`).first().selectOption(extra.id)
+  await r.getByLabel(`Configuración de ${MODEL}`).nth(1).selectOption('')
+  await r.getByRole('button', { name: 'Guardar' }).click()
+  const listed = section.getByTestId('alias').filter({ hasText: `stratum/${route}` })
+  await expect(listed).toContainText(label)
+  const saved = ((await api('GET', '/api/model-aliases')).body.aliases ?? []).find((a) => a.name === route)
+  expect(saved.targets).toEqual([{ provider, model, config: extra.id }, { provider, model }])
+
+  const key = (await api('POST', '/api/agents', { name: `${RUN}-dos`, teamId: ((await api('GET', '/api/teams')).body ?? []).find((t) => t.name === TEAM).id })).body.apiKey
+  created.agentNames.push(`${RUN}-dos`)
+  try {
+    // Through the gateway: the route-only configuration fails before
+    // anything reaches the client; the provider's own answers.
+    let routedTo = ''
+    await eventually(async () => {
+      const res = await fetch(`${GATEWAY}/v1/chat/completions`, {
+        method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ model: `stratum/${route}`, max_tokens: 8, messages: [{ role: 'user', content: 'ping' }] }),
+        signal: AbortSignal.timeout(30_000),
+      })
+      await res.arrayBuffer()
+      routedTo = res.headers.get('x-stratum-routed-to') ?? ''
+      return res.status
+    }, 200, SYNC_MS, 'the route through two configurations')
+    expect(routedTo).toBe(MODEL)
+    // By name, the provider never goes to the route-only configuration.
+    const byName = await fetch(`${GATEWAY}/v1/chat/completions`, {
+      method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: MODEL, max_tokens: 8, messages: [{ role: 'user', content: 'ping' }] }),
+      signal: AbortSignal.timeout(30_000),
+    })
+    expect(byName.status).toBe(200)
+    // Requests says which configuration answered.
+    await eventually(async () => {
+      const rows = ((await api('GET', '/api/logs?limit=50')).body ?? []).filter((x) => x.agent_name === `${RUN}-dos` && x.status_code === 200)
+      return rows.length >= 2 && rows.every((x) => x.provider_config_id === main.id && x.provider_config_name === main.display_name)
+    }, true, SYNC_MS, 'Requests names the configuration')
+
+    // A configuration a route names is not deleted under it.
+    expect((await api('DELETE', `/api/internal/providers?id=${extra.id}`)).status).toBe(409)
+  } finally {
+    expect((await api('DELETE', `/api/model-aliases/${route}`)).status).toBe(200)
+  }
+})
+
 test('policies: a default model, which gateways mark and send model-less requests to (H-09)', async () => {
   test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
   const route = `${RUN}-chat`

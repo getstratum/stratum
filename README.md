@@ -250,9 +250,13 @@ which model answered in `X-Stratum-Routed-To`, the usage record is that
 model's, and a request that went past the first carries the label
 `routed_fallback` (`stratum_alias_fallbacks_total` counts them). Changing
 the models of a route changes them for every application at the next sync.
-A route goes to models of one API format: Anthropic Messages, or
-OpenAI-compatible. A standalone config file can carry the same list
-(`model_aliases`).
+A route's model can name one configuration of its provider, so a route
+can go from one Azure OpenAI region or OpenAI account to another; a
+configuration can be only for routes. Gateways do not translate between
+API formats: an OpenAI-format request goes to any model of a route,
+Anthropic's through its OpenAI-compatible endpoint, and a Messages request
+only to its Anthropic models. A standalone config file can carry the same
+list (`model_aliases`).
 
 An application built on the gateway (a chat portal, an internal assistant)
 can act **on behalf of people**. Its agent is marked in the console as one
