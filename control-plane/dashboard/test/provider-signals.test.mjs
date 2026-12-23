@@ -1,0 +1,141 @@
+// Provider signals, Proveedores → Señales (lib/provider-signals.js,
+// migration 078, ADR-0033): through the real route handlers and the sync
+// body, against PostgreSQL.
+//
+//   DATABASE_URL=postgres://... node --import ./test/register.mjs --test test/
+//
+// Skipped without DATABASE_URL.
+
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID, createHash } from 'node:crypto'
+
+const { NextRequest } = await import('next/server.js')
+const pg = (await import('pg')).default
+const { hashPassword } = await import('../lib/password.js')
+const { closeDb } = await import('../lib/db.js')
+const { parseSignal } = await import('../lib/provider-signals.js')
+const { buildSyncResponse } = await import('../lib/sync.js')
+
+process.env.STRATUM_ENCRYPTION_KEY ??= 'cd'.repeat(32)
+const url = process.env.DATABASE_URL
+const skip = url ? false : 'DATABASE_URL not set'
+const PASSWORD = 'correct horse battery'
+let db
+const orgs = []
+const sql = async (text, params = []) => (await db.query(text, params)).rows
+
+const mods = {}
+async function call(path, method, { as, body, params = {}, query = '' } = {}) {
+  mods[path] ??= await import(`../app/api/${path}/route.js`)
+  const headers = {}
+  if (as) headers.cookie = `stratum_session=${as}`
+  if (body !== undefined) headers['content-type'] = 'application/json'
+  const req = new NextRequest(`http://console.test/api/${path}${query}`, {
+    method, headers, body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  const res = await mods[path][method](req, { params: Promise.resolve(params) })
+  const text = await res.text()
+  return { status: res.status, body: text ? JSON.parse(text) : null }
+}
+
+async function org() {
+  const id = randomUUID()
+  orgs.push(id)
+  await sql('INSERT INTO organizations (id, name) VALUES ($1, $2)', [id, `a-${id.slice(0, 8)}`])
+  const [team] = await sql(`INSERT INTO teams (org_id, name) VALUES ($1, 'Ingeniería') RETURNING id`, [id])
+  for (const provider of ['openai', 'groq', 'anthropic']) {
+    await sql(`INSERT INTO provider_configs (id, org_id, provider, display_name, api_key_encrypted, enabled)
+               VALUES ($1, $2, $3, $3, 'x', true)`, [`pc_${provider}_${id.slice(0, 8)}`, id, provider])
+  }
+  const hash = await hashPassword(PASSWORD)
+  const out = { id, team: team.id }
+  for (const role of ['admin', 'auditor']) {
+    const email = `${role}-${id.slice(0, 8)}@example.com`
+    await sql(`INSERT INTO users (org_id, team_id, email, role, password_hash) VALUES ($1, $2, $3, $4, $5)`,
+      [id, team.id, email, role, hash])
+    const r = await (await import('../app/api/session/route.js')).POST(new NextRequest('http://console.test/api/session', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: PASSWORD }),
+    }))
+    const cookie = r.cookies.get('stratum_session').value
+    await sql('UPDATE console_sessions SET enrollment_only = false WHERE token_hash = $1',
+      [createHash('sha256').update(cookie).digest('hex')])
+    out[role] = cookie
+  }
+  return out
+}
+
+let A, B
+before(async () => {
+  if (!url) return
+  db = new pg.Pool({ connectionString: url, max: 2 })
+  A = await org()
+  B = await org()
+})
+after(async () => {
+  if (!db) return
+  await sql('DELETE FROM organizations WHERE id = ANY($1::uuid[])', [orgs])
+  await db.end()
+  await closeDb()
+})
+
+test('a signal: a config, a state, a reason, until within a month', () => {
+  const now = new Date('2026-12-23T12:00:00Z')
+  const ok = parseSignal({ provider_config_id: 'pc_1', state: 'avoid', reason: ' incidente ', minutes: 60 }, now)
+  assert.deepEqual(ok, { config: 'pc_1', model: null, state: 'avoid', reason: 'incidente', until: new Date('2026-12-23T13:00:00Z') })
+  assert.equal(parseSignal({ provider_config_id: 'pc_1', state: 'out', reason: 'x', model: 'gpt-4o', until: '2026-12-24T00:00:00Z' }, now).model, 'gpt-4o')
+  for (const bad of [
+    {}, { provider_config_id: 'pc_1', state: 'down', reason: 'x', minutes: 5 }, { provider_config_id: 'pc_1', state: 'out', reason: '', minutes: 5 },
+    { provider_config_id: 'pc_1', state: 'out', reason: 'x', minutes: 0 }, { provider_config_id: 'pc_1', state: 'out', reason: 'x', minutes: 31 * 24 * 60 },
+    { provider_config_id: 'pc_1', state: 'out', reason: 'x', until: '2026-12-22T00:00:00Z' }, { provider_config_id: 'pc_1', state: 'out', reason: 'x', minutes: 5, model: 'con espacio' },
+  ]) assert.throws(() => parseSignal(bad, now), JSON.stringify(bad))
+})
+
+test('signals: set, synced while in force, ended early, kept as the record; scoped to the organization', { skip }, async () => {
+  const oa = `pc_openai_${A.id.slice(0, 8)}`
+  // The auditor reads, the admin sets; another organization's config is not found.
+  assert.equal((await call('provider-signals', 'POST', { as: A.auditor, body: { provider_config_id: oa, state: 'out', reason: 'x', minutes: 5 } })).status, 403)
+  assert.equal((await call('provider-signals', 'POST', { as: A.admin, body: { provider_config_id: `pc_openai_${B.id.slice(0, 8)}`, state: 'out', reason: 'x', minutes: 5 } })).status, 404)
+
+  const out = await call('provider-signals', 'POST', { as: A.admin, body: { provider_config_id: oa, state: 'out', reason: 'Incidente de OpenAI', minutes: 60 } })
+  assert.equal(out.status, 201, JSON.stringify(out.body))
+  assert.equal(out.body.config_name, 'openai')
+  assert.equal(out.body.active, true)
+  const avoid = await call('provider-signals', 'POST', { as: A.admin, body: { provider_config_id: oa, model: 'gpt-4o', state: 'avoid', reason: 'lento', minutes: 30 } })
+  assert.equal(avoid.status, 201)
+
+  const sync = async (orgId) => {
+    const client = await db.connect()
+    try {
+      return JSON.parse(JSON.stringify(await buildSyncResponse(client, { orgId, sinceVersion: 0, syncIntervalS: 30, decrypt: v => v, warn: () => {} })))
+    } finally {
+      client.release()
+    }
+  }
+  let s = await sync(A.id)
+  assert.equal(s.provider_signals.length, 2)
+  const sent = s.provider_signals.find(x => x.id === out.body.id)
+  assert.deepEqual(Object.keys(sent).sort(), ['config', 'id', 'reason', 'source', 'state', 'until'])
+  assert.equal(sent.config, oa)
+  assert.equal(s.provider_signals.find(x => x.id === avoid.body.id).model, 'gpt-4o')
+  assert.deepEqual((await sync(B.id)).provider_signals, [], 'another organization: none, and the list is sent so gateways clear theirs')
+
+  // Ended early: gone from the sync, still in the record.
+  assert.equal((await call('provider-signals', 'DELETE', { as: A.auditor, query: `?id=${out.body.id}` })).status, 403)
+  assert.equal((await call('provider-signals', 'DELETE', { as: A.admin, query: `?id=${out.body.id}` })).status, 200)
+  assert.equal((await call('provider-signals', 'DELETE', { as: A.admin, query: `?id=${out.body.id}` })).status, 404, 'once')
+  s = await sync(A.id)
+  assert.deepEqual(s.provider_signals.map(x => x.id), [avoid.body.id])
+  // One past its time is not sent, nor listed as active.
+  await sql(`UPDATE provider_signals SET starts_at = now() - interval '2 hours', until = now() - interval '1 minute' WHERE id = $1`, [avoid.body.id])
+  assert.deepEqual((await sync(A.id)).provider_signals, [])
+  const list = await call('provider-signals', 'GET', { as: A.auditor })
+  assert.equal(list.status, 200)
+  assert.deepEqual(list.body.signals.map(x => [x.id, x.active]).sort(), [[out.body.id, false], [avoid.body.id, false]].sort())
+  assert.equal(list.body.signals.find(x => x.id === out.body.id).ended_by, `admin-${A.id.slice(0, 8)}@example.com`)
+  assert.deepEqual((await call('provider-signals', 'GET', { as: B.admin })).body.signals, [])
+
+  const audit = await sql(`SELECT action, details FROM audit_log WHERE org_id = $1 AND action LIKE 'provider_signal.%' ORDER BY id`, [A.id])
+  assert.deepEqual(audit.map(a => a.action), ['provider_signal.create', 'provider_signal.create', 'provider_signal.end'])
+  assert.equal(audit[0].details.reason, 'Incidente de OpenAI')
+})

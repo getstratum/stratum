@@ -334,6 +334,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		rec.alias = alias
+		// Provider signals reorder the route's targets (signals.go, ADR-0033).
+		var moved bool
+		var by []string
+		if routes, moved, by = applySignals(snap, routes, time.Now(), func() bool { return ongoingConversation(body) }); moved {
+			rec.labels = mergeLabels(rec.labels, []string{"routed_signal"})
+			h.Log.Info("route reordered by provider signals", "alias", alias, "signals", by, "first", routes[0].slug+"/"+routes[0].model)
+		}
 	} else {
 		switch {
 		case explicit:

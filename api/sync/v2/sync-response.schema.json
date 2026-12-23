@@ -37,6 +37,23 @@
       "type": "array",
       "items": { "$ref": "#/$defs/alias" }
     },
+    "provider_signals": {
+      "description": "The organization's provider signals in force (migration 078, ADR-0033): for a provider config, and one of its models or all, \"avoid\" (the target goes after a route's others, for new conversations) or \"out\" (routes leave it out), until a time. They only reorder targets a route already allows; with every target out the route keeps its order. Not versioned: sent with every sync, and replaces what the gateway had; the gateway drops each at its end. Absent from control planes before 1.4.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "config", "state", "until"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "config": { "type": "string", "minLength": 1, "description": "provider_configs[].id" },
+          "model": { "type": "string", "minLength": 1, "description": "One model of the config; absent, all." },
+          "state": { "enum": ["avoid", "out"] },
+          "until": { "type": "string", "format": "date-time" },
+          "reason": { "type": "string" },
+          "source": { "type": "string", "description": "manual: set in the console." }
+        }
+      }
+    },
     "mcp_servers": {
       "description": "The organization's MCP servers that are turned on (ADR-0016), with the headers gateways from 0.7 add to every request to them. Not versioned: sent with every sync; a response that carries it replaces the list. Control planes before 0.7 do not send it.",
       "type": "array",

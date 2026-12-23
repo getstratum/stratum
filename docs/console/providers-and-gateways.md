@@ -677,6 +677,27 @@ or Admin makes them in Modelos → Rutas: the models of the catalog, or any
 - Gateways before 0.5.0 refuse `stratum/<name>`; Modelos warns while some
   run.
 
+#### Provider signals (ADR-0033)
+
+For an incident or a maintenance window, an Owner or Admin can change the
+order of the routes before requests fail: Proveedores → *Señal* on a
+configuration, for all its models or one, with a reason and a duration (30
+minutes to 7 days).
+
+- **Al final de las rutas** (`avoid`): new conversations go first to the
+  route's other models. One in progress (with an answer of the model in
+  it) stays on its model, where its prompt cache is, unless that one
+  fails.
+- **Fuera de las rutas** (`out`): no request of a route goes there.
+- A signal only reorders what the route and the team's policy allow: it
+  never adds a provider, and with every model of a route out the route
+  keeps its order. Requests to `<provider>/…` without a route do not
+  change.
+- Gateways take it at the next sync and drop it at its end themselves. *Terminar* ends it earlier.
+- Proveedores lists the signals in force and the last ones that ended.
+  The audit log has `provider_signal.create` and `.end`. Requests labels
+  the requests whose order a signal changed `routed_signal`.
+
 The catalog's "aliases" are something else: other IDs of the same model
 (`claude-haiku-4-5` for `claude-haiku-4-5-20251001`). That is why the
 console calls these routes.

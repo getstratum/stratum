@@ -2819,6 +2819,74 @@
         }
       }
     },
+    "/provider-signals": {
+      "get": {
+        "operationId": "listProviderSignals",
+        "tags": [
+          "Providers"
+        ],
+        "summary": "Provider signals: the ones in force, then the last 50 that ended",
+        "security": [
+          {
+            "serviceToken": [
+              "providers.read"
+            ]
+          },
+          {
+            "oauth2": [
+              "providers.read"
+            ]
+          },
+          {
+            "consoleSession": [
+              "providers.read"
+            ]
+          }
+        ],
+        "x-stratum-permission": "providers.read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimitPolicy"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderSignalPage"
+                }
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "description": "What the organization said about a provider configuration ahead of a failure (ADR-0033): at the end of routes (avoid) or out of them (out), until a time. Set and ended in the console (Proveedores)."
+      }
+    },
     "/providers": {
       "get": {
         "operationId": "listProviders",
@@ -10460,6 +10528,105 @@
           "changes"
         ],
         "description": "A policy at a version, and what changed since."
+      },
+      "ProviderSignal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "provider_config_id": {
+            "type": "string",
+            "description": "Provider.id"
+          },
+          "config_name": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One model of the configuration; null, all."
+          },
+          "state": {
+            "enum": [
+              "avoid",
+              "out"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "ended_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "provider_config_id",
+          "state",
+          "reason",
+          "starts_at",
+          "until",
+          "active"
+        ]
+      },
+      "ProviderSignalPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderSignal"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as ?cursor= for the next page; null on the last one."
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
       }
     },
     "securitySchemes": {
