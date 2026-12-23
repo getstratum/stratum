@@ -148,6 +148,51 @@ test('providers: names, addresses and keys are validated', { skip }, async () =>
   assert.equal(custom.body.testable, false)
 })
 
+test('providers: Claude on Google Cloud, with a service account key or with none (ADR-0032)', { skip }, async () => {
+  const { generateKeyPairSync } = await import('node:crypto')
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const key = JSON.stringify({ type: 'service_account', project_id: 'mi-proyecto-123', private_key_id: 'abcd1234ef',
+    private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }), client_email: 'stratum@mi-proyecto-123.iam.gserviceaccount.com',
+    token_uri: 'https://oauth2.googleapis.com/token' })
+  for (const [body, why] of [
+    [{ provider: 'vertex' }, 'no project'],
+    [{ provider: 'vertex', extra_config: { project_id: 'X' } }, 'a project ID is lowercase'],
+    [{ provider: 'vertex', extra_config: { project_id: 'mi-proyecto-123', location: 'us east' } }, 'location'],
+    [{ provider: 'vertex', extra_config: { project_id: 'mi-proyecto-123' }, api_key: 'sk-ant-not-json' }, 'not a service account key'],
+    [{ provider: 'anthropic-gcp', extra_config: { project_id: 'mi-proyecto-123' } }, 'no workspace'],
+  ]) assert.equal((await call('internal/providers', 'POST', { as: B.owner, body })).status, 400, why)
+
+  const vx = await call('internal/providers', 'POST', { as: B.owner,
+    body: { provider: 'vertex', api_key: key, extra_config: { project_id: 'mi-proyecto-123', location: 'eu', ignored: 1 } } })
+  assert.equal(vx.status, 201, JSON.stringify(vx.body))
+  assert.equal(vx.body.api_key_hint, 'stratum@mi-proyecto-123.iam.gserviceaccount.com', 'the account, not the key')
+  assert.deepEqual(vx.body.extra_config, { project_id: 'mi-proyecto-123', location: 'eu' })
+  assert.equal(vx.body.base_url, null, 'the gateway builds it from the location')
+  // No key: the gateways' own account on Google Cloud.
+  const ag = await call('internal/providers', 'POST', { as: B.owner,
+    body: { provider: 'anthropic-gcp', extra_config: { project_id: 'mi-proyecto-123', workspace_id: 'wrkspc_01AbCd' } } })
+  assert.equal(ag.status, 201, JSON.stringify(ag.body))
+  assert.equal(ag.body.api_key_hint, null)
+  const presets = (await call('internal/providers', 'GET', { as: B.owner })).body.presets
+  assert.equal(presets.find(p => p.id === 'vertex').google, true)
+
+  const client = await db.connect()
+  try {
+    const s = await buildSyncResponse(client, { orgId: B.id, sinceVersion: 0, syncIntervalS: 30, decrypt: decryptSecret, warn: () => {} })
+    const sent = Object.fromEntries(s.provider_configs.map(p => [p.provider, p]))
+    assert.equal(sent.vertex.api_key, key)
+    assert.deepEqual(sent.vertex.extra_config, { project_id: 'mi-proyecto-123', location: 'eu' })
+    assert.deepEqual(sent['anthropic-gcp'].extra_config, { project_id: 'mi-proyecto-123', workspace_id: 'wrkspc_01AbCd' })
+  } finally {
+    client.release()
+  }
+  // Dropping the key moves it to the gateways' account.
+  const drop = await call('internal/providers', 'PATCH', { as: B.owner, query: `?id=${vx.body.id}`, body: { api_key: '' } })
+  assert.equal(drop.status, 200, JSON.stringify(drop.body))
+  assert.equal(drop.body.api_key_hint, null)
+  for (const id of [vx.body.id, ag.body.id]) await call('internal/providers', 'DELETE', { as: B.owner, query: `?id=${id}` })
+})
+
 test('providers: edit, disable, replace the key, revoke; scoped to the organization', { skip }, async () => {
   const { body: pc } = await call('internal/providers', 'POST', { as: A.owner, body: { provider: 'mistral', api_key: 'mistral-key-0000aaaa' } })
   const q = `?id=${pc.id}`

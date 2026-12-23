@@ -646,6 +646,70 @@ test('routes: one model through two configurations of its provider; the route-on
   }
 })
 
+test('providers: Claude on Vertex AI with no key, the gateway on its Google Cloud account; a route from Anthropic to it (ADR-0032)', async () => {
+  test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
+  // In Proveedores: project and location, no key (the gateway's token
+  // comes from the metadata server, the mock here), the mock's address.
+  const label = `${RUN} Vertex`
+  await page.goto('/providers')
+  await page.getByRole('button', { name: 'Agregar proveedor' }).click()
+  const d = dialog('Agregar proveedor')
+  await d.getByLabel('Buscar proveedor').fill('vertex')
+  await d.getByRole('button').filter({ has: page.getByText('Claude en Google Cloud (Vertex AI)', { exact: true }) }).click()
+  await d.getByLabel('Nombre visible').fill(label)
+  await d.getByTestId('provider-gcp-project').fill('stratum-e2e')
+  await d.getByTestId('provider-gcp-location').fill('us-east5')
+  await expect(d.getByTestId('provider-gcp-key')).toBeVisible()
+  await d.getByLabel(/^URL base/).fill('http://127.0.0.1:8080')
+  await d.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.locator('tr').filter({ hasText: label })).toBeVisible()
+  const vx = (await api('GET', '/api/internal/providers')).body.providers.find((p) => p.display_name === label)
+  created.providerIds.push(vx.id)
+  expect(vx.extra_config).toEqual({ project_id: 'stratum-e2e', location: 'us-east5' })
+  expect(vx.api_key_hint).toBeNull()
+
+  const route = `${RUN}-claude`
+  const made = await api('POST', '/api/model-aliases', { name: route, targets: [
+    { provider: 'anthropic', model: 'claude-opus-5-6' }, { provider: 'vertex', model: 'claude-opus-5-6' }] })
+  const key = (await api('POST', '/api/agents', { name: `${RUN}-claude`, teamId: ((await api('GET', '/api/teams')).body ?? []).find((t) => t.name === TEAM).id })).body.apiKey
+  created.agentNames.push(`${RUN}-claude`)
+  const messages = (model, extra = {}) => fetch(`${GATEWAY}/v1/messages`, {
+    method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({ model, max_tokens: 16, messages: [{ role: 'user', content: 'hola' }], ...extra }),
+    signal: AbortSignal.timeout(30_000),
+  })
+  try {
+    // Straight to Vertex AI, then streamed.
+    await eventually(async () => (await messages('vertex/claude-opus-5-6')).status, 200, SYNC_MS, 'Claude on Vertex AI')
+    const streamed = await messages('vertex/claude-opus-5-6', { stream: true })
+    expect(streamed.status).toBe(200)
+    expect(await streamed.text()).toContain('message_stop')
+    // OpenAI's format: not to Vertex AI.
+    const chat = await fetch(`${GATEWAY}/v1/chat/completions`, {
+      method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'vertex/claude-opus-5-6', messages: [{ role: 'user', content: 'hola' }] }),
+    })
+    expect(chat.status).toBe(400)
+    expect((await chat.json()).error?.code ?? '').toBe('provider_format_mismatch')
+    // A route whose first model's provider (Anthropic) this organization
+    // has no key for: Claude on Vertex AI answers.
+    if (made.status === 201) {
+      const res = await messages(`stratum/${route}`)
+      expect(res.status).toBe(200)
+      expect(res.headers.get('x-stratum-routed-to')).toBe('vertex/claude-opus-5-6')
+    } else {
+      expect(made.status).toBe(400) // no Anthropic configured here: a route to it is refused
+    }
+    // Requests: the provider and the configuration that answered.
+    await eventually(async () => {
+      const rows = ((await api('GET', '/api/logs?limit=50')).body ?? []).filter((x) => x.agent_name === `${RUN}-claude` && x.status_code === 200)
+      return rows.length >= 2 && rows.every((x) => x.provider === 'vertex' && x.provider_config_id === vx.id && x.tokens_input === 12)
+    }, true, SYNC_MS, 'Requests shows Claude on Vertex AI')
+  } finally {
+    if (made.status === 201) expect((await api('DELETE', `/api/model-aliases/${route}`)).status).toBe(200)
+  }
+})
+
 test('policies: a default model, which gateways mark and send model-less requests to (H-09)', async () => {
   test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
   const route = `${RUN}-chat`

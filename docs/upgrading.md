@@ -13,6 +13,20 @@ Back up the database before you upgrade.
 
 ## From 1.3 to 1.4
 
+- **Claude on Google Cloud** (ADR-0032, no migration): two new providers,
+  `vertex` (Vertex AI, run by Google) and `anthropic-gcp` (the Claude API
+  through Google Cloud Marketplace), in Anthropic's Messages format. Their
+  credential is a service account's JSON key or none, and then gateways
+  use the service account they run as on Google Cloud (Workload Identity),
+  from the metadata server at `GCE_METADATA_HOST` or
+  `metadata.google.internal`. A route can now fall back from
+  `anthropic/claude-…` to `vertex/claude-…`. The catalog lists Claude
+  under both. Gateways before 1.4 do not know these providers and answer
+  their requests `502 provider_misconfigured`: redeploy the gateways
+  before adding one. `STRATUM_GOOGLE_CLOUD_ALLOW_HTTP=true` (console) lets
+  them have a plain-HTTP address: only for tests against a mock.
+  ([Claude on Google Cloud](console/providers-and-gateways.md#claude-on-google-cloud-adr-0032))
+
 - **A route between two configurations of one provider** (migration 077,
   additive): a route's model can name one configuration of its provider,
   so a route goes from one Azure OpenAI region or OpenAI account to

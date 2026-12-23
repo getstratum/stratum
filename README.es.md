@@ -9,7 +9,7 @@ plata, y en energía, agua y emisiones.**
 ![Consumo: costo, tokens y emisiones estimadas por equipo](docs/images/consumo.png)
 
 Stratum se ubica entre tus aplicaciones y los proveedores de LLM (OpenAI,
-Anthropic, Gemini, Mistral, Groq, Azure OpenAI, Ollama y otras APIs
+Anthropic, Gemini, Mistral, Groq, Azure OpenAI, Claude en Google Cloud, Ollama y otras APIs
 compatibles con OpenAI). Autentica a cada persona, agente y aplicación,
 aplica la política, la cuota y el presupuesto de cada equipo, evita que
 datos personales y secretos lleguen al proveedor, y reenvía la consulta con

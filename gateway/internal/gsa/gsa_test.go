@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -210,5 +211,68 @@ func TestTokensPerPersonKeptAndRenewed(t *testing.T) {
 	advance(11 * time.Second)
 	if _, err := a.Token(ctx, "ana@acme.com"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The account's own token (Claude on Google Cloud, ADR-0032): no subject in
+// the assertion, kept like a person's.
+func TestOwnTokenHasNoSubject(t *testing.T) {
+	Forget()
+	var subs []string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		parts := strings.Split(r.Form.Get("assertion"), ".")
+		b, _ := base64.RawURLEncoding.DecodeString(parts[1])
+		var c map[string]any
+		_ = json.Unmarshal(b, &c)
+		sub, has := c["sub"]
+		subs = append(subs, fmt.Sprint(has, sub))
+		io.WriteString(w, `{"access_token":"ya29.own","expires_in":3599}`)
+	}))
+	defer srv.Close()
+	old := Client
+	Client = srv.Client()
+	defer func() { Client = old }()
+	_, key := keyJSON(t, srv.URL+"/token")
+	a, err := New(key, []string{"https://www.googleapis.com/auth/cloud-platform"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if tok, err := a.OwnToken(context.Background()); err != nil || tok != "ya29.own" {
+			t.Fatalf("token %q, %v", tok, err)
+		}
+	}
+	if len(subs) != 1 || subs[0] != "false <nil>" {
+		t.Errorf("assertions %v", subs)
+	}
+}
+
+// The workload's token from the metadata server, with the header it asks for.
+func TestMetadataToken(t *testing.T) {
+	Forget()
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.Header.Get("Metadata-Flavor") != "Google" || r.URL.Path != "/computeMetadata/v1/instance/service-accounts/default/token" {
+			http.Error(w, "no", http.StatusForbidden)
+			return
+		}
+		io.WriteString(w, `{"access_token":"ya29.meta","expires_in":3599,"token_type":"Bearer"}`)
+	}))
+	defer srv.Close()
+	t.Setenv("GCE_METADATA_HOST", strings.TrimPrefix(srv.URL, "http://"))
+	for i := 0; i < 2; i++ {
+		if tok, err := MetadataToken(context.Background()); err != nil || tok != "ya29.meta" {
+			t.Fatalf("token %q, %v", tok, err)
+		}
+	}
+	if calls != 1 {
+		t.Errorf("calls %d", calls)
+	}
+	Forget()
+	t.Setenv("GCE_METADATA_HOST", "127.0.0.1:1")
+	if _, err := MetadataToken(context.Background()); err == nil || !strings.Contains(err.Error(), "metadata server") {
+		t.Errorf("no server: %v", err)
 	}
 }

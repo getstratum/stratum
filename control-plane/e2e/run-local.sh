@@ -11,7 +11,8 @@
 # policy use every model, registers a gateway and points the ollama provider
 # at the mock. Use a throwaway database.
 #
-# Ports: 3125 (console), 20128/20129 (gateway), 8080 (mock LLM), 18090 (mock
+# Ports: 3125 (console), 20128/20129 (gateway), 8080 (mock LLM, also the
+# Google Cloud metadata server for Claude on Google Cloud), 18090 (mock
 # identity provider, for signing in with SSO).
 # STRATUM_E2E_SKIP_BUILD=1 reuses the console's existing .next build;
 # STRATUM_GATEWAY_BIN / STRATUM_MOCK_LLM_BIN reuse built binaries.
@@ -67,7 +68,7 @@ fi
 # Gateways sync every 5 s instead of 30, so key changes show up quickly.
 ENCRYPTION_KEY="$(openssl rand -hex 32)"
 bg "$WORK/console.log" env DATABASE_URL="$DATABASE_URL" STRATUM_ENCRYPTION_KEY="$ENCRYPTION_KEY" \
-  STRATUM_WEBHOOK_ALLOW_HTTP=true STRATUM_WEBHOOK_ALLOW_NETWORKS=127.0.0.1/32 \
+  STRATUM_WEBHOOK_ALLOW_HTTP=true STRATUM_WEBHOOK_ALLOW_NETWORKS=127.0.0.1/32 STRATUM_GOOGLE_CLOUD_ALLOW_HTTP=true \
   STRATUM_CONSOLE_URL="$CONSOLE" SECURE_COOKIES=false STRATUM_SYNC_INTERVAL_S=5 STRATUM_MODEL_CATALOG_URL=off NEXT_TELEMETRY_DISABLED=1 \
   "$DASH/node_modules/.bin/next" start "$DASH" -p 3125
 wait_for "$CONSOLE/login" 200 "the console"
@@ -116,6 +117,7 @@ bg "$WORK/gateway.log" env STRATUM_CP_URL=http://127.0.0.1:3125 STRATUM_CP_ALLOW
   STRATUM_INSTANCE_ID="$(jq -r .id <<<"$INSTANCE")" STRATUM_SYNC_TOKEN="$(jq -r .sync_token <<<"$INSTANCE")" \
   STRATUM_SNAPSHOT_KEY="$(openssl rand -hex 32)" STRATUM_SNAPSHOT_PATH="$WORK/snapshot.bin" \
   STRATUM_LISTEN_ADDR=127.0.0.1:20128 STRATUM_ADMIN_ADDR=127.0.0.1:20129 STRATUM_USAGE_INTERVAL=2s \
+  GCE_METADATA_HOST=127.0.0.1:8080 \
   "$GW_BIN"
 wait_for "$GATEWAY/readyz" 200 "the gateway"
 

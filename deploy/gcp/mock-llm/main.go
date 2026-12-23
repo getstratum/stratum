@@ -70,6 +70,9 @@ func main() {
 	mux.HandleFunc("POST /mcp", mcp)
 	mux.HandleFunc("POST /v1/images/generations", images)
 	mux.HandleFunc("POST /v1/audio/transcriptions", transcriptions)
+	// Claude on Google Cloud and the metadata server (claude.go).
+	mux.HandleFunc("POST /v1/projects/", cfg.claudeOnGoogle)
+	mux.HandleFunc("GET /computeMetadata/v1/instance/service-accounts/default/token", metadataToken)
 
 	srv := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {

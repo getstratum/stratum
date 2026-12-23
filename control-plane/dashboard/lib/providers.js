@@ -7,6 +7,12 @@
  * (Anthropic Messages, Azure OpenAI, or OpenAI-compatible for everything
  * else) and, unless the configuration has a base URL, the address.
  *
+ * Claude on Google Cloud (ADR-0032) takes Anthropic's Messages API with a
+ * Google access token: "vertex" (Google managed, Vertex AI) and
+ * "anthropic-gcp" (Anthropic managed, claude.googleapis.com). Their
+ * credential is a service account's JSON key, or none: then gateways use
+ * the token of the workload they run as on Google Cloud.
+ *
  * Custom providers are any OpenAI-compatible endpoint (vLLM, Ollama,
  * LiteLLM, an internal service), named "custom-<name>".
  *
@@ -28,6 +34,7 @@ import { L } from './i18n.js'
 // category: lab | inference | cloud | regional | router | self (how the console groups them)
 // free:     the provider offers a free tier (as listed by the catalog; it changes)
 // docs:     where to get a key
+// google:   Claude on Google Cloud: a service account key, or none (ADR-0032)
 export const PRESETS = {
   anthropic:  { label: 'Anthropic',     protocol: 'anthropic', base: 'https://api.anthropic.com',                                models: '/v1/models?limit=1000', key: true, category: 'lab',       free: false, docs: 'https://console.anthropic.com/settings/keys' },
   openai:     { label: 'OpenAI',        protocol: 'openai',    base: 'https://api.openai.com',                                   models: '/v1/models', key: true,  category: 'lab',       free: false, docs: 'https://platform.openai.com/api-keys' },
@@ -39,6 +46,10 @@ export const PRESETS = {
   xai:        { label: 'xAI',           protocol: 'openai',    base: 'https://api.x.ai',                                         models: '/v1/models', key: true,  category: 'lab',       free: false, docs: 'https://console.x.ai' },
   together:   { label: 'Together AI',   protocol: 'openai',    base: 'https://api.together.xyz',                                 models: '/v1/models', key: true,  category: 'inference', free: false, docs: 'https://api.together.ai/settings/api-keys' },
   azure:      { label: 'Azure OpenAI',  protocol: 'azure',     base: null,                                                       models: null,         key: true,  category: 'cloud',     free: false, docs: null },
+  // The gateway builds the address from extra_config (project, location,
+  // workspace); a base URL is only for a private endpoint.
+  vertex:          { label: 'Claude en Google Cloud (Vertex AI)', protocol: 'anthropic', base: 'https://aiplatform.googleapis.com', models: null, key: false, google: true, category: 'cloud', free: false, docs: 'https://console.cloud.google.com/iam-admin/serviceaccounts' },
+  'anthropic-gcp': { label: 'Claude en Google Cloud (Anthropic)', protocol: 'anthropic', base: 'https://claude.googleapis.com',     models: null, key: false, google: true, category: 'cloud', free: false, docs: 'https://console.cloud.google.com/iam-admin/serviceaccounts' },
   ollama:     { label: 'Ollama',        protocol: 'openai',    base: null,                                                       models: null,         key: false, category: 'self',      free: false, docs: null },
 }
 
@@ -74,9 +85,11 @@ export function providerName(value) {
  * A base URL in a request, validated, or null (use the provider's default).
  * Presets talk to the public internet, so only https; Ollama and custom
  * endpoints may be internal plain-HTTP addresses (gateways call them, the
- * control plane does not).
+ * control plane does not). STRATUM_GOOGLE_CLOUD_ALLOW_HTTP=true lets Claude
+ * on Google Cloud have one too: only for tests against a mock (the
+ * end-to-end test's).
  */
-export function baseUrl(value, info) {
+export function baseUrl(value, info, env = process.env) {
   if (value == null || value === '') {
     if (!info.base) throw badRequest(L('Este proveedor necesita una URL base.'))
     // A catalog provider's address travels to gateways, which do not know it.
@@ -88,7 +101,7 @@ export function baseUrl(value, info) {
   } catch {
     throw badRequest(L('URL base inválida.'))
   }
-  const internalOk = info.custom || info.base === null
+  const internalOk = info.custom || info.base === null || (info.google && env.STRATUM_GOOGLE_CLOUD_ALLOW_HTTP === 'true')
   if (u.protocol !== 'https:' && !(internalOk && u.protocol === 'http:')) {
     throw badRequest(internalOk ? L('La URL base tiene que ser http(s).') : L('La URL base tiene que ser https.'))
   }
@@ -98,8 +111,29 @@ export function baseUrl(value, info) {
   return value.replace(/\/+$/, '')
 }
 
-/** Azure needs the API version; nothing else is accepted in extra_config. */
+const GCP_PROJECT_RE = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/
+const GCP_LOCATION_RE = /^[a-z][a-z0-9-]{0,30}[a-z0-9]$/
+const WORKSPACE_RE = /^[A-Za-z0-9_-]{1,100}$/
+
+/**
+ * Azure needs the API version; Claude on Google Cloud, the project and
+ * where (ADR-0032): Vertex AI's location ("global" by default, "us", "eu"
+ * or a region), the Anthropic-managed API's workspace. Nothing else is
+ * accepted in extra_config.
+ */
 export function extraConfig(value, provider) {
+  if (provider === 'vertex' || provider === 'anthropic-gcp') {
+    const project = typeof value?.project_id === 'string' ? value.project_id.trim() : ''
+    if (!GCP_PROJECT_RE.test(project)) throw badRequest(L('Falta el ID del proyecto de Google Cloud (por ejemplo, mi-proyecto-123).'))
+    if (provider === 'vertex') {
+      const location = typeof value?.location === 'string' && value.location.trim() ? value.location.trim() : 'global'
+      if (!GCP_LOCATION_RE.test(location)) throw badRequest(L('Ubicación inválida: global, us, eu o una región como us-east5.'))
+      return { project_id: project, location }
+    }
+    const ws = typeof value?.workspace_id === 'string' ? value.workspace_id.trim() : ''
+    if (!WORKSPACE_RE.test(ws)) throw badRequest(L('Falta el ID del workspace de Claude (wrkspc_…), que está en la Claude Console.'))
+    return { project_id: project, workspace_id: ws }
+  }
   if (provider !== 'azure') return {}
   const v = value?.api_version
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}(-preview)?$/.test(v)) {

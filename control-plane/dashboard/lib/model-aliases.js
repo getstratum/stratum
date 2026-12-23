@@ -31,8 +31,8 @@ const PROVIDER_RE = /^[a-z0-9][a-z0-9-]{0,49}$/
 const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/
 const CONFIG_RE = /^[A-Za-z0-9_-]{1,100}$/
 
-/** The API format a provider takes: gateways send Anthropic's to Anthropic only. */
-export const formatOf = (provider) => (provider === 'anthropic' ? 'anthropic' : 'openai')
+/** The API format a provider takes: gateways send Anthropic's to Anthropic (and Claude on Google Cloud) only. */
+export const formatOf = (provider) => (['anthropic', 'vertex', 'anthropic-gcp'].includes(provider) ? 'anthropic' : 'openai')
 
 export function parseName(value) {
   const name = typeof value === 'string' ? value.trim().toLowerCase() : ''

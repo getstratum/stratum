@@ -10,6 +10,51 @@ import { L, tr, intlLocale, M } from '../../lib/i18n.js'
 
 const API = '/api/internal/providers'
 
+// ── Claude on Google Cloud (ADR-0032) ──────────────────────────────────────
+const GOOGLE = new Set(['vertex', 'anthropic-gcp'])
+
+/** extra_config of Claude on Google Cloud, from the form. */
+function googleExtra(kind, form) {
+  return kind === 'vertex'
+    ? { project_id: form.projectId.trim(), location: form.location.trim() || 'global' }
+    : { project_id: form.projectId.trim(), workspace_id: form.workspaceId.trim() }
+}
+
+/** The project and where: Vertex AI's location, or the Claude workspace. */
+function GoogleFields({ kind, form, set }) {
+  return (
+    <>
+      <Field label={L('Proyecto de Google Cloud')} hint={L('El ID del proyecto, no su nombre.')}>
+        <Input value={form.projectId} onChange={e => set('projectId', e.target.value)} placeholder="mi-proyecto-123" data-testid="provider-gcp-project" />
+      </Field>
+      {kind === 'vertex' ? (
+        <Field label={L('Ubicación')} hint={L('global (recomendada), us o eu para que los datos queden en esa zona, o una región como us-east5. Los modelos más nuevos están solo en global, us y eu.')}>
+          <Input value={form.location} onChange={e => set('location', e.target.value)} placeholder="global" data-testid="provider-gcp-location" />
+        </Field>
+      ) : (
+        <Field label={L('Workspace de Claude')} hint={L('Su ID (wrkspc_…), en la Claude Console que se abre desde Google Cloud.')}>
+          <Input value={form.workspaceId} onChange={e => set('workspaceId', e.target.value)} placeholder="wrkspc_01…" data-testid="provider-gcp-workspace" />
+        </Field>
+      )}
+    </>
+  )
+}
+
+/** The service account's key, or none: the gateway's own on Google Cloud. */
+function GoogleKey({ kind, value, onChange, label, current }) {
+  const role = kind === 'vertex' ? 'Agent Platform User (roles/aiplatform.user)' : 'Claude User (roles/claude.user)'
+  const hint = current
+    ? L('Actual: {api_key_hint}. Vacío = no cambia. El JSON de una cuenta de servicio con el rol {role}.', { api_key_hint: current, role })
+    : L('El JSON de una cuenta de servicio con el rol {role}. Vacío: los gateways usan la cuenta de servicio con la que corren en Google Cloud (Workload Identity), sin claves.', { role })
+  return (
+    <Field label={label} hint={hint}>
+      <textarea value={value} onChange={e => onChange(e.target.value)} rows={4} spellCheck={false} autoComplete="off"
+                data-testid="provider-gcp-key" aria-label={label}
+                className="w-full bg-card border border-border rounded-md px-3 py-2 text-xs font-mono text-strong focus:outline-none focus:ring-2 focus:ring-accent-text" />
+    </Field>
+  )
+}
+
 async function send(url, method, body) {
   const res = await fetch(url, {
     method, headers: { 'Content-Type': 'application/json' },
@@ -104,7 +149,8 @@ function ProviderPicker({ presets, value, onChange }) {
 
 // ── Add (or replace) a provider ─────────────────────────────────────────────
 function AddModal({ presets, existing, groups, onClose, onSaved }) {
-  const [form, setForm] = useState({ kind: 'anthropic', customName: '', displayName: '', baseUrl: '', apiVersion: '', apiKey: '' })
+  const [form, setForm] = useState({ kind: 'anthropic', customName: '', displayName: '', baseUrl: '', apiVersion: '', apiKey: '',
+    projectId: '', location: 'global', workspaceId: '' })
   // With gateway groups (ADR-0030), a provider may have another
   // configuration, for other groups; null: every group.
   const [where, setWhere] = useState(null)
@@ -134,6 +180,7 @@ function AddModal({ presets, existing, groups, onClose, onSaved }) {
       base_url: form.baseUrl || undefined,
       api_key: form.apiKey || undefined,
       ...(form.kind === 'azure' ? { extra_config: { api_version: form.apiVersion } } : {}),
+      ...(GOOGLE.has(form.kind) ? { extra_config: googleExtra(form.kind, form) } : {}),
       ...(canAdd ? { gateway_groups: where } : {}),
       ...(adding ? { add: true } : {}),
       ...(onlyRoutes ? { routes_only: true } : {}),
@@ -164,8 +211,15 @@ function AddModal({ presets, existing, groups, onClose, onSaved }) {
           <div className="text-xs text-muted space-y-1">
             {preset.docs && (
               <p>
-                <a href={preset.docs} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">{L('Conseguir una API key de {label} ↗', { label: preset.label })}</a>
+                <a href={preset.docs} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">
+                  {preset.google ? L('Cuentas de servicio en Google Cloud ↗') : L('Conseguir una API key de {label} ↗', { label: preset.label })}
+                </a>
               </p>
+            )}
+            {preset.google && (
+              <p>{form.kind === 'vertex'
+                ? L('Claude en Vertex AI lo opera Google: sirve como respaldo si falla la API de Anthropic, y puede dejar los datos en EE. UU. o la UE. Solo atiende pedidos en formato de Anthropic (Messages).')
+                : L('La API de Claude que opera Anthropic, facturada por Google Cloud Marketplace. Solo atiende pedidos en formato de Anthropic (Messages).')}</p>
             )}
             {preset.category === 'router' && (
               <p className="text-warn bg-warn-light rounded-lg px-3 py-2">
@@ -186,7 +240,9 @@ function AddModal({ presets, existing, groups, onClose, onSaved }) {
           label={needsUrl ? L('URL base') : L('URL base (opcional)')}
           hint={needsUrl
             ? L('La resuelven los gateways, no la consola: puede ser una dirección interna de tu red.')
-            : L('Por defecto {v1}. Cámbiala solo para pasar por un proxy corporativo.', { v1: preset?.base })}
+            : preset?.google
+              ? L('Por defecto, la de Google para la ubicación. Cámbiala solo para un endpoint privado (Private Service Connect).')
+              : L('Por defecto {v1}. Cámbiala solo para pasar por un proxy corporativo.', { v1: preset?.base })}
         >
           <Input value={form.baseUrl} onChange={e => set('baseUrl', e.target.value)} placeholder={needsUrl ? 'http://vllm.interno:8000' : preset?.base} />
         </Field>
@@ -195,9 +251,14 @@ function AddModal({ presets, existing, groups, onClose, onSaved }) {
             <Input value={form.apiVersion} onChange={e => set('apiVersion', e.target.value)} placeholder="2024-10-21" />
           </Field>
         )}
-        <Field label={preset?.keyRequired === false || custom ? L('API key (opcional)') : L('API key')} hint={L('Se guarda cifrada. Después solo vas a ver sus últimos 4 caracteres.')}>
-          <Input type="password" autoComplete="off" value={form.apiKey} onChange={e => set('apiKey', e.target.value)} />
-        </Field>
+        {GOOGLE.has(form.kind) && <GoogleFields kind={form.kind} form={form} set={set} />}
+        {GOOGLE.has(form.kind) ? (
+          <GoogleKey kind={form.kind} value={form.apiKey} onChange={v => set('apiKey', v)} label={L('Clave de la cuenta de servicio (opcional)')} />
+        ) : (
+          <Field label={preset?.keyRequired === false || custom ? L('API key (opcional)') : L('API key')} hint={L('Se guarda cifrada. Después solo vas a ver sus últimos 4 caracteres.')}>
+            <Input type="password" autoComplete="off" value={form.apiKey} onChange={e => set('apiKey', e.target.value)} />
+          </Field>
+        )}
 
         {already.length > 0 && (
           <div className="space-y-1.5 text-sm text-default">
@@ -250,7 +311,10 @@ function EditModal({ provider, groups, onClose, onSaved }) {
     apiVersion: provider.extra_config?.api_version ?? '', apiKey: '',
     zdr: !!provider.zdr, noTraining: !!provider.no_training, note: provider.data_terms_note ?? '',
     routesOnly: !!provider.routes_only,
+    projectId: provider.extra_config?.project_id ?? '', location: provider.extra_config?.location ?? 'global',
+    workspaceId: provider.extra_config?.workspace_id ?? '', dropKey: false,
   })
+  const google = GOOGLE.has(provider.provider)
   const [error, setError]   = useState('')
   const [saving, setSaving] = useState(false)
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
@@ -261,6 +325,11 @@ function EditModal({ provider, groups, onClose, onSaved }) {
     if (form.baseUrl !== (provider.base_url ?? '')) body.base_url = form.baseUrl || null
     if (provider.provider === 'azure' && form.apiVersion !== (provider.extra_config?.api_version ?? '')) {
       body.extra_config = { api_version: form.apiVersion }
+    }
+    if (google) {
+      const extra = googleExtra(provider.provider, form)
+      if (Object.entries(extra).some(([k, v]) => v !== (provider.extra_config?.[k] ?? (k === 'location' ? 'global' : '')))) body.extra_config = extra
+      if (form.dropKey) body.api_key = '' // the gateways' own account from now on
     }
     if (form.apiKey) body.api_key = form.apiKey
     if (form.zdr !== !!provider.zdr) body.zdr = form.zdr
@@ -290,6 +359,7 @@ function EditModal({ provider, groups, onClose, onSaved }) {
             <Input value={form.apiVersion} onChange={e => set('apiVersion', e.target.value)} />
           </Field>
         )}
+        {google && <GoogleFields kind={provider.provider} form={form} set={set} />}
         <GatewayGroupsPicker groups={groups} value={where} onChange={setWhere} />
         <label className="flex items-start gap-2.5 text-sm text-default">
           <input type="checkbox" className="accent-accent-text mt-0.5" checked={form.routesOnly} data-testid="provider-routes-only"
@@ -327,9 +397,22 @@ function EditModal({ provider, groups, onClose, onSaved }) {
             <p className="text-xs text-muted">{L('Última vez: {by} · {at}', { by: provider.data_terms_updated_by, at: fmtDate(provider.data_terms_updated_at) })}</p>
           )}
         </fieldset>
-        <Field label={L('Reemplazar la API key')} hint={provider.api_key_hint ? L('Actual: {api_key_hint}. Vacío = no cambia.', { api_key_hint: provider.api_key_hint }) : L('Vacío = no cambia.')}>
-          <Input type="password" autoComplete="off" value={form.apiKey} onChange={e => set('apiKey', e.target.value)} />
-        </Field>
+        {google ? (
+          <>
+            <GoogleKey kind={provider.provider} value={form.apiKey} onChange={v => set('apiKey', v)} label={L('Reemplazar la clave de la cuenta de servicio')}
+                       current={provider.api_key_hint} />
+            {provider.api_key_hint && (
+              <label className="flex items-center gap-2 text-sm text-default">
+                <input type="checkbox" checked={form.dropKey} onChange={e => set('dropKey', e.target.checked)} disabled={!!form.apiKey} />
+                {L('Quitar la clave y usar la cuenta de servicio de los gateways')}
+              </label>
+            )}
+          </>
+        ) : (
+          <Field label={L('Reemplazar la API key')} hint={provider.api_key_hint ? L('Actual: {api_key_hint}. Vacío = no cambia.', { api_key_hint: provider.api_key_hint }) : L('Vacío = no cambia.')}>
+            <Input type="password" autoComplete="off" value={form.apiKey} onChange={e => set('apiKey', e.target.value)} />
+          </Field>
+        )}
         {error && <p className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <Btn variant="secondary" onClick={onClose}>{L('Cancelar')}</Btn>

@@ -78,6 +78,46 @@ organization has a single provider.
 
 Roles: Owner and Admin manage providers; Auditor reads them.
 
+### Claude on Google Cloud (ADR-0032)
+
+From 1.4, two providers serve Claude through Google Cloud, both in
+Anthropic's format (Messages):
+
+- **Claude en Google Cloud (Vertex AI)**, `vertex/<model>`: Google runs
+  it. It is the fallback for Claude when Anthropic's API fails, in a
+  route such as `anthropic/claude-opus-5-6` → `vertex/claude-opus-5-6`.
+  **Ubicación**: `global` (recommended), `us` or `eu` to keep the data in
+  that area, or a region such as `us-east5` (only Claude Sonnet 4.6 and
+  earlier). Models before Claude 4.6 are named with `@` before the date,
+  `claude-haiku-4-5@20251001`.
+- **Claude en Google Cloud (Anthropic)**, `anthropic-gcp/<model>`: the
+  Claude API that Anthropic runs, billed through Google Cloud Marketplace.
+  It needs the **workspace** ID (`wrkspc_…`) from the Claude Console that
+  opens from Google Cloud.
+
+Both need the **Google Cloud project** ID. The credential is a service
+account's JSON key with the role Agent Platform User
+(`roles/aiplatform.user`) for Vertex AI, or Claude User
+(`roles/claude.user`) for the other; Proveedores shows the account's email,
+never the key. **With no key**, gateways use the service account they run
+as on Google Cloud (GKE Workload Identity, Cloud Run, Compute Engine), from
+the metadata server: give that account the role, and nothing secret is
+stored. *Editar* → *Quitar la clave* switches a configuration to it.
+
+- They take only Messages requests: `/v1/chat/completions` to them is
+  `400 provider_format_mismatch`, and a route leaves them out of such a
+  request. Vertex AI takes `/v1/messages` and `/v1/messages/count_tokens`.
+- A gateway that cannot get a token sends nothing: `502
+  provider_credential_failed`, the reason in its log (`no credential for
+  the provider`). In a route, the next model answers.
+- What Vertex AI does not offer (the Files API, URL sources, Batches,
+  some server-side tools) fails there, with Google's error.
+- Prices: the catalog's are Anthropic's list, the global endpoint's.
+  Vertex AI's `us`, `eu` and regional endpoints cost about 10 % more for
+  Claude 4.5 and later: set your price in Modelos.
+- The base URL is only for a private endpoint (Private Service Connect);
+  by default the gateway builds Google's from the location.
+
 ### Prompt cache
 
 Gateways from 1.4 ask the provider to cache the prompt when a request
@@ -85,7 +125,7 @@ does not ask for it itself (`STRATUM_PROMPT_CACHE`, on by default): agents
 and chats resend their instructions, tools and history on every turn,
 and a cached prefix is billed at about a tenth of the input price.
 
-- **Anthropic** (Messages API): the top-level `cache_control`, Anthropic's
+- **Anthropic and Claude on Google Cloud** (Messages API): the top-level `cache_control`, Anthropic's
   automatic caching, which keeps the breakpoint on the conversation's last
   block as it grows. Only when the request has no `cache_control` of its
   own: an application that places its breakpoints keeps them. Writing to

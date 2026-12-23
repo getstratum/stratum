@@ -18,6 +18,10 @@ import { L } from '../../lib/i18n.js'
 
 const MAX = 4
 const keyOf = (t) => `${t.provider}/${t.model}`
+// Messages goes to these; OpenAI's format to all but Claude on Google
+// Cloud, which has no OpenAI-compatible endpoint (ADR-0032).
+const MESSAGES = new Set(['anthropic', 'vertex', 'anthropic-gcp'])
+const GOOGLE_CLOUD = new Set(['vertex', 'anthropic-gcp'])
 const targetKey = (t) => `${keyOf(t)}@${t.config ?? ''}`
 const TYPED_RE = /^[a-z0-9][a-z0-9-]*\/.+/
 
@@ -181,8 +185,11 @@ function AliasModal({ alias, options, configs, onClose, onSaved }) {
             </>
           )}
           <p className="text-xs text-subtle">{L('Cada pedido va al primer modelo que la política del equipo permite. Si su proveedor falla o está pausado, el gateway prueba el siguiente, antes de enviarle nada a la aplicación. Hasta {MAX} modelos, del mismo tipo. Un modelo puede estar una vez por cada configuración de su proveedor (por ejemplo, dos regiones de Azure).', { MAX })}</p>
-          {targets.some(t => t.provider === 'anthropic') && targets.some(t => t.provider !== 'anthropic') && (
+          {targets.some(t => MESSAGES.has(t.provider)) && targets.some(t => !MESSAGES.has(t.provider)) && (
             <p className="text-xs text-muted" data-testid="alias-formats">{L('Los pedidos en formato de OpenAI usan todos los modelos de la ruta. Los pedidos en formato de Anthropic (Messages, como los de Claude Code) usan solo los de Anthropic: los gateways no traducen entre formatos.')}</p>
+          )}
+          {targets.some(t => GOOGLE_CLOUD.has(t.provider)) && (
+            <p className="text-xs text-muted" data-testid="alias-google-cloud">{L('Claude en Google Cloud solo atiende pedidos en formato de Anthropic (Messages): los pedidos en formato de OpenAI lo saltean.')}</p>
           )}
         </div>
 

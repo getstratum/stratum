@@ -30,6 +30,7 @@ import { route, readJson, json, badRequest, notFound, conflict, HttpError } from
 import { audit } from '@/lib/audit'
 import { encryptSecret, secretHint } from '@/lib/secrets'
 import { describe, providerName, baseUrl, extraConfig, testable, PROVIDERS } from '@/lib/providers'
+import { googleKey } from '@/lib/mcp'
 import { randomBytes } from 'crypto'
 import { syncIntervalS } from '@/lib/sync-interval'
 import { readGroupList, checkProviderGroups } from '@/lib/gateway-groups'
@@ -56,8 +57,15 @@ function credential(value, info, { required }) {
     if (required && info.key) throw badRequest(L('La API key es obligatoria para este proveedor.'))
     return null
   }
+  // Claude on Google Cloud: a service account's JSON key (ADR-0032).
+  if (info.google) return googleKey(value).json
   if (typeof value !== 'string' || value.trim().length > 4096) throw badRequest(L('API key inválida.'))
   return value.trim()
+}
+
+/** What the list shows of a credential: a service account's email, or the key's end. */
+function hintOf(key, info) {
+  return key && info.google ? googleKey(key).clientEmail : secretHint(key)
 }
 
 function displayName(value, fallback) {
@@ -119,7 +127,7 @@ export const GET = route('providers.read', async (req, { session, db }) => {
     // How long a change takes to reach gateways, at most.
     sync_interval_s: syncIntervalS(),
     presets: Object.entries(PROVIDERS).map(([id, p]) => ({
-      id, label: p.label, protocol: p.protocol, base: p.base, keyRequired: p.key,
+      id, label: p.label, protocol: p.protocol, base: p.base, keyRequired: p.key, google: !!p.google,
       category: p.category, free: p.free, docs: p.docs, testable: testable(id),
     })),
   })
@@ -168,7 +176,7 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
           WHERE id = $1 AND org_id = $2
           RETURNING ${COLUMNS}`,
         [existing[0].id, session.orgId, values.display_name, encrypt(key ?? ''), values.base_url,
-         JSON.stringify(values.extra_config), secretHint(key), session.email, where, onlyRoutes]))
+         JSON.stringify(values.extra_config), hintOf(key, info), session.email, where, onlyRoutes]))
     } else {
       ;({ rows: [row] } = await db.query(
         `INSERT INTO provider_configs
@@ -177,7 +185,7 @@ export const POST = route('providers.manage', async (req, { session, db }) => {
          VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, now(), $10::uuid[], $11)
          RETURNING ${COLUMNS}`,
         [`pc_${randomBytes(16).toString('hex')}`, session.orgId, provider, values.display_name, encrypt(key ?? ''),
-         values.base_url, JSON.stringify(values.extra_config), secretHint(key), session.email, where, onlyRoutes]))
+         values.base_url, JSON.stringify(values.extra_config), hintOf(key, info), session.email, where, onlyRoutes]))
     }
   } catch (err) {
     if (err.code === '23505') throw conflict(L('Otra persona acaba de configurar este proveedor. Recarga la página.'))
@@ -253,7 +261,7 @@ export const PATCH = route('providers.manage', async (req, { session, db }) => {
   if (body.api_key !== undefined) {
     const key = credential(body.api_key, info, { required: true })
     set('api_key_encrypted', encrypt(key ?? ''), 'credential')
-    set('api_key_hint', secretHint(key))
+    set('api_key_hint', hintOf(key, info))
     set('key_updated_by', session.email)
     fields.push('key_updated_at = now()')
   }

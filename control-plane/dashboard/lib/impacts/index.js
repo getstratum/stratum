@@ -20,9 +20,10 @@ import mixData from './data/electricity_mixes.json' with { type: 'json' }
 export const METHOD = `ecologits-${VERSION}`
 
 // Stratum's provider IDs → EcoLogits'. Azure OpenAI serves OpenAI's models,
-// so it takes OpenAI's figures. A router names the lab in the model ID.
+// so it takes OpenAI's figures, and Claude on Google Cloud Anthropic's. A
+// router names the lab in the model ID.
 const PROVIDER_MAP = {
-  openai: 'openai', azure: 'openai', anthropic: 'anthropic', gemini: 'google_genai',
+  openai: 'openai', azure: 'openai', anthropic: 'anthropic', vertex: 'anthropic', 'anthropic-gcp': 'anthropic', gemini: 'google_genai',
   mistral: 'mistralai', cohere: 'cohere',
 }
 const LAB_PREFIX = {

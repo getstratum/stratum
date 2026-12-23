@@ -85,7 +85,8 @@ func aliasRoutes(snap *snapshot.Snapshot, pol snapshot.Policy, polFound bool, na
 	}
 	for _, t := range targets {
 		kind := provider.KindOf(t.Provider)
-		if anthropicFormat && kind != provider.KindAnthropic {
+		// Claude on Google Cloud takes Messages only (ADR-0032).
+		if anthropicFormat && kind != provider.KindAnthropic || !anthropicFormat && provider.MessagesOnly(t.Provider) {
 			note(&policy.Violation{Status: http.StatusBadRequest, Code: "alias_format_mismatch",
 				Message: "model alias " + strconv.Quote(name) + " goes to models that take a different API format than this request"})
 			continue
@@ -183,6 +184,8 @@ func (h *Handler) prepare(w http.ResponseWriter, rec *record, body map[string]an
 	if h.PromptCache {
 		notePromptCache(w, rec, askPromptCache(body, rec.raw, rt, rec))
 	}
+	// Vertex AI: the model in the URL, anthropic_version in the body.
+	provider.Adapt(rt.slug, rt.path, body)
 	final, err := encodeBody(body)
 	if err != nil {
 		return &policy.Violation{Status: http.StatusInternalServerError, Code: "internal", Message: "could not encode request"}
@@ -246,7 +249,17 @@ func (h *Handler) prepareForm(rec *record, rt *route, pol snapshot.Policy, polFo
 // never there), and nothing was generated.
 func fallsOver(res *http.Response, err error) bool {
 	if err != nil {
-		var paused *breakerOpenError
+		var (
+			paused  *breakerOpenError
+			noCred  *provider.CredentialError
+			badPath *provider.PathError
+		)
+		// No credential, or a config that lacks its address: nothing was
+		// sent, and the next model may have what this one lacks. A request
+		// this provider does not take is the client's, not the provider's.
+		if errors.As(err, &noCred) || errors.As(err, &badPath) && badPath.Code == "provider_misconfigured" {
+			return true
+		}
 		return errors.As(err, &paused) || (!errors.Is(err, context.Canceled) && notSent(err))
 	}
 	switch res.StatusCode {
