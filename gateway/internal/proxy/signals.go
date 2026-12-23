@@ -22,18 +22,43 @@ import (
 //
 // A direct request to a provider is not affected: it has nowhere else to go.
 
-// applySignals reorders routes by the signals in force at now. ongoing says
-// whether the request continues a conversation; it is asked only when a
-// target is to avoid. moved reports a change of order; by names the
-// signals that made it, for the log.
-func applySignals(snap *snapshot.Snapshot, routes []route, now time.Time, ongoing func() bool) (next []route, moved bool, by []string) {
-	if !snap.HasSignals() {
+// signalLookup is the signal in force for a target at now: the
+// organization's (synced) or this gateway's by latency, unless the
+// organization turned that off; "out" over "avoid". nil when there is none
+// anywhere, so a request without signals looks at nothing.
+func (h *Handler) signalLookup(snap *snapshot.Snapshot, now time.Time) func(config, model string) (snapshot.Signal, bool) {
+	own := h.Latency != nil && !snap.LatencySignalsOff() && h.Latency.Active(now)
+	if !snap.HasSignals() && !own {
+		return nil
+	}
+	return func(config, model string) (snapshot.Signal, bool) {
+		a, okA := snap.SignalFor(config, model, now)
+		if !own {
+			return a, okA
+		}
+		b, okB := h.Latency.SignalFor(config, model, now)
+		switch {
+		case !okB:
+			return a, okA
+		case !okA, b.State == snapshot.SignalOut && a.State != snapshot.SignalOut:
+			return b, true
+		}
+		return a, true
+	}
+}
+
+// applySignals reorders routes by the signals lookup finds (nil: none).
+// ongoing says whether the request continues a conversation; it is asked
+// only when a target is to avoid. moved reports a change of order; by
+// names the signals that made it, for the log.
+func applySignals(lookup func(config, model string) (snapshot.Signal, bool), routes []route, ongoing func() bool) (next []route, moved bool, by []string) {
+	if lookup == nil {
 		return routes, false, nil
 	}
 	states := make([]string, len(routes))
 	any := false
 	for i, rt := range routes {
-		if sig, ok := snap.SignalFor(rt.prov.ID, rt.model, now); ok {
+		if sig, ok := lookup(rt.prov.ID, rt.model); ok {
 			states[i] = sig.State
 			by = append(by, sig.ID)
 			any = true

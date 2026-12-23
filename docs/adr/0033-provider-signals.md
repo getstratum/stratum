@@ -44,6 +44,26 @@ that predicts a provider will break its SLA.
 6. **What it leaves:** the label `routed_signal` on requests whose order a
    signal changed, `X-Stratum-Routed-To` as for any route, and a log line
    naming the signals.
+7. **The gateway's own signal, by latency** (migration 079). Each replica
+   measures, per target (config and model), the time from sending a
+   request to the provider's response headers, for answers that succeeded,
+   in per-minute histograms of the last hour. A target whose p95 over the
+   last 5 minutes (20 answers or more) is more than twice its p95 over the
+   55 minutes before (20 or more too), and at least 3 s above it, is to
+   `avoid` for 10 minutes, renewed while it stays slow. It is compared only
+   with itself: a whole answer takes as long as it writes, a stream as long
+   as it takes to start.
+   - Each replica judges its own traffic: its signals are not shared nor
+     synced back. It reports the ones in force with each sync
+     (`X-Stratum-Signals`), and the console keeps them with the
+     organization's (`source = 'latency'`, which replica, why, until when).
+     They are not ended from the console; they end at their time.
+   - On by default; an organization turns it off in Proveedores
+     (`organizations.latency_signals`, sent to gateways as
+     `organization.latency_signals: false`), and a gateway with
+     `STRATUM_PROVIDER_SIGNALS=false` (chart `gateway.providerSignals`).
+   - Only `avoid`: a slow target is not a failing one. Failing is the
+     breaker's (ADR-0010).
 
 ## Considered
 
@@ -58,9 +78,11 @@ that predicts a provider will break its SLA.
 
 - An incident handled in the console reaches gateways in one sync
   interval at most, and ends by itself.
-- Next: the gateway's own signal by latency (each replica, from its
-  traffic), with an organization switch, and an outside source with an open
-  contract. Both use the same states and the same reordering.
+- Next: an outside source (a status page, an SLA predictor) with an open
+  contract, on the same states and the same reordering.
+- The signal by latency measures what each replica sees: with little
+  traffic per replica it waits for 20 answers in 5 minutes before saying
+  anything.
 
 ## ISO/IEC 42001
 

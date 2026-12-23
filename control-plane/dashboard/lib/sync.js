@@ -72,7 +72,7 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
     // The organization's state, with every sync (not versioned): gateways
     // from 1.0 refuse everything of a suspended one, and enforce the plan's
     // tokens and spend per month for every team together (ADR-0020).
-    ;[org] = await q('SELECT status, limits FROM organizations WHERE id = $1', [orgId])
+    ;[org] = await q('SELECT status, limits, latency_signals FROM organizations WHERE id = $1', [orgId])
 
     // A group other than General: the teams of its agents, and whether one
     // of them delegates (then it needs the people directory).
@@ -280,11 +280,13 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
     `, [orgId])
 
     // Provider signals in force (migration 078, ADR-0033): every sync, the
-    // whole list; gateways drop each one at its end themselves.
+    // whole list; gateways drop each one at its end themselves. Not the
+    // gateways' own by latency (migration 079): each replica judges its
+    // own traffic.
     signals = await q(`
       SELECT id::text AS id, provider_config_id AS config, model, state, until, reason, source
         FROM provider_signals
-       WHERE org_id = $1 AND ended_at IS NULL AND until > now()
+       WHERE org_id = $1 AND ended_at IS NULL AND until > now() AND source = 'manual'
        ORDER BY until DESC LIMIT 500
     `, [orgId])
 
@@ -458,6 +460,8 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
       status: org?.status === 'suspended' ? 'suspended' : 'active',
       ...(org?.limits?.monthly_tokens != null ? { monthly_token_quota: num(org.limits.monthly_tokens) } : {}),
       ...(org?.limits?.monthly_budget_usd != null ? { monthly_budget_usd: num(org.limits.monthly_budget_usd) } : {}),
+      // The gateways' own signal by latency (migration 079): sent only off.
+      ...(org?.latency_signals === false ? { latency_signals: false } : {}),
     },
     month_usage: {
       month: usageMonth,

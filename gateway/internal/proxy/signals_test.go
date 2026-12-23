@@ -105,3 +105,7 @@ func TestOngoingConversation(t *testing.T) {
 		}
 	}
 }
+
+type snapshotOrg = snapshot.WireOrganization
+
+func storeState(e *env, st *snapshot.State) { e.h.Holder.Store(st, snapshot.Build(st, time.Now())) }

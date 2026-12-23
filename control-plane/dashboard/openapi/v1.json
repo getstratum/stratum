@@ -10563,7 +10563,11 @@
             "type": "string"
           },
           "source": {
-            "type": "string"
+            "enum": [
+              "manual",
+              "latency"
+            ],
+            "description": "manual: set in the console; latency: a gateway's own (migration 079), which only that replica applies."
           },
           "starts_at": {
             "type": "string",
@@ -10594,6 +10598,13 @@
           },
           "active": {
             "type": "boolean"
+          },
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a signal by latency, the gateway replica that set it."
           }
         },
         "required": [

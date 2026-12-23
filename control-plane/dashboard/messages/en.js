@@ -2388,4 +2388,8 @@ export default {
   "«Hasta» tiene que ser una fecha de los próximos 30 días.": "“Until” has to be a date in the next 30 days.",
   "No existe esa configuración de proveedor.": "That provider configuration does not exist.",
   "Ya hay {n} señales activas: termina alguna primero.": "There are already {n} signals in force: end one first.",
+  "latency_signals tiene que ser true o false.": "latency_signals has to be true or false.",
+  "por latencia, gateway {host}": "by latency, gateway {host}",
+  "Señal automática por latencia": "Automatic signal by latency",
+  "Cada gateway pone al final de sus rutas, por 10 minutos, un modelo que en los últimos 5 minutos tarda más del doble que en la hora anterior, y al menos 3 segundos más.": "Each gateway puts at the end of its routes, for 10 minutes, a model that in the last 5 minutes takes more than twice as long as in the hour before, and at least 3 seconds more.",
 }

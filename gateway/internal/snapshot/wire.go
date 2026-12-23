@@ -113,6 +113,9 @@ type WireOrganization struct {
 	// each team's (nil: none). Absent from control planes before 1.0.
 	MonthlyTokenQuota *Int64   `json:"monthly_token_quota,omitempty"`
 	MonthlyBudgetUSD  *Float64 `json:"monthly_budget_usd,omitempty"`
+	// LatencySignals false: the organization turned off the gateway's own
+	// signal by latency (ADR-0033). Absent: on. From 1.4.
+	LatencySignals *bool `json:"latency_signals,omitempty"`
 }
 
 // WireAlias is a model alias: a name and its targets, in order.

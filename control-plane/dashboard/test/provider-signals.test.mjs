@@ -14,7 +14,7 @@ const { NextRequest } = await import('next/server.js')
 const pg = (await import('pg')).default
 const { hashPassword } = await import('../lib/password.js')
 const { closeDb } = await import('../lib/db.js')
-const { parseSignal } = await import('../lib/provider-signals.js')
+const { parseSignal, parseReported, recordReported } = await import('../lib/provider-signals.js')
 const { buildSyncResponse } = await import('../lib/sync.js')
 
 process.env.STRATUM_ENCRYPTION_KEY ??= 'cd'.repeat(32)
@@ -138,4 +138,60 @@ test('signals: set, synced while in force, ended early, kept as the record; scop
   const audit = await sql(`SELECT action, details FROM audit_log WHERE org_id = $1 AND action LIKE 'provider_signal.%' ORDER BY id`, [A.id])
   assert.deepEqual(audit.map(a => a.action), ['provider_signal.create', 'provider_signal.create', 'provider_signal.end'])
   assert.equal(audit[0].details.reason, 'Incidente de OpenAI')
+})
+
+test('a gateway reports its own signals: only what reads as one', () => {
+  const now = new Date('2026-12-23T12:00:00Z')
+  const until = Math.floor(now.getTime() / 1000) + 600
+  const r = parseReported(`host=gw-1;s=lat-0a1b2c3d-1|pc_x|gpt-4o|avoid|${until}|p95 9000 ms;s=lat-0a1b2c3d-2|pc_y||avoid|${until}|`, now)
+  assert.equal(r.host, 'gw-1')
+  assert.deepEqual(r.signals.map(x => [x.id, x.config, x.model, x.reason]), [['lat-0a1b2c3d-1', 'pc_x', 'gpt-4o', 'p95 9000 ms'], ['lat-0a1b2c3d-2', 'pc_y', null, 'latency']])
+  for (const bad of [
+    `s=x-1|pc_x|m|avoid|${until}|r`, `s=lat-0a1b2c3d-1|pc x|m|avoid|${until}|r`, `s=lat-0a1b2c3d-1|pc_x|m|out|${until}|r`,
+    `s=lat-0a1b2c3d-1|pc_x|m|avoid|${until - 3600}|r`, `s=lat-0a1b2c3d-1|pc_x|m|avoid|${until + 3 * 3600}|r`, 'host=a b', '',
+  ]) assert.deepEqual(parseReported(bad, now).signals, [], bad)
+  assert.deepEqual(parseReported('x'.repeat(9000), now), { host: null, signals: [] })
+})
+
+test('signals by latency: kept as the record, never synced back; the organization turns them off', { skip }, async () => {
+  const oa = `pc_openai_${A.id.slice(0, 8)}`
+  const inst = { id: `dp_${A.id}`, org_id: A.id }
+  await sql(`INSERT INTO data_plane_instances (id, org_id, name, sync_token_hash) VALUES ($1, $2, 'gw', $1) ON CONFLICT DO NOTHING`, [inst.id, A.id])
+  const until = Math.floor(Date.now() / 1000) + 600
+  await recordReported(db, inst, `host=gw-1;s=lat-0a1b2c3d-1|${oa}|gpt-4o|avoid|${until}|p95 9000 ms`)
+  // Seen again: one row, the later end. Another organization's config: nothing.
+  await recordReported(db, inst, `host=gw-1;s=lat-0a1b2c3d-1|${oa}|gpt-4o|avoid|${until + 300}|p95 9500 ms;s=lat-0a1b2c3d-2|pc_openai_${B.id.slice(0, 8)}||avoid|${until}|x`)
+  const rows = await sql(`SELECT source, host, instance_id, model, reason, until FROM provider_signals WHERE org_id = $1 AND source = 'latency'`, [A.id])
+  assert.equal(rows.length, 1)
+  assert.deepEqual([rows[0].host, rows[0].instance_id, rows[0].model, rows[0].reason], ['gw-1', inst.id, 'gpt-4o', 'p95 9500 ms'])
+  assert.equal(rows[0].until.getTime(), (until + 300) * 1000)
+  assert.equal((await sql(`SELECT count(*)::int AS n FROM provider_signals WHERE org_id = $1`, [B.id]))[0].n, 0)
+
+  const list = await call('provider-signals', 'GET', { as: A.auditor })
+  const own = list.body.signals.find(x => x.source === 'latency')
+  assert.equal(own.active, true)
+  assert.equal(list.body.latency_signals, true)
+  // Not ended from the console: the replica judges its own traffic.
+  assert.equal((await call('provider-signals', 'DELETE', { as: A.admin, query: `?id=${own.id}` })).status, 404)
+
+  const sync = async () => {
+    const client = await db.connect()
+    try {
+      return JSON.parse(JSON.stringify(await buildSyncResponse(client, { orgId: A.id, sinceVersion: 0, syncIntervalS: 30, decrypt: v => v, warn: () => {} })))
+    } finally {
+      client.release()
+    }
+  }
+  let s = await sync()
+  assert.ok(!s.provider_signals.some(x => x.id === own.id), 'not sent back to gateways')
+  assert.equal('latency_signals' in s.organization, false, 'on: not sent')
+
+  assert.equal((await call('provider-signals/settings', 'PATCH', { as: A.auditor, body: { latency_signals: false } })).status, 403)
+  assert.equal((await call('provider-signals/settings', 'PATCH', { as: A.admin, body: { latency_signals: 'no' } })).status, 400)
+  assert.equal((await call('provider-signals/settings', 'PATCH', { as: A.admin, body: { latency_signals: false } })).status, 200)
+  s = await sync()
+  assert.equal(s.organization.latency_signals, false)
+  assert.equal((await call('provider-signals', 'GET', { as: A.auditor })).body.latency_signals, false)
+  const audit = await sql(`SELECT details FROM audit_log WHERE org_id = $1 AND action = 'provider_signal.settings'`, [A.id])
+  assert.deepEqual(audit.map(a => a.details.latencySignals), [false])
 })
