@@ -710,6 +710,58 @@ test('providers: Claude on Vertex AI with no key, the gateway on its Google Clou
   }
 })
 
+test('providers: a signal takes a configuration out of the routes until it ends, and Requests says so (ADR-0033)', async () => {
+  test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
+  const [provider, model] = MODEL.split(/\/(.*)/s)
+  const main = (await api('GET', '/api/internal/providers')).body.providers.find((p) => p.provider === provider && p.enabled && !p.routes_only)
+  // A second configuration of the same provider, only for routes, at the mock too.
+  const add = await api('POST', '/api/internal/providers', { provider, display_name: `${RUN} respaldo`, base_url: main.base_url, api_key: 'mock', add: true, routes_only: true })
+  expect(add.status).toBe(201)
+  created.providerIds.push(add.body.id)
+  const route = `${RUN}-senal`
+  expect((await api('POST', '/api/model-aliases', { name: route, targets: [{ provider, model, config: main.id }, { provider, model, config: add.body.id }] })).status).toBe(201)
+  const key = (await api('POST', '/api/agents', { name: `${RUN}-senal`, teamId: ((await api('GET', '/api/teams')).body ?? []).find((t) => t.name === TEAM).id })).body.apiKey
+  created.agentNames.push(`${RUN}-senal`)
+  const ask = async () => {
+    const res = await fetch(`${GATEWAY}/v1/chat/completions`, {
+      method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: `stratum/${route}`, max_tokens: 8, messages: [{ role: 'user', content: 'ping' }] }),
+      signal: AbortSignal.timeout(30_000),
+    })
+    await res.arrayBuffer()
+    return res.status
+  }
+  const lastConfig = async () => {
+    const rows = ((await api('GET', '/api/logs?limit=20')).body ?? []).filter((x) => x.agent_name === `${RUN}-senal` && x.status_code === 200)
+    return rows[0] ? `${rows[0].provider_config_id}|${(rows[0].labels ?? []).includes('routed_signal')}` : ''
+  }
+  try {
+    await eventually(ask, 200, SYNC_MS, 'the route answers')
+    await eventually(lastConfig, `${main.id}|false`, SYNC_MS, 'the first configuration answers')
+
+    // In Proveedores: "Fuera de las rutas" for the first, with a reason.
+    await page.goto('/providers')
+    await page.getByRole('button', { name: `Señal para ${main.display_name}` }).click()
+    const d = dialog(`Señal para ${main.display_name}`)
+    await d.getByTestId('signal-out').check()
+    await d.getByTestId('signal-reason').fill('Incidente del proveedor (e2e)')
+    await d.getByRole('button', { name: 'Guardar y publicar a gateways' }).click()
+    const shown = page.getByTestId('provider-signal').filter({ hasText: main.display_name })
+    await expect(shown).toContainText('Fuera de las rutas')
+    await expect(shown).toContainText('Incidente del proveedor (e2e)')
+
+    // At the next sync the route goes to the second, labelled.
+    await eventually(async () => { await ask(); return lastConfig() }, `${add.body.id}|true`, SYNC_MS, 'the signal moves the route')
+
+    // Ended from the console: back to the first.
+    await shown.getByRole('button', { name: 'Terminar' }).click()
+    await expect(page.getByTestId('provider-signal').filter({ hasText: main.display_name })).toHaveCount(0)
+    await eventually(async () => { await ask(); return lastConfig() }, `${main.id}|false`, SYNC_MS, 'the route goes back to its order')
+  } finally {
+    expect((await api('DELETE', `/api/model-aliases/${route}`)).status).toBe(200)
+  }
+})
+
 test('policies: a default model, which gateways mark and send model-less requests to (H-09)', async () => {
   test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
   const route = `${RUN}-chat`

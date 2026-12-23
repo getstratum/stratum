@@ -128,7 +128,8 @@ type Snapshot struct {
 	emails          map[string]string     // person id → email, for Google service accounts (ADR-0026)
 	models          []WireModel           // the organization's, sorted by provider and id
 	aliases         map[string][]AliasTarget
-	aliasNames      []string // sorted
+	signals         map[string][]Signal // by provider config (ADR-0033)
+	aliasNames      []string            // sorted
 	mcp             map[string]MCPServer
 	guardrails      map[string]guardrail.Config
 	activeKeys      int
@@ -333,6 +334,18 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 	}
 	slices.Sort(s.aliasNames)
 
+	for _, w := range st.Signals {
+		state := strings.ToLower(strings.TrimSpace(w.State))
+		if w.Config == "" || (state != SignalAvoid && state != SignalOut) || w.Until.IsZero() {
+			continue
+		}
+		if s.signals == nil {
+			s.signals = map[string][]Signal{}
+		}
+		s.signals[w.Config] = append(s.signals[w.Config], Signal{ID: w.ID, Config: w.Config, Model: strings.TrimSpace(w.Model),
+			State: state, Until: w.Until, Reason: w.Reason, Source: w.Source})
+	}
+
 	for id, p := range st.People {
 		if !p.Revoked && p.TeamID != "" {
 			s.people[id] = p.TeamID
@@ -499,6 +512,40 @@ func (p Policy) MCPAllowed(server, tool string) bool {
 	}
 	return false
 }
+
+// Signal states (ADR-0033).
+const (
+	SignalAvoid = "avoid" // the target goes after the route's others
+	SignalOut   = "out"   // the route leaves the target out
+)
+
+// Signal is a provider signal: for a config, and one of its models or all
+// (Model empty), a state until a time.
+type Signal struct {
+	ID, Config, Model, State string
+	Until                    time.Time
+	Reason, Source           string
+}
+
+// SignalFor is the signal in force at now for config and model: "out" over
+// "avoid", and of two alike the one that lasts longer.
+func (s *Snapshot) SignalFor(config, model string, now time.Time) (Signal, bool) {
+	var best Signal
+	found := false
+	for _, g := range s.signals[config] {
+		if !g.Until.After(now) || (g.Model != "" && g.Model != model) {
+			continue
+		}
+		if !found || (g.State == SignalOut && best.State != SignalOut) || (g.State == best.State && g.Until.After(best.Until)) {
+			best, found = g, true
+		}
+	}
+	return best, found
+}
+
+// HasSignals says whether any signal was received (a cheap check before
+// looking at a route's targets).
+func (s *Snapshot) HasSignals() bool { return len(s.signals) > 0 }
 
 func (s *Snapshot) Alias(name string) ([]AliasTarget, bool) {
 	t, ok := s.aliases[strings.ToLower(name)]

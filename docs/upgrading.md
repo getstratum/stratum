@@ -13,6 +13,14 @@ Back up the database before you upgrade.
 
 ## From 1.3 to 1.4
 
+- **Provider signals** (migration 078, ADR-0033): Proveedores → *Señal*
+  puts a configuration, or one of its models, at the end of the routes or
+  out of them, until a time and with a reason, for an incident or a
+  maintenance window. Gateways get them with each sync
+  (`provider_signals`) and drop each at its end; requests whose order
+  changed carry the label `routed_signal`. Gateways before 1.4 ignore them.
+  ([Provider signals](console/providers-and-gateways.md#provider-signals-adr-0033))
+
 - **Claude on Google Cloud** (ADR-0032, no migration): two new providers,
   `vertex` (Vertex AI, run by Google) and `anthropic-gcp` (the Claude API
   through Google Cloud Marketplace), in Anthropic's Messages format. Their

@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"fmt"
 	"strconv"
+	"time"
 )
 
 // The types in this file mirror the sync protocol v2 wire format, defined in
@@ -83,6 +84,11 @@ type SyncResponse struct {
 	// sent with every sync, and replaces what the gateway had. Absent from
 	// control planes before 0.5.
 	ModelAliases []WireAlias `json:"model_aliases,omitempty"`
+	// ProviderSignals are the organization's provider signals in force
+	// (ADR-0033): a route's target to avoid (last) or to leave out, until a
+	// time, and why. Not versioned: a response that carries the list
+	// replaces it. Absent from control planes before 1.4.
+	ProviderSignals []WireSignal `json:"provider_signals,omitempty"`
 	// MCPServers are the organization's MCP servers that are turned on
 	// (ADR-0016), served at /mcp/<name>. Not versioned: a response that
 	// carries the list replaces it. Absent from control planes before 0.7.
@@ -196,6 +202,19 @@ type WireGuardrailUse struct {
 }
 
 // WireAliasTarget is one model an alias may go to.
+// WireSignal is a provider signal (ADR-0033): for one provider config, and
+// one of its models or all, "avoid" (the target goes after the others of a
+// route) or "out" (the route leaves it out) until Until.
+type WireSignal struct {
+	ID     string    `json:"id"`
+	Config string    `json:"config"`
+	Model  string    `json:"model,omitempty"`
+	State  string    `json:"state"`
+	Until  time.Time `json:"until"`
+	Reason string    `json:"reason,omitempty"`
+	Source string    `json:"source,omitempty"` // manual (the console); the gateway's own are not synced
+}
+
 type WireAliasTarget struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`

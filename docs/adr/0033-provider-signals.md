@@ -1,0 +1,69 @@
+# ADR-0033: Provider signals: changing a route's order ahead of a failure
+
+- **Status:** Accepted
+- **Date:** 2026-12-23
+
+## Context
+
+A route (ADR-0015) has a fixed order, and the gateway changes it only after
+a failure: retries, the breaker and the next target before the first byte
+(ADR-0010). An organization often knows earlier: the provider announced an
+incident or a maintenance window, or one region answers slowly. It should
+be able to move traffic before requests fail, within what the route
+already allows, and leave a record of who did it and why. Later sources
+can say the same thing: the gateway's own latency, or an outside service
+that predicts a provider will break its SLA.
+
+## Decision
+
+1. **A signal** is, for one provider config and one of its models or all,
+   one of two states until a time, with a reason and its source:
+   - **avoid**: the target goes after the route's others;
+   - **out**: the route leaves it out.
+2. **It only reorders.** It acts on the routes aliasRoutes already chose:
+   targets the route names and the team's policy allows, ZDR and «Sin
+   entrenamiento» included. It never adds a provider. With every target
+   out, the route keeps its own order: a signal never leaves a route
+   without service. A request to a provider by name is not affected; it
+   has nowhere else to go.
+3. **Conversations keep their place.** `avoid` applies to new
+   conversations. A request that already carries an answer of the model (an
+   assistant turn, or Responses' `previous_response_id`) stays on its
+   target, where its prompt cache is (oss-0202), unless that target is out
+   or fails. Only the roles are read, and only when a target is to avoid.
+4. **Manual signals** are set in Proveedores (migration 078,
+   `provider_signals`): Owners and Admins, with a reason, for 30 minutes to
+   7 days in the console (up to 30 days through the API). They end at their
+   time or earlier, from the console. Rows are kept when they end: the
+   record of who moved traffic, when and why, besides the audit log
+   (`provider_signal.create`, `.end`).
+5. **To gateways** with every sync, the whole list in force
+   (`provider_signals`, not versioned). A gateway drops each one at its end
+   itself, so a console that is down cannot keep a signal alive past its
+   time (fail-static, ADR-0005).
+6. **What it leaves:** the label `routed_signal` on requests whose order a
+   signal changed, `X-Stratum-Routed-To` as for any route, and a log line
+   naming the signals.
+
+## Considered
+
+- **Signals in the policy.** A team's policy decides what it may use; a
+  signal is about a provider's state now, the same for every team.
+- **Asking an outside service on each request.** Never: a signal is a map
+  lookup in the snapshot, nothing on the request path (the overhead goal).
+- **Moving conversations in progress on `avoid`.** Their prompt cache is on
+  the target, and a slow target is not a failing one.
+
+## Consequences
+
+- An incident handled in the console reaches gateways in one sync
+  interval at most, and ends by itself.
+- Next: the gateway's own signal by latency (each replica, from its
+  traffic), with an organization switch, and an outside source with an open
+  contract. Both use the same states and the same reordering.
+
+## ISO/IEC 42001
+
+Each signal and its end are records of a controlled change to how the AI
+system is operated: who, when, why, and until when (verify the control
+numbers against the standard).

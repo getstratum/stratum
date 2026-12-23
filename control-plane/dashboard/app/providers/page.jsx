@@ -423,6 +423,124 @@ function EditModal({ provider, groups, onClose, onSaved }) {
   )
 }
 
+// ── Provider signals (migration 078, ADR-0033) ─────────────────────────────
+const SIGNAL_STATE = tr({ avoid: M('Al final de las rutas'), out: M('Fuera de las rutas') })
+const DURATIONS = tr([
+  [30, M('30 minutos')], [60, M('1 hora')], [240, M('4 horas')], [1440, M('1 día')], [10080, M('7 días')],
+])
+
+function SignalModal({ provider, models, onClose, onSaved }) {
+  const [form, setForm] = useState({ state: 'avoid', model: '', minutes: 60, reason: '' })
+  const [error, setError]   = useState('')
+  const [saving, setSaving] = useState(false)
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+
+  async function save() {
+    setSaving(true); setError('')
+    const { ok, data } = await send('/api/provider-signals', 'POST', {
+      provider_config_id: provider.id, state: form.state, model: form.model.trim() || null,
+      minutes: Number(form.minutes), reason: form.reason,
+    })
+    setSaving(false)
+    if (!ok) return setError(data.message ?? L('No se pudo guardar.'))
+    onSaved()
+  }
+
+  return (
+    <Modal title={L('Señal para {name}', { name: provider.display_name })} onClose={onClose}>
+      <div className="space-y-4">
+        <p className="text-xs text-subtle">
+          {L('Para un incidente o un mantenimiento: cambia el orden de las rutas que usan esta configuración, sin esperar a que falle. Nunca agrega un proveedor que la ruta no tenga, y si todos sus modelos quedan fuera, la ruta sigue en su orden. Los pedidos a {provider}/… sin ruta no cambian.', { provider: provider.provider })}
+        </p>
+        <fieldset className="space-y-2">
+          <legend className="block text-xs font-semibold text-muted uppercase tracking-wide">{L('Qué hacer')}</legend>
+          <label className="flex items-start gap-2.5 text-sm text-default">
+            <input type="radio" name="signal-state" className="mt-1" checked={form.state === 'avoid'} onChange={() => set('state', 'avoid')} data-testid="signal-avoid" />
+            <span>{SIGNAL_STATE.avoid}
+              <span className="block text-xs text-muted mt-0.5">{L('Las conversaciones nuevas van primero a los otros modelos de la ruta. Las que están en curso siguen aquí, donde tienen su caché, salvo que falle.')}</span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2.5 text-sm text-default">
+            <input type="radio" name="signal-state" className="mt-1" checked={form.state === 'out'} onChange={() => set('state', 'out')} data-testid="signal-out" />
+            <span>{SIGNAL_STATE.out}
+              <span className="block text-xs text-muted mt-0.5">{L('Ningún pedido de una ruta va aquí mientras dure.')}</span>
+            </span>
+          </label>
+        </fieldset>
+        <Field label={L('Modelo (opcional)')} hint={L('Vacío: todos los modelos de esta configuración.')}>
+          <Input value={form.model} onChange={e => set('model', e.target.value)} list="signal-models" placeholder={models[0] ?? ''} data-testid="signal-model" />
+          <datalist id="signal-models">{models.map(m => <option key={m} value={m} />)}</datalist>
+        </Field>
+        <Field label={L('Durante')}>
+          <select value={form.minutes} onChange={e => set('minutes', e.target.value)} data-testid="signal-duration"
+                  className="w-full bg-card border border-border rounded-md px-3 h-9 text-sm text-strong">
+            {DURATIONS.map(([m, label]) => <option key={m} value={m}>{label}</option>)}
+          </select>
+        </Field>
+        <Field label={L('Motivo')} hint={L('Queda en el registro, con tu nombre.')}>
+          <Input value={form.reason} maxLength={500} onChange={e => set('reason', e.target.value)} placeholder={L('Incidente del proveedor, mantenimiento…')} data-testid="signal-reason" />
+        </Field>
+        {error && <p className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
+        <div className="flex justify-end gap-2 pt-1">
+          <Btn variant="secondary" onClick={onClose}>{L('Cancelar')}</Btn>
+          <Btn onClick={save} disabled={saving || !form.reason.trim()}>{saving ? L('Guardando…') : L('Guardar y publicar a gateways')}</Btn>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+/** The signals in force, and the last ones that ended. */
+function Signals({ signals, canManage, interval, onEnded }) {
+  const active = signals.filter(s => s.active)
+  const past = signals.filter(s => !s.active)
+  async function end(s) {
+    if (!window.confirm(L('¿Terminar la señal para {name}? Las rutas vuelven a su orden en {interval} como máximo.', { name: s.config_name, interval: formatInterval(interval) }))) return
+    const { ok, data } = await send(`/api/provider-signals?id=${s.id}`, 'DELETE')
+    if (!ok) window.alert(data.message ?? L('No se pudo terminar.'))
+    onEnded()
+  }
+  if (!signals.length) return null
+  return (
+    <section className="mb-6" aria-labelledby="signals-title" data-testid="provider-signals">
+      <h2 id="signals-title" className="text-sm font-semibold text-strong mb-2">{L('Señales de proveedor')}</h2>
+      {active.length === 0 ? (
+        <p className="text-xs text-muted">{L('Ninguna activa.')}</p>
+      ) : (
+        <ul className="bg-card border border-border rounded-card divide-y divide-border">
+          {active.map(s => (
+            <li key={s.id} className="px-4 py-3 flex flex-wrap items-start justify-between gap-3 text-sm" data-testid="provider-signal">
+              <div className="min-w-0">
+                <div className="text-strong">
+                  <span className={`font-semibold ${s.state === 'out' ? 'text-err' : 'text-warn'}`}>{SIGNAL_STATE[s.state]}</span>
+                  {' · '}{s.config_name}{s.model ? <> · <code className="text-xs">{s.model}</code></> : <span className="text-muted">{L(' · todos sus modelos')}</span>}
+                </div>
+                <div className="text-xs text-muted mt-0.5">
+                  {L('Hasta {until} · {reason} · {by}', { until: fmtDate(s.until), reason: s.reason, by: s.created_by ?? '—' })}
+                </div>
+              </div>
+              {canManage && <Btn variant="secondary" onClick={() => end(s)}>{L('Terminar')}</Btn>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {past.length > 0 && (
+        <details className="mt-2 text-xs text-muted">
+          <summary className="cursor-pointer">{L('Últimas terminadas ({n})', { n: past.length })}</summary>
+          <ul className="mt-2 space-y-1">
+            {past.map(s => (
+              <li key={s.id}>
+                {SIGNAL_STATE[s.state]} · {s.config_name}{s.model ? ` · ${s.model}` : ''} · {fmtDate(s.starts_at)} → {fmtDate(s.ended_at ?? s.until)}
+                {s.ended_by ? L(' (la terminó {by})', { by: s.ended_by }) : ''} · {s.reason}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  )
+}
+
 // ── Page ───────────────────────────────────────────────────────────────────
 export default function ProvidersPage() {
   const [providers, setProviders] = useState([])
@@ -436,18 +554,21 @@ export default function ProvidersPage() {
   const [policies, setPolicies]   = useState([])
   const [interval, setInterval_]  = useState(30)
   const [groups, setGroups]       = useState([])
+  const [signals, setSignals]     = useState([])
 
   const load = useCallback(async () => {
     const res = await fetch(API)
     const data = await res.json().catch(() => ({}))
     if (!res.ok) { setError(data.message ?? L('No se pudieron cargar los proveedores.')); setLoading(false); return }
     setProviders(data.providers); setPresets(data.presets); setInterval_(data.sync_interval_s ?? 30); setLoading(false)
-    const [m, pol, g] = await Promise.all([
+    const [m, pol, g, sig] = await Promise.all([
       fetch('/api/models').then(r => (r.ok ? r.json() : [])).catch(() => []),
       fetch('/api/policies').then(r => (r.ok ? r.json() : [])).catch(() => []),
       fetch('/api/gateway-groups').then(r => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('/api/provider-signals').then(r => (r.ok ? r.json() : null)).catch(() => null),
     ])
     setCatalog(Array.isArray(m) ? m : []); setPolicies(Array.isArray(pol) ? pol : []); setGroups(g?.groups ?? [])
+    setSignals(sig?.signals ?? [])
   }, [])
 
   // A provider's models: in the catalog (with a list price), listed by the
@@ -499,6 +620,8 @@ export default function ProvidersPage() {
       </div>
 
       {error && <p className="text-sm text-err bg-err-light rounded-lg px-4 py-3 mb-4">{error}</p>}
+
+      <Signals signals={signals} canManage={canManage} interval={interval} onEnded={load} />
 
       <div className="relative bg-card border border-border rounded-card overflow-x-auto" tabIndex={0} role="region" aria-label={L('Proveedores')}>
         {loading ? (
@@ -584,6 +707,10 @@ export default function ProvidersPage() {
                           <button onClick={() => test(p)} className="text-xs text-accent-text hover:underline px-2 py-1 rounded hover:bg-raised">{L('Probar')}</button>
                         )}
                         <button onClick={() => setModal({ edit: p })} className="text-xs text-muted hover:text-default px-2 py-1 rounded hover:bg-raised">{L('Editar')}</button>
+                        {p.enabled && (
+                          <button onClick={() => setModal({ signal: p })} className="text-xs text-muted hover:text-default px-2 py-1 rounded hover:bg-raised"
+                                  aria-label={L('Señal para {name}', { name: p.display_name })}>{L('Señal')}</button>
+                        )}
                         <button onClick={() => toggle(p)} className="text-xs text-muted hover:text-default px-2 py-1 rounded hover:bg-raised">
                           {p.enabled ? L('Deshabilitar') : L('Habilitar')}
                         </button>
@@ -604,6 +731,10 @@ export default function ProvidersPage() {
 
       {modal?.add && <AddModal presets={presets} existing={providers} groups={groups} onClose={() => setModal(null)} onSaved={done} />}
       {modal?.edit && <EditModal provider={modal.edit} groups={groups} onClose={() => setModal(null)} onSaved={done} />}
+      {modal?.signal && (
+        <SignalModal provider={modal.signal} models={catalog.filter(m => m.provider === modal.signal.provider).map(m => m.model_id).filter(Boolean)}
+                     onClose={() => setModal(null)} onSaved={done} />
+      )}
     </div>
   )
 }

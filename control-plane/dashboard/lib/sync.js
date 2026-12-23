@@ -64,7 +64,7 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
   const q = async (sql, params) => (await client.query(sql, params)).rows
 
   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
-  let version, policies, apiKeys, people, providerConfigs, tombstones, usage, usageMonth, models, aliases, mcpServers, guardrails, org
+  let version, policies, apiKeys, people, providerConfigs, tombstones, usage, usageMonth, models, aliases, signals, mcpServers, guardrails, org
   let scopeTeams = null, delegating = true
   try {
     ;[{ v: version }] = await q('SELECT stratum_sync_version($1)::bigint AS v', [orgId])
@@ -279,6 +279,15 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
       SELECT name, targets FROM model_aliases WHERE org_id = $1 ORDER BY name
     `, [orgId])
 
+    // Provider signals in force (migration 078, ADR-0033): every sync, the
+    // whole list; gateways drop each one at its end themselves.
+    signals = await q(`
+      SELECT id::text AS id, provider_config_id AS config, model, state, until, reason, source
+        FROM provider_signals
+       WHERE org_id = $1 AND ended_at IS NULL AND until > now()
+       ORDER BY until DESC LIMIT 500
+    `, [orgId])
+
     // MCP servers (migration 040, ADR-0016): every sync, the whole list of
     // the ones turned on, with their credential.
     mcpServers = await q(`
@@ -372,6 +381,10 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
       targets: (Array.isArray(a.targets) ? a.targets : []).map(t => ({
         provider: t.provider, model: t.model, ...(typeof t.config === 'string' && t.config ? { config: t.config } : {}),
       })),
+    })),
+    provider_signals: signals.map(s => ({
+      id: s.id, config: s.config, ...(s.model ? { model: s.model } : {}), state: s.state,
+      until: new Date(s.until).toISOString(), reason: s.reason, source: s.source,
     })),
     mcp_servers: mcpServers.flatMap(s => withAlwaysOn(s, () => {
       if (s.auth_kind === 'github_app') {
