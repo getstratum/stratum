@@ -64,13 +64,27 @@ that predicts a provider will break its SLA.
      `STRATUM_PROVIDER_SIGNALS=false` (chart `gateway.providerSignals`).
    - Only `avoid`: a slow target is not a failing one. Failing is the
      breaker's (ADR-0010).
+8. **An outside source** (migration 080, decided with Matías on
+   2026-12-24: near real time, and independent of the control plane). The
+   gateway itself talks to it: every few seconds it POSTs its route
+   targets and what it saw of each (no content) to `STRATUM_SIGNAL_URL`,
+   and the answer is the set of signals in force; the source may also push
+   to the admin listener with the same token. The set lives in memory and
+   stays when the source fails, until each signal's end. Each replica
+   reports them with its own (`source = 'external'`). The contract is open:
+   [docs/architecture/provider-signals.md](../architecture/provider-signals.md).
 
 ## Considered
 
 - **Signals in the policy.** A team's policy decides what it may use; a
   signal is about a provider's state now, the same for every team.
 - **Asking an outside service on each request.** Never: a signal is a map
-  lookup in the snapshot, nothing on the request path (the overhead goal).
+  lookup in memory, nothing on the request path (the overhead goal).
+- **The console asking the outside source**, one call per organization,
+  and the sync carrying the answer. One place for the token and the
+  record, but a signal would take a poll and a sync to arrive, and would
+  stop when the console does: the point of the source is to arrive before
+  the failure.
 - **Moving conversations in progress on `avoid`.** Their prompt cache is on
   the target, and a slow target is not a failing one.
 
@@ -78,8 +92,6 @@ that predicts a provider will break its SLA.
 
 - An incident handled in the console reaches gateways in one sync
   interval at most, and ends by itself.
-- Next: an outside source (a status page, an SLA predictor) with an open
-  contract, on the same states and the same reordering.
 - The signal by latency measures what each replica sees: with little
   traffic per replica it waits for 20 answers in 5 minutes before saying
   anything.

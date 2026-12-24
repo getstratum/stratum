@@ -511,7 +511,9 @@ function Signals({ signals, latencyOn, onLatency, canManage, interval, onEnded }
   }
   const by = (s) => s.source === 'latency'
     ? L('por latencia, gateway {host}', { host: s.host ?? '?' })
-    : (s.created_by ?? '—')
+    : s.source === 'external'
+      ? L('fuente externa, gateway {host}', { host: s.host ?? '?' })
+      : (s.created_by ?? '—')
   return (
     <section className="mb-6" aria-labelledby="signals-title" data-testid="provider-signals">
       <div className="flex flex-wrap items-start justify-between gap-3 mb-2">

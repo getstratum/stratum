@@ -10565,9 +10565,10 @@
           "source": {
             "enum": [
               "manual",
-              "latency"
+              "latency",
+              "external"
             ],
-            "description": "manual: set in the console; latency: a gateway's own (migration 079), which only that replica applies."
+            "description": "manual: set in the console; latency: a gateway's own (migration 079); external: from the outside source a gateway was given (migration 080). The last two apply only on the replica that set them."
           },
           "starts_at": {
             "type": "string",

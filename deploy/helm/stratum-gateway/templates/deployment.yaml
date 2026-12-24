@@ -130,6 +130,18 @@ spec:
               valueFrom: { secretKeyRef: { name: {{ .Values.incidents.tokenSecret | quote }}, key: {{ .Values.incidents.tokenSecretKey | quote }} } }
             {{- end }}
             {{- end }}
+            {{- if or .Values.signalSource.url .Values.signalSource.tokenSecret }}
+            - name: STRATUM_SIGNAL_URL
+              value: {{ .Values.signalSource.url | quote }}
+            - name: STRATUM_SIGNAL_INTERVAL
+              value: {{ .Values.signalSource.interval | quote }}
+            - name: STRATUM_SIGNAL_TIMEOUT
+              value: {{ .Values.signalSource.timeout | quote }}
+            {{- if .Values.signalSource.tokenSecret }}
+            - name: STRATUM_SIGNAL_TOKEN
+              valueFrom: { secretKeyRef: { name: {{ .Values.signalSource.tokenSecret | quote }}, key: {{ .Values.signalSource.tokenSecretKey | quote }} } }
+            {{- end }}
+            {{- end }}
             {{- with .Values.gateway.trustedProxies }}
             - name: STRATUM_TRUSTED_PROXIES
               value: {{ join "," . | quote }}

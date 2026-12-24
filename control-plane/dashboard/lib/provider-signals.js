@@ -12,6 +12,7 @@
  * training". With every target out, a route keeps its own order.
  */
 
+import { createHash } from 'node:crypto'
 import { badRequest, conflict, notFound } from './route.js'
 import { L } from './i18n.js'
 
@@ -66,13 +67,16 @@ export async function assertRoom(db, orgId) {
 // ── The gateways' own, by latency (migration 079) ──────────────────────────
 
 const LAT_ID_RE = /^lat-[0-9a-f]{8}-[0-9]{1,9}$/
+const EXT_ID_RE = /^ext-[^|;\s]{1,48}$/
 const CONFIG_RE = /^[A-Za-z0-9_-]{1,100}$/
 const HOST_RE = /^[A-Za-z0-9._-]{1,128}$/
 const MAX_REPORTED = 20
 
 /**
  * X-Stratum-Signals (gateways 1.4): a replica's own signals in force, as
- * `host=<host>;s=<id>|<config>|<model>|<state>|<until unix>|<reason>`. What
+ * `host=<host>;s=<id>|<config>|<model>|<state>|<until unix>|<reason>|<source>`:
+ * by latency (lat-…, avoid, two hours at most) or from the outside source
+ * it was given (ext-…, avoid or out, a day at most; migration 080). What
  * does not read as one is left out; [] when nothing does. `now` is for tests.
  */
 export function parseReported(header, now = new Date()) {
@@ -89,28 +93,43 @@ export function parseReported(header, now = new Date()) {
       continue
     }
     if (k !== 's' || signals.length >= MAX_REPORTED) continue
-    const [id, config, model, state, until, reason = ''] = v.split('|')
+    const [id, config, model, state, until, reason = '', source = 'latency'] = v.split('|')
     const at = Number(until) * 1000
-    if (!LAT_ID_RE.test(id ?? '') || !CONFIG_RE.test(config ?? '') || (model && !MODEL_RE.test(model)) || state !== 'avoid'
-      || !Number.isFinite(at) || at <= now.getTime() || at > now.getTime() + 2 * 3600_000) continue
-    signals.push({ id, config, model: model || null, state, until: new Date(at), reason: reason.slice(0, 200) || 'latency' })
+    const external = source === 'external'
+    const ok = external
+      ? EXT_ID_RE.test(id ?? '') && STATES.includes(state) && at <= now.getTime() + 24 * 3600_000
+      : source === 'latency' && LAT_ID_RE.test(id ?? '') && state === 'avoid' && at <= now.getTime() + 2 * 3600_000
+    if (!ok || !CONFIG_RE.test(config ?? '') || (model && !MODEL_RE.test(model)) || !Number.isFinite(at) || at <= now.getTime()) continue
+    signals.push({ id, config, model: model || null, state, source, until: new Date(at), reason: reason.slice(0, 200) || source })
   }
   return { host, signals }
 }
 
 /**
  * Keeps a replica's signals: a new one is inserted, one seen before gets its
- * later end. Only of configs of the instance's organization.
+ * later end, and one it no longer reports ends now (the replica dropped
+ * it: its source cleared it). Only of configs of the instance's
+ * organization. Called on every sync, with or without the header.
  */
 export async function recordReported(db, instance, header) {
-  const { host, signals } = parseReported(header)
+  const { host, signals } = parseReported(header ?? '')
+  const ids = []
   for (const s of signals) {
+    // An outside source's id is per replica: two replicas report the same signal.
+    const key = s.source === 'external' ? `ext-${createHash('sha256').update(`${s.id}@${instance.id}`).digest('hex').slice(0, 40)}` : s.id
+    ids.push(key)
     await db.query(
       `INSERT INTO provider_signals (org_id, provider_config_id, model, state, reason, source, until, instance_id, host, external_id)
-       SELECT $1, pc.id, $3, $4, $5, 'latency', $6, $7, $8, $9
+       SELECT $1, pc.id, $3, $4, $5, $10, $6, $7, $8, $9
          FROM provider_configs pc WHERE pc.id = $2 AND pc.org_id = $1
        ON CONFLICT (org_id, external_id) WHERE external_id IS NOT NULL
-       DO UPDATE SET until = GREATEST(provider_signals.until, EXCLUDED.until), reason = EXCLUDED.reason`,
-      [instance.org_id, s.config, s.model, s.state, s.reason, s.until, instance.id, host, s.id])
+       DO UPDATE SET until = GREATEST(provider_signals.until, EXCLUDED.until), reason = EXCLUDED.reason, state = EXCLUDED.state,
+                     ended_at = NULL, ended_by = NULL`,
+      [instance.org_id, s.config, s.model, s.state, s.reason, s.until, instance.id, host, key, s.source])
   }
+  await db.query(
+    `UPDATE provider_signals SET ended_at = now(), ended_by = 'gateway'
+      WHERE org_id = $1 AND instance_id = $2 AND source IN ('latency', 'external')
+        AND ended_at IS NULL AND until > now() AND NOT (external_id = ANY($3::text[]))`,
+    [instance.org_id, instance.id, ids])
 }

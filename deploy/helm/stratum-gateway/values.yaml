@@ -169,6 +169,19 @@ incidents:
   tokenSecret: ""
   tokenSecretKey: token
 
+# An outside source of provider signals (ADR-0033, docs/gateway/provider-
+# signals.md): a service that says which route targets to avoid or leave
+# out ahead of a failure (an SLA predictor, a status page). Each replica
+# POSTs its targets and what it saw of them (no content) every interval,
+# and takes the answer; with a token the service may also push to the admin
+# port (PUT /v1/stratum/signals). The token goes in a Secret.
+signalSource:
+  url: ""
+  interval: 5s
+  timeout: 2s
+  tokenSecret: ""
+  tokenSecretKey: token
+
 # Shared monthly token quotas across replicas (docs/adr/0004). Valkey is never
 # on the request path: a Valkey outage does not fail requests in the default
 # fail mode. Without it each replica counts on its own, so a team can spend up

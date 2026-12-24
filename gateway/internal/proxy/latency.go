@@ -55,7 +55,10 @@ var latencyBounds = func() []float64 {
 type latencySlot struct {
 	minute int64
 	counts []uint32
-	n      int
+	n      int // answers timed (200)
+	// Every attempt, and the ones that failed or were rate limited: what an
+	// outside signal source gets (external.go).
+	reqs, errs, limited int
 }
 
 type latencyTarget struct {
@@ -66,6 +69,10 @@ type latencyTarget struct {
 // LatencySignals measures each target and keeps the signals its rule set.
 // The zero value is not usable: NewLatencySignals.
 type LatencySignals struct {
+	// RuleOff: measure (for an outside source, external.go) without setting
+	// signals (STRATUM_PROVIDER_SIGNALS=false).
+	RuleOff bool
+
 	mu       sync.Mutex
 	targets  map[string]*latencyTarget
 	active   map[string]snapshot.Signal
@@ -90,9 +97,35 @@ func (l *LatencySignals) Observe(config, model string, d time.Duration, now time
 	}
 	ms := float64(d) / float64(time.Millisecond)
 	b := sort.SearchFloat64s(latencyBounds, ms) // len(latencyBounds): longer than all
-	minute := now.Unix() / 60
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	s := l.slotLocked(config, model, now)
+	s.counts[b]++
+	s.n++
+	l.maybeEvaluateLocked(now)
+}
+
+// Outcome counts one attempt at a target: failed (no answer, or 5xx) or
+// rate limited (429). For an outside source's metrics.
+func (l *LatencySignals) Outcome(config, model string, status int, failed bool, now time.Time) {
+	if l == nil || config == "" {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	s := l.slotLocked(config, model, now)
+	s.reqs++
+	switch {
+	case status == 429:
+		s.limited++
+	case failed || status >= 500:
+		s.errs++
+	}
+}
+
+// slotLocked is this minute's slot of a target, new or emptied.
+func (l *LatencySignals) slotLocked(config, model string, now time.Time) *latencySlot {
+	minute := now.Unix() / 60
 	k := latencyKey(config, model)
 	t := l.targets[k]
 	if t == nil {
@@ -104,15 +137,17 @@ func (l *LatencySignals) Observe(config, model string, d time.Duration, now time
 	}
 	s := &t.slots[minute%latencySlots]
 	if s.minute != minute || s.counts == nil {
-		s.minute, s.n = minute, 0
+		s.minute, s.n, s.reqs, s.errs, s.limited = minute, 0, 0, 0, 0
 		if s.counts == nil {
 			s.counts = make([]uint32, len(latencyBounds)+1)
 		} else {
 			clear(s.counts)
 		}
 	}
-	s.counts[b]++
-	s.n++
+	return s
+}
+
+func (l *LatencySignals) maybeEvaluateLocked(now time.Time) {
 	if now.Sub(l.lastEval) >= latencyEvalEvery {
 		l.lastEval = now
 		l.evaluateLocked(now)
@@ -124,7 +159,7 @@ func (l *LatencySignals) pruneLocked(minute int64) {
 	for k, t := range l.targets {
 		recent := false
 		for _, s := range t.slots {
-			if s.n > 0 && minute-s.minute < latencySlots {
+			if (s.n > 0 || s.reqs > 0) && minute-s.minute < latencySlots {
 				recent = true
 				break
 			}
@@ -171,6 +206,9 @@ func (l *LatencySignals) evaluateLocked(now time.Time) {
 		if !sig.Until.After(now) {
 			delete(l.active, k)
 		}
+	}
+	if l.RuleOff {
+		return
 	}
 	for k, t := range l.targets {
 		recent, rn := t.p95(minute-latencyRecent+1, minute)
@@ -222,26 +260,76 @@ func (l *LatencySignals) Active(now time.Time) bool {
 	return false
 }
 
-// Header is X-Stratum-Signals for the next sync: this replica's signals in
-// force, "host=<host>;s=<id>|<config>|<model>|<state>|<until unix>|<reason>",
-// so Proveedores shows them. Empty when there are none.
-func (l *LatencySignals) Header(host string, now time.Time) string {
+// entries are the signals the rule set that are in force.
+func (l *LatencySignals) entries(now time.Time) []snapshot.Signal {
 	if l == nil {
-		return ""
+		return nil
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	var parts []string
+	var out []snapshot.Signal
 	for _, s := range l.active {
-		if !s.Until.After(now) || len(parts) == MaxLatencySignals {
-			continue
+		if s.Until.After(now) {
+			out = append(out, s)
 		}
+	}
+	return out
+}
+
+// signalsHeader is X-Stratum-Signals for the next sync: a replica's own
+// signals in force, "host=<host>;s=<id>|<config>|<model>|<state>|<until
+// unix>|<reason>|<source>", at most MaxLatencySignals, so Proveedores shows
+// them. Empty when there are none.
+func signalsHeader(host string, sigs []snapshot.Signal) string {
+	var parts []string
+	clean := strings.NewReplacer("|", " ", ";", " ")
+	for _, s := range sigs {
 		parts = append(parts, "s="+strings.Join([]string{s.ID, s.Config, s.Model, s.State,
-			fmt.Sprint(s.Until.Unix()), strings.NewReplacer("|", " ", ";", " ").Replace(s.Reason)}, "|"))
+			fmt.Sprint(s.Until.Unix()), clean.Replace(s.Reason), s.Source}, "|"))
 	}
 	if len(parts) == 0 {
 		return ""
 	}
 	sort.Strings(parts)
+	if len(parts) > MaxLatencySignals {
+		parts = parts[:MaxLatencySignals]
+	}
 	return "host=" + host + ";" + strings.Join(parts, ";")
+}
+
+// Header is signalsHeader of the rule's signals alone.
+func (l *LatencySignals) Header(host string, now time.Time) string {
+	return signalsHeader(host, l.entries(now))
+}
+
+// TargetStats is what this replica saw of a target over the last 5
+// minutes, and its p95 over the hour before: for an outside signal source.
+type TargetStats struct {
+	Requests, Errors, RateLimited int
+	P95Ms5m, P95Ms1h              float64
+}
+
+// Stats of a target at now; the zero value when it saw nothing.
+func (l *LatencySignals) Stats(config, model string, now time.Time) TargetStats {
+	if l == nil {
+		return TargetStats{}
+	}
+	minute := now.Unix() / 60
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	t := l.targets[latencyKey(config, model)]
+	if t == nil {
+		return TargetStats{}
+	}
+	var st TargetStats
+	for _, s := range t.slots {
+		if s.minute > minute-latencyRecent && s.minute <= minute {
+			st.Requests += s.reqs
+			st.Errors += s.errs
+			st.RateLimited += s.limited
+		}
+	}
+	st.P95Ms5m, _ = t.p95(minute-latencyRecent+1, minute)
+	st.P95Ms1h, _ = t.p95(minute-latencySlots+1, minute-latencyRecent)
+	return st
 }

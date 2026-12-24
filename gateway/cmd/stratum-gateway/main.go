@@ -23,6 +23,7 @@ import (
 	"regexp"
 	"runtime/debug"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -181,11 +182,22 @@ func serve() int {
 	}
 
 	// 3. Configuration source.
-	// The gateway's own provider signal by latency (ADR-0033).
+	// The gateway's own provider signal by latency (ADR-0033). It also
+	// measures for an outside source, when there is one, with its rule off.
 	var latency *proxy.LatencySignals
-	if cfg.ProviderSignals {
+	outside := cfg.SignalURL != "" || cfg.SignalToken != ""
+	if cfg.ProviderSignals || outside {
 		latency = proxy.NewLatencySignals()
+		latency.RuleOff = !cfg.ProviderSignals
 	}
+	var external *proxy.ExternalSignals
+	if outside {
+		external = &proxy.ExternalSignals{URL: cfg.SignalURL, Token: cfg.SignalToken, Interval: cfg.SignalInterval,
+			Timeout: cfg.SignalTimeout, Host: hostName(), Version: version, Log: log.With("component", "signals"),
+			Client: &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, IdleConnTimeout: 90 * time.Second}}}
+	}
+	// Set below; the sync, which may start first, reports its own signals.
+	var pxRef atomic.Pointer[proxy.Handler]
 	switch cfg.Mode {
 	case config.ModeStatic:
 		if err := loadStatic(cfg, holder, m, log); err != nil {
@@ -196,8 +208,13 @@ func serve() int {
 	case config.ModeControlPlane:
 		cp := &syncer.ControlPlane{
 			// This replica's signals by latency, for Proveedores (ADR-0033).
-			Signals: func() string { return latency.Header(hostName(), time.Now()) },
-			URL:     cfg.CPURL, Token: cfg.SyncToken, InstanceID: cfg.InstanceID,
+			Signals: func() string {
+				if px := pxRef.Load(); px != nil {
+					return px.OwnSignalsHeader(hostName(), time.Now())
+				}
+				return ""
+			},
+			URL: cfg.CPURL, Token: cfg.SyncToken, InstanceID: cfg.InstanceID,
 			UserAgent: userAgent(), Interval: cfg.SyncInterval, FullEvery: cfg.FullResyncInterval,
 			MaxDropRatio: cfg.SnapshotMaxDropRatio, GuardMinKeys: cfg.SnapshotGuardMinKeys,
 			Holder: holder, Client: cpHTTP,
@@ -253,6 +270,7 @@ func serve() int {
 		PIIEnabled:        cfg.PIIEnabled,
 		PromptCache:       cfg.PromptCache,
 		Latency:           latency,
+		External:          external,
 		RecordClient:      cfg.RecordClient,
 		Incidents:         incidentService(cfg),
 		TrustedProxies:    cfg.TrustedProxies,
@@ -338,6 +356,13 @@ func serve() int {
 		MCP:       http.HandlerFunc(px.MCP), Health: hc, Metrics: m, Log: log,
 		MaxInflight: cfg.MaxInflight, AllowedOrigins: cfg.CORSAllowedOrigins,
 		Rate: rate, MaxRPS: maxRPS}
+	pxRef.Store(px)
+	if external != nil {
+		external.Targets = px.SignalTargets
+		opts.Signals = http.HandlerFunc(external.Push)
+		go external.Run(ctx)
+		log.Info("provider signal source on", "url", cfg.SignalURL, "interval", cfg.SignalInterval, "push", cfg.SignalToken != "")
+	}
 
 	public := server.NewHTTPServer(cfg.ListenAddr, server.Public(opts), log)
 	if err := listen(public, log, "public"); err != nil {

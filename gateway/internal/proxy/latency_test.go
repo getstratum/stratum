@@ -33,7 +33,7 @@ func TestLatencySignalRule(t *testing.T) {
 		t.Error("another model")
 	}
 	h := l.Header("gw-1", now.Add(time.Minute))
-	if !strings.HasPrefix(h, "host=gw-1;s=lat-") || !strings.Contains(h, "|oa|gpt-4o|avoid|") {
+	if !strings.HasPrefix(h, "host=gw-1;s=lat-") || !strings.Contains(h, "|oa|gpt-4o|avoid|") || !strings.HasSuffix(h, "|latency") {
 		t.Errorf("header %q", h)
 	}
 	if _, ok := l.SignalFor("oa", "gpt-4o", now.Add(time.Minute+LatencyHold+time.Second)); ok {
