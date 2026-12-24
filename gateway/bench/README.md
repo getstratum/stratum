@@ -39,10 +39,17 @@ The capacity is the last step that passed.
 ## In CI
 
 The `gateway capacity` job of `ci.yml` runs it on every change to code and
-fails when the capacity per CPU drops more than 25 % against
-`baseline.json`. GitHub's shared runners vary, hence the margin. To move
-the baseline, take the job summary's JSON of a clean run on `main` and
-commit it here, saying why in the commit.
+fails when the capacity per CPU drops more than 40 % against
+`baseline.json`. GitHub's shared runners vary, hence the margin: on
+2026-12-24 the same gateway took 3200 requests per second per CPU on one
+runner (3200 at 73 % of its CPU) and 9600 to 12000 on others (3200 at
+25 %). The baseline is the slowest runner seen with no regression (4800,
+oss-0210), and the margin covers one slower still; it was 25 % until that
+run failed. When a slow runner fails it again, widen the margin rather
+than lowering the baseline, and look at the gateway's CPU per request in
+the log first: a step's CPU share at the same rate tells a slower runner
+from slower code. To move the baseline, take the job summary's JSON of a
+clean run on `main` and commit it here, saying why in the commit.
 
 The job's rates go well past what a runner has taken so far: a result
 that says `limited_by: rates` passed every step and only shows the list

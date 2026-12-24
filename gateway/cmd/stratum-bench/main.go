@@ -81,7 +81,9 @@ func main() {
 	p50 := flag.Duration("p50", time.Millisecond, "target for the gateway's own time, p50")
 	p99 := flag.Duration("p99", 3*time.Millisecond, "target for the gateway's own time, p99")
 	baseline := flag.String("baseline", "", "a previous result; fail when capacity per CPU drops more than -tolerance")
-	tolerance := flag.Float64("tolerance", 0.25, "allowed drop against -baseline (shared runners vary)")
+	// 40 %: the same code took 3200 to 12000 per CPU on GitHub's shared
+	// runners in one week of December 2026 (gateway/bench/README.md).
+	tolerance := flag.Float64("tolerance", 0.40, "allowed drop against -baseline (shared runners vary)")
 	out := flag.String("out", "", "write the result as JSON here")
 	promptKB := flag.Int("prompt-kb", 0, "a conversation of about this many KB instead of the short question: an agent with its history, which PII and DLP scan whole")
 	flag.Parse()
