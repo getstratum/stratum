@@ -77,11 +77,14 @@ type Handler struct {
 	StreamIdleTimeout time.Duration
 	PIIEnabled        bool
 	PromptCache       bool // ask providers to cache the prompt when the request does not (cache.go)
-	UserAgent         string
-	RequestID         func(context.Context) string
-	Usage             UsageSink // optional
-	Decision          Decider   // optional: external decision services (ADR-0014)
-	ToolArguments     bool      // MCP tool calls go to them with their arguments (ADR-0017)
+	// Latency is the gateway's own provider signal (latency.go, ADR-0033);
+	// nil: off (STRATUM_PROVIDER_SIGNALS=false).
+	Latency       *LatencySignals
+	UserAgent     string
+	RequestID     func(context.Context) string
+	Usage         UsageSink // optional
+	Decision      Decider   // optional: external decision services (ADR-0014)
+	ToolArguments bool      // MCP tool calls go to them with their arguments (ADR-0017)
 
 	// Where each request came from, in its usage record (origin.go): the
 	// client's address and User-Agent. RecordClient false leaves both out;
@@ -157,6 +160,7 @@ type record struct {
 	form       *form          // a transcription's multipart body (ADR-0018)
 	formFields map[string]any // its text fields
 	alias      string         // the model alias the request named (ADR-0015)
+	provConfig string         // the provider config it went to (migration 077)
 	fallbacks  int            // how many of the alias's models failed before the one that answered
 
 	// For the trace (ADR-0013).
@@ -333,6 +337,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		rec.alias = alias
+		// Provider signals reorder the route's targets (signals.go, ADR-0033).
+		var moved bool
+		var by []string
+		if routes, moved, by = applySignals(h.signalLookup(snap, time.Now()), routes, func() bool { return ongoingConversation(body) }); moved {
+			rec.labels = mergeLabels(rec.labels, []string{"routed_signal"})
+			h.Log.Info("route reordered by provider signals", "alias", alias, "signals", by, "first", routes[0].slug+"/"+routes[0].model)
+		}
 	} else {
 		switch {
 		case explicit:
@@ -362,8 +373,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				to = slug // only the model is fixed
 			}
 			// Messages only to Anthropic; OpenAI's format to any, Anthropic
-			// through its OpenAI SDK compatibility endpoint (wireKind).
-			if anthropicFormat && provider.KindOf(to) != provider.KindAnthropic {
+			// through its OpenAI SDK compatibility endpoint (wireKind), but
+			// Claude on Google Cloud, which has none (ADR-0032).
+			if anthropicFormat && provider.KindOf(to) != provider.KindAnthropic || !anthropicFormat && provider.MessagesOnly(to) {
 				h.fail(w, rec, &policy.Violation{Status: http.StatusBadRequest, Code: "agent_model_mismatch",
 					Message: "this agent is set to use " + to + "/" + key.Model + ", which takes a different API format than this request"})
 				return
@@ -404,6 +416,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			h.fail(w, rec, &policy.Violation{Status: http.StatusBadGateway, Code: "provider_misconfigured",
 				Message: "provider " + slug + " has no base_url"})
+			return
+		}
+		// Claude on Google Cloud has no OpenAI SDK compatibility endpoint
+		// (ADR-0032): an OpenAI-format request to it cannot be sent.
+		if provider.MessagesOnly(slug) && !strings.HasPrefix(upstreamPath, "v1/messages") {
+			h.fail(w, rec, &policy.Violation{Status: http.StatusBadRequest, Code: "provider_format_mismatch",
+				Message: "provider " + slug + " takes only Anthropic's Messages API (/v1/messages)"})
 			return
 		}
 		routes = []route{{slug: slug, model: model, prov: prov, base: base, kind: wireKind(slug, upstreamPath), path: upstreamPath}}
@@ -506,15 +525,20 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rec.upStart = time.Now()
 	rec.sent, rec.operation = true, operationName(first.path, first.kind)
 	var (
-		res *http.Response
-		att sent
-		rt  *route
+		res        *http.Response
+		att        sent
+		rt         *route
+		routeStart time.Time // this route's, for its latency (latency.go)
 	)
 	for i := range routes {
 		rt = &routes[i]
+		routeStart = time.Now()
 		rec.provider, rec.model = rt.slug, rt.model
-		target := provider.TargetURL(rt.prov, rt.base, rt.path, r.URL.RawQuery)
+		target, terr := provider.Target(rt.prov, rt.base, rt.path, rt.model, rec.stream, r.URL.RawQuery)
 		build := func() (*http.Request, error) {
+			if terr != nil {
+				return nil, terr // nothing to send it to
+			}
 			rec.attempts++
 			ureq, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(rt.final))
 			if err != nil {
@@ -531,7 +555,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if h.UserAgent != "" {
 				ureq.Header.Set("User-Agent", h.UserAgent)
 			}
-			provider.SetAuth(ureq.Header, rt.prov)
+			// A Google access token for Claude on Google Cloud (ADR-0032);
+			// with none, nothing is sent.
+			if err := provider.Authorize(ctx, ureq.Header, rt.prov); err != nil {
+				return nil, err
+			}
 			return ureq, nil
 		}
 		// With another model to go to, an error connecting is not retried
@@ -552,7 +580,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		rec.fallbacks++
 		h.Metrics.AliasFallbacks.Add(1)
-		attrs := []any{"alias", rec.alias, "from", rt.slug + "/" + rt.model, "to", next.slug + "/" + next.model, "why", why}
+		attrs := []any{"alias", rec.alias, "from", rt.slug + "/" + rt.model, "to", next.slug + "/" + next.model, "why", why,
+			"from_config", rt.prov.ID, "to_config", next.prov.ID}
 		if err != nil && why != "paused" {
 			attrs = append(attrs, "error", err.Error())
 		}
@@ -562,7 +591,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rec.upstreamMs = now.Sub(rec.upStart).Milliseconds()
 	if err == nil && res != nil {
 		rec.upHeaders = now // the provider answered: from here, the gateway's time again
+		if res.StatusCode == http.StatusOK {
+			h.Latency.Observe(rt.prov.ID, rt.model, now.Sub(routeStart), now)
+		}
 	}
+	rec.provConfig = rt.prov.ID
 	if rec.alias != "" {
 		w.Header().Set("X-Stratum-Routed-To", rt.slug+"/"+rt.model)
 		if rec.fallbacks > 0 {
@@ -579,8 +612,19 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		rec.upEnd = time.Now()
-		var paused *breakerOpenError
+		var (
+			paused  *breakerOpenError
+			badPath *provider.PathError
+			noCred  *provider.CredentialError
+		)
 		switch {
+		case errors.As(err, &badPath):
+			h.fail(w, rec, &policy.Violation{Status: badPath.Status, Code: badPath.Code, Message: badPath.Message})
+		case errors.As(err, &noCred):
+			// The detail (which key, what Google said) is for the operator.
+			h.Log.Warn("no credential for the provider", "provider", rt.slug, "config", rt.prov.ID, "error", noCred.Error())
+			h.fail(w, rec, &policy.Violation{Status: http.StatusBadGateway, Code: "provider_credential_failed",
+				Message: "the gateway could not get a credential for the AI provider"})
 		case errors.As(err, &paused):
 			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(paused.wait.Seconds()))))
 			h.fail(w, rec, &policy.Violation{Status: http.StatusServiceUnavailable, Code: "provider_unavailable",
@@ -967,7 +1011,7 @@ func (h *Handler) finish(r *http.Request, rec *record) {
 			Alias: rec.alias, Images: rec.usage.Images, AudioSeconds: rec.usage.AudioSeconds, Task: rec.task,
 			AgentVersion: rec.version, PolicyID: rec.policyID, PolicyVersion: rec.policyVersion,
 			ConfigVersion: rec.configVersion, DecisionVersions: rec.decisionVersions,
-			OverheadUs: overheadUs(ov, measured),
+			OverheadUs: overheadUs(ov, measured), ProviderConfig: usage.Clip(rec.provConfig, 100),
 		})
 	}
 	attrs := []any{

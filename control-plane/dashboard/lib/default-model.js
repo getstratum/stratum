@@ -54,11 +54,9 @@ export function parseDefault(v) {
 export async function loadContext(db, orgId) {
   const q = async (text, params) => (await db.query(text, params)).rows
   const [providers, catalog, listed, aliases] = await Promise.all([
-    // A provider meets data terms only when every enabled configuration of
-    // it is marked (migration 074): gateways check the one of their group.
-    q(`SELECT provider, bool_and(zdr) AS zdr, bool_and(no_training) AS no_training FROM provider_configs
-        WHERE org_id = $1 AND COALESCE(enabled, false) AND NOT COALESCE(revoked, false)
-        GROUP BY provider`, [orgId]),
+    // Each enabled configuration: a route target may name one (migration 077).
+    q(`SELECT id, provider, zdr, no_training, COALESCE(routes_only, false) AS routes_only FROM provider_configs
+        WHERE org_id = $1 AND COALESCE(enabled, false) AND NOT COALESCE(revoked, false)`, [orgId]),
     q(`SELECT m.provider, m.model_id, m.aliases, m.kind,
               (COALESCE(m.is_active, true) AND (m.deprecated_on IS NULL OR m.deprecated_on > now()::date)) AS active,
               COALESCE(s.enabled, true) AS enabled, s.kind AS own_kind
@@ -70,9 +68,18 @@ export async function loadContext(db, orgId) {
         WHERE pm.org_id = $1`, [orgId]),
     q('SELECT name, targets FROM model_aliases WHERE org_id = $1', [orgId]),
   ])
+  // A provider by name: its configurations that are not only for routes. It
+  // meets data terms only when every one of them is marked (migration 074):
+  // gateways check the one of their group.
+  const terms = new Map()
+  for (const p of providers.filter(p => !p.routes_only)) {
+    const t = terms.get(p.provider) ?? { zdr: true, noTraining: true }
+    terms.set(p.provider, { zdr: t.zdr && !!p.zdr, noTraining: t.noTraining && !!p.no_training })
+  }
   return {
-    providers: new Set(providers.map(p => p.provider)),
-    terms: new Map(providers.map(p => [p.provider, { zdr: !!p.zdr, noTraining: !!p.no_training }])),
+    providers: new Set(terms.keys()),
+    terms,
+    configs: new Map(providers.map(p => [p.id, { provider: p.provider, zdr: !!p.zdr, noTraining: !!p.no_training }])),
     catalog,
     listed,
     aliases: new Map(aliases.map(a => [a.name, Array.isArray(a.targets) ? a.targets : []])),
@@ -87,13 +94,17 @@ function findModel(ctx, provider, model) {
   return { provider, model_id: model, active: true, enabled: true, names: [model], kind: effectiveKind({ id: model }) }
 }
 
-/** Why `policy` cannot use provider/model, or null when it can. */
-export function whyNot(policy, ctx, provider, model) {
+/**
+ * Why `policy` cannot use provider/model, or null when it can. `config`: a
+ * route target's configuration (migration 077), whose own marks count.
+ */
+export function whyNot(policy, ctx, provider, model, config = null) {
   const name = `${provider}/${model}`
-  if (!ctx.providers.has(provider)) return L('{provider} no está configurado o está deshabilitado', { provider })
+  const named = config ? ctx.configs?.get(config) : null
+  if (config ? named?.provider !== provider : !ctx.providers.has(provider)) return L('{provider} no está configurado o está deshabilitado', { provider })
   const allowedProviders = policy.allowed_providers ?? []
   if (allowedProviders.length && !allowedProviders.includes(provider)) return L('la política no permite {provider}', { provider })
-  const terms = ctx.terms?.get(provider)
+  const terms = named ?? ctx.terms?.get(provider)
   if (policy.require_zdr && !terms?.zdr) return L('la política pide proveedores sin retención de datos (ZDR) y {provider} no está marcado así', { provider })
   if (policy.require_no_training && !terms?.noTraining) return L('la política pide proveedores sin entrenamiento y {provider} no está marcado así', { provider })
   const m = findModel(ctx, provider, model)
@@ -124,7 +135,7 @@ export function defaultState(policy, ctx) {
   }
   const targets = ctx.aliases.get(d.route)
   if (!targets) return { state: 'unusable', detail: L('la ruta stratum/{route} no existe.', { route: d.route }), to: null, route: d.route, fallback: false }
-  const checked = targets.map(t => ({ name: `${t.provider}/${t.model}`, why: whyNot(policy, ctx, t.provider, t.model) }))
+  const checked = targets.map(t => ({ name: `${t.provider}/${t.model}`, why: whyNot(policy, ctx, t.provider, t.model, t.config ?? null) }))
   const usable = checked.filter(t => !t.why)
   if (!usable.length) {
     return { state: 'unusable', detail: L('ningún modelo de la ruta stratum/{route} se puede usar: {v2}.', { route: d.route, v2: checked.map(t => t.why).join('; ') }),

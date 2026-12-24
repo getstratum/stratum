@@ -64,7 +64,7 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
   const q = async (sql, params) => (await client.query(sql, params)).rows
 
   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
-  let version, policies, apiKeys, people, providerConfigs, tombstones, usage, usageMonth, models, aliases, mcpServers, guardrails, org
+  let version, policies, apiKeys, people, providerConfigs, tombstones, usage, usageMonth, models, aliases, signals, mcpServers, guardrails, org
   let scopeTeams = null, delegating = true
   try {
     ;[{ v: version }] = await q('SELECT stratum_sync_version($1)::bigint AS v', [orgId])
@@ -72,7 +72,7 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
     // The organization's state, with every sync (not versioned): gateways
     // from 1.0 refuse everything of a suspended one, and enforce the plan's
     // tokens and spend per month for every team together (ADR-0020).
-    ;[org] = await q('SELECT status, limits FROM organizations WHERE id = $1', [orgId])
+    ;[org] = await q('SELECT status, limits, latency_signals FROM organizations WHERE id = $1', [orgId])
 
     // A group other than General: the teams of its agents, and whether one
     // of them delegates (then it needs the people directory).
@@ -212,7 +212,8 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
     providerConfigs = await q(`
       SELECT id::text AS id, provider, display_name, api_key_encrypted, base_url,
              extra_config, enabled, version, COALESCE(revoked, false) AS revoked,
-             gateway_groups::text[] AS gateway_groups, zdr, no_training
+             gateway_groups::text[] AS gateway_groups, zdr, no_training,
+             COALESCE(routes_only, false) AS routes_only
       FROM provider_configs
       WHERE org_id = $2 AND version > $1
       ORDER BY version ASC
@@ -276,6 +277,17 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
     // Model aliases (migration 037): sent with every sync, the whole list.
     aliases = await q(`
       SELECT name, targets FROM model_aliases WHERE org_id = $1 ORDER BY name
+    `, [orgId])
+
+    // Provider signals in force (migration 078, ADR-0033): every sync, the
+    // whole list; gateways drop each one at its end themselves. Not the
+    // gateways' own by latency (migration 079): each replica judges its
+    // own traffic.
+    signals = await q(`
+      SELECT id::text AS id, provider_config_id AS config, model, state, until, reason, source
+        FROM provider_signals
+       WHERE org_id = $1 AND ended_at IS NULL AND until > now() AND source = 'manual'
+       ORDER BY until DESC LIMIT 500
     `, [orgId])
 
     // MCP servers (migration 040, ADR-0016): every sync, the whole list of
@@ -352,6 +364,8 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
         // 074); only when marked, so older gateways see what they did.
         ...(pc.zdr ? { zdr: true } : {}),
         ...(pc.no_training ? { no_training: true } : {}),
+        // Only the route targets that name it (migration 077).
+        ...(pc.routes_only ? { routes_only: true } : {}),
       }
     }).filter(Boolean),
     models: models.map(m => {
@@ -364,7 +378,15 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
     }),
     model_aliases: aliases.map(a => ({
       name: a.name,
-      targets: (Array.isArray(a.targets) ? a.targets : []).map(t => ({ provider: t.provider, model: t.model })),
+      // config: one config of the provider (migration 077); absent, the
+      // one that serves the provider in the gateway's group.
+      targets: (Array.isArray(a.targets) ? a.targets : []).map(t => ({
+        provider: t.provider, model: t.model, ...(typeof t.config === 'string' && t.config ? { config: t.config } : {}),
+      })),
+    })),
+    provider_signals: signals.map(s => ({
+      id: s.id, config: s.config, ...(s.model ? { model: s.model } : {}), state: s.state,
+      until: new Date(s.until).toISOString(), reason: s.reason, source: s.source,
     })),
     mcp_servers: mcpServers.flatMap(s => withAlwaysOn(s, () => {
       if (s.auth_kind === 'github_app') {
@@ -438,6 +460,8 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
       status: org?.status === 'suspended' ? 'suspended' : 'active',
       ...(org?.limits?.monthly_tokens != null ? { monthly_token_quota: num(org.limits.monthly_tokens) } : {}),
       ...(org?.limits?.monthly_budget_usd != null ? { monthly_budget_usd: num(org.limits.monthly_budget_usd) } : {}),
+      // The gateways' own signal by latency (migration 079): sent only off.
+      ...(org?.latency_signals === false ? { latency_signals: false } : {}),
     },
     month_usage: {
       month: usageMonth,

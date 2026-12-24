@@ -10,6 +10,51 @@ import { L, tr, intlLocale, M } from '../../lib/i18n.js'
 
 const API = '/api/internal/providers'
 
+// ── Claude on Google Cloud (ADR-0032) ──────────────────────────────────────
+const GOOGLE = new Set(['vertex', 'anthropic-gcp'])
+
+/** extra_config of Claude on Google Cloud, from the form. */
+function googleExtra(kind, form) {
+  return kind === 'vertex'
+    ? { project_id: form.projectId.trim(), location: form.location.trim() || 'global' }
+    : { project_id: form.projectId.trim(), workspace_id: form.workspaceId.trim() }
+}
+
+/** The project and where: Vertex AI's location, or the Claude workspace. */
+function GoogleFields({ kind, form, set }) {
+  return (
+    <>
+      <Field label={L('Proyecto de Google Cloud')} hint={L('El ID del proyecto, no su nombre.')}>
+        <Input value={form.projectId} onChange={e => set('projectId', e.target.value)} placeholder="mi-proyecto-123" data-testid="provider-gcp-project" />
+      </Field>
+      {kind === 'vertex' ? (
+        <Field label={L('Ubicación')} hint={L('global (recomendada), us o eu para que los datos queden en esa zona, o una región como us-east5. Los modelos más nuevos están solo en global, us y eu.')}>
+          <Input value={form.location} onChange={e => set('location', e.target.value)} placeholder="global" data-testid="provider-gcp-location" />
+        </Field>
+      ) : (
+        <Field label={L('Workspace de Claude')} hint={L('Su ID (wrkspc_…), en la Claude Console que se abre desde Google Cloud.')}>
+          <Input value={form.workspaceId} onChange={e => set('workspaceId', e.target.value)} placeholder="wrkspc_01…" data-testid="provider-gcp-workspace" />
+        </Field>
+      )}
+    </>
+  )
+}
+
+/** The service account's key, or none: the gateway's own on Google Cloud. */
+function GoogleKey({ kind, value, onChange, label, current }) {
+  const role = kind === 'vertex' ? 'Agent Platform User (roles/aiplatform.user)' : 'Claude User (roles/claude.user)'
+  const hint = current
+    ? L('Actual: {api_key_hint}. Vacío = no cambia. El JSON de una cuenta de servicio con el rol {role}.', { api_key_hint: current, role })
+    : L('El JSON de una cuenta de servicio con el rol {role}. Vacío: los gateways usan la cuenta de servicio con la que corren en Google Cloud (Workload Identity), sin claves.', { role })
+  return (
+    <Field label={label} hint={hint}>
+      <textarea value={value} onChange={e => onChange(e.target.value)} rows={4} spellCheck={false} autoComplete="off"
+                data-testid="provider-gcp-key" aria-label={label}
+                className="w-full bg-card border border-border rounded-md px-3 py-2 text-xs font-mono text-strong focus:outline-none focus:ring-2 focus:ring-accent-text" />
+    </Field>
+  )
+}
+
 async function send(url, method, body) {
   const res = await fetch(url, {
     method, headers: { 'Content-Type': 'application/json' },
@@ -104,11 +149,14 @@ function ProviderPicker({ presets, value, onChange }) {
 
 // ── Add (or replace) a provider ─────────────────────────────────────────────
 function AddModal({ presets, existing, groups, onClose, onSaved }) {
-  const [form, setForm] = useState({ kind: 'anthropic', customName: '', displayName: '', baseUrl: '', apiVersion: '', apiKey: '' })
+  const [form, setForm] = useState({ kind: 'anthropic', customName: '', displayName: '', baseUrl: '', apiVersion: '', apiKey: '',
+    projectId: '', location: 'global', workspaceId: '' })
   // With gateway groups (ADR-0030), a provider may have another
   // configuration, for other groups; null: every group.
   const [where, setWhere] = useState(null)
-  const [another, setAnother] = useState(false)
+  // With one already: replace it, add another for other groups, or add
+  // another that only routes reach (migration 077).
+  const [mode, setMode] = useState('replace')
   const [error, setError]   = useState('')
   const [saving, setSaving] = useState(false)
   const [test, setTest]     = useState(null)
@@ -120,7 +168,8 @@ function AddModal({ presets, existing, groups, onClose, onSaved }) {
   const needsUrl = custom || !preset?.base
   const already  = existing.filter(p => p.provider === provider)
   const canAdd   = groups.length > 1
-  const adding   = already.length > 0 && (another || already.length > 1)
+  const onlyRoutes = already.length > 0 && mode === 'routes'
+  const adding   = already.length > 0 && (mode !== 'replace' || already.length > 1)
   const replaces = !adding && already[0]
   const testable = !custom && preset?.testable && !form.baseUrl
 
@@ -131,8 +180,10 @@ function AddModal({ presets, existing, groups, onClose, onSaved }) {
       base_url: form.baseUrl || undefined,
       api_key: form.apiKey || undefined,
       ...(form.kind === 'azure' ? { extra_config: { api_version: form.apiVersion } } : {}),
+      ...(GOOGLE.has(form.kind) ? { extra_config: googleExtra(form.kind, form) } : {}),
       ...(canAdd ? { gateway_groups: where } : {}),
       ...(adding ? { add: true } : {}),
+      ...(onlyRoutes ? { routes_only: true } : {}),
     }
   }
 
@@ -160,8 +211,15 @@ function AddModal({ presets, existing, groups, onClose, onSaved }) {
           <div className="text-xs text-muted space-y-1">
             {preset.docs && (
               <p>
-                <a href={preset.docs} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">{L('Conseguir una API key de {label} ↗', { label: preset.label })}</a>
+                <a href={preset.docs} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">
+                  {preset.google ? L('Cuentas de servicio en Google Cloud ↗') : L('Conseguir una API key de {label} ↗', { label: preset.label })}
+                </a>
               </p>
+            )}
+            {preset.google && (
+              <p>{form.kind === 'vertex'
+                ? L('Claude en Vertex AI lo opera Google: sirve como respaldo si falla la API de Anthropic, y puede dejar los datos en EE. UU. o la UE. Solo atiende pedidos en formato de Anthropic (Messages).')
+                : L('La API de Claude que opera Anthropic, facturada por Google Cloud Marketplace. Solo atiende pedidos en formato de Anthropic (Messages).')}</p>
             )}
             {preset.category === 'router' && (
               <p className="text-warn bg-warn-light rounded-lg px-3 py-2">
@@ -182,7 +240,9 @@ function AddModal({ presets, existing, groups, onClose, onSaved }) {
           label={needsUrl ? L('URL base') : L('URL base (opcional)')}
           hint={needsUrl
             ? L('La resuelven los gateways, no la consola: puede ser una dirección interna de tu red.')
-            : L('Por defecto {v1}. Cámbiala solo para pasar por un proxy corporativo.', { v1: preset?.base })}
+            : preset?.google
+              ? L('Por defecto, la de Google para la ubicación. Cámbiala solo para un endpoint privado (Private Service Connect).')
+              : L('Por defecto {v1}. Cámbiala solo para pasar por un proxy corporativo.', { v1: preset?.base })}
         >
           <Input value={form.baseUrl} onChange={e => set('baseUrl', e.target.value)} placeholder={needsUrl ? 'http://vllm.interno:8000' : preset?.base} />
         </Field>
@@ -191,26 +251,40 @@ function AddModal({ presets, existing, groups, onClose, onSaved }) {
             <Input value={form.apiVersion} onChange={e => set('apiVersion', e.target.value)} placeholder="2024-10-21" />
           </Field>
         )}
-        <Field label={preset?.keyRequired === false || custom ? L('API key (opcional)') : L('API key')} hint={L('Se guarda cifrada. Después solo vas a ver sus últimos 4 caracteres.')}>
-          <Input type="password" autoComplete="off" value={form.apiKey} onChange={e => set('apiKey', e.target.value)} />
-        </Field>
+        {GOOGLE.has(form.kind) && <GoogleFields kind={form.kind} form={form} set={set} />}
+        {GOOGLE.has(form.kind) ? (
+          <GoogleKey kind={form.kind} value={form.apiKey} onChange={v => set('apiKey', v)} label={L('Clave de la cuenta de servicio (opcional)')} />
+        ) : (
+          <Field label={preset?.keyRequired === false || custom ? L('API key (opcional)') : L('API key')} hint={L('Se guarda cifrada. Después solo vas a ver sus últimos 4 caracteres.')}>
+            <Input type="password" autoComplete="off" value={form.apiKey} onChange={e => set('apiKey', e.target.value)} />
+          </Field>
+        )}
 
-        {already.length > 0 && canAdd && (
+        {already.length > 0 && (
           <div className="space-y-1.5 text-sm text-default">
             {already.length === 1 && (
               <label className="flex items-center gap-2">
-                <input type="radio" name="provider-mode" checked={!another} onChange={() => setAnother(false)} />
+                <input type="radio" name="provider-mode" checked={!adding} onChange={() => setMode('replace')} />
                 {L('Reemplazar {name}', { name: already[0].display_name })}
               </label>
             )}
-            <label className="flex items-center gap-2">
-              <input type="radio" name="provider-mode" checked={adding} onChange={() => setAnother(true)} data-testid="provider-add-another" />
-              {L('Agregar otra configuración, para otros grupos de gateways')}
+            {canAdd && (
+              <label className="flex items-center gap-2">
+                <input type="radio" name="provider-mode" checked={adding && !onlyRoutes} onChange={() => setMode('groups')} data-testid="provider-add-another" />
+                {L('Agregar otra configuración, para otros grupos de gateways')}
+              </label>
+            )}
+            <label className="flex items-start gap-2">
+              <input type="radio" name="provider-mode" className="mt-1" checked={onlyRoutes} onChange={() => setMode('routes')} data-testid="provider-add-routes-only" />
+              <span>
+                {L('Agregar otra configuración, solo para rutas')}
+                <span className="block text-xs text-muted mt-0.5">{L('Por ejemplo, otra región o cuenta del mismo proveedor, como respaldo en una ruta. Los pedidos a {provider}/… siguen yendo a la configuración de siempre.', { provider })}</span>
+              </span>
             </label>
           </div>
         )}
         <GatewayGroupsPicker groups={groups} value={where} onChange={setWhere}
-          hint={adding ? L('Cada grupo usa una sola configuración por proveedor: elige grupos donde las otras no estén.') : null} />
+          hint={adding && !onlyRoutes ? L('Cada grupo usa una sola configuración por proveedor: elige grupos donde las otras no estén.') : null} />
         {replaces && (
           <p className="text-xs text-warn bg-warn-light rounded-lg px-3 py-2">{L('Ya hay una configuración de {provider_label}: guardar la reemplaza (los gateways usan una por proveedor).', { provider_label: replaces.provider_label })}</p>
         )}
@@ -236,7 +310,11 @@ function EditModal({ provider, groups, onClose, onSaved }) {
     displayName: provider.display_name, baseUrl: provider.base_url ?? '',
     apiVersion: provider.extra_config?.api_version ?? '', apiKey: '',
     zdr: !!provider.zdr, noTraining: !!provider.no_training, note: provider.data_terms_note ?? '',
+    routesOnly: !!provider.routes_only,
+    projectId: provider.extra_config?.project_id ?? '', location: provider.extra_config?.location ?? 'global',
+    workspaceId: provider.extra_config?.workspace_id ?? '', dropKey: false,
   })
+  const google = GOOGLE.has(provider.provider)
   const [error, setError]   = useState('')
   const [saving, setSaving] = useState(false)
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
@@ -248,11 +326,17 @@ function EditModal({ provider, groups, onClose, onSaved }) {
     if (provider.provider === 'azure' && form.apiVersion !== (provider.extra_config?.api_version ?? '')) {
       body.extra_config = { api_version: form.apiVersion }
     }
+    if (google) {
+      const extra = googleExtra(provider.provider, form)
+      if (Object.entries(extra).some(([k, v]) => v !== (provider.extra_config?.[k] ?? (k === 'location' ? 'global' : '')))) body.extra_config = extra
+      if (form.dropKey) body.api_key = '' // the gateways' own account from now on
+    }
     if (form.apiKey) body.api_key = form.apiKey
     if (form.zdr !== !!provider.zdr) body.zdr = form.zdr
     if (form.noTraining !== !!provider.no_training) body.no_training = form.noTraining
     if (form.note.trim() !== (provider.data_terms_note ?? '')) body.data_terms_note = form.note.trim() || null
     if (JSON.stringify(where) !== JSON.stringify(provider.gateway_groups ?? null)) body.gateway_groups = where
+    if (form.routesOnly !== !!provider.routes_only) body.routes_only = form.routesOnly
     if (!Object.keys(body).length) return onClose()
     setSaving(true); setError('')
     const { ok, data } = await send(`${API}?id=${provider.id}`, 'PATCH', body)
@@ -275,7 +359,16 @@ function EditModal({ provider, groups, onClose, onSaved }) {
             <Input value={form.apiVersion} onChange={e => set('apiVersion', e.target.value)} />
           </Field>
         )}
+        {google && <GoogleFields kind={provider.provider} form={form} set={set} />}
         <GatewayGroupsPicker groups={groups} value={where} onChange={setWhere} />
+        <label className="flex items-start gap-2.5 text-sm text-default">
+          <input type="checkbox" className="accent-accent-text mt-0.5" checked={form.routesOnly} data-testid="provider-routes-only"
+                 onChange={e => set('routesOnly', e.target.checked)} />
+          <span>
+            {L('Solo para rutas')}
+            <span className="block text-xs text-muted mt-0.5">{L('Solo la usan las rutas que la eligen (Modelos → Rutas). Los pedidos a {provider}/… van a otra configuración de este proveedor.', { provider: provider.provider })}</span>
+          </span>
+        </label>
         <fieldset className="space-y-2" data-testid="provider-data-terms">
           <legend className="block text-xs font-semibold text-muted uppercase tracking-wide">{L('Qué promete el proveedor sobre los datos')}</legend>
           <p className="text-xs text-subtle">
@@ -304,9 +397,22 @@ function EditModal({ provider, groups, onClose, onSaved }) {
             <p className="text-xs text-muted">{L('Última vez: {by} · {at}', { by: provider.data_terms_updated_by, at: fmtDate(provider.data_terms_updated_at) })}</p>
           )}
         </fieldset>
-        <Field label={L('Reemplazar la API key')} hint={provider.api_key_hint ? L('Actual: {api_key_hint}. Vacío = no cambia.', { api_key_hint: provider.api_key_hint }) : L('Vacío = no cambia.')}>
-          <Input type="password" autoComplete="off" value={form.apiKey} onChange={e => set('apiKey', e.target.value)} />
-        </Field>
+        {google ? (
+          <>
+            <GoogleKey kind={provider.provider} value={form.apiKey} onChange={v => set('apiKey', v)} label={L('Reemplazar la clave de la cuenta de servicio')}
+                       current={provider.api_key_hint} />
+            {provider.api_key_hint && (
+              <label className="flex items-center gap-2 text-sm text-default">
+                <input type="checkbox" checked={form.dropKey} onChange={e => set('dropKey', e.target.checked)} disabled={!!form.apiKey} />
+                {L('Quitar la clave y usar la cuenta de servicio de los gateways')}
+              </label>
+            )}
+          </>
+        ) : (
+          <Field label={L('Reemplazar la API key')} hint={provider.api_key_hint ? L('Actual: {api_key_hint}. Vacío = no cambia.', { api_key_hint: provider.api_key_hint }) : L('Vacío = no cambia.')}>
+            <Input type="password" autoComplete="off" value={form.apiKey} onChange={e => set('apiKey', e.target.value)} />
+          </Field>
+        )}
         {error && <p className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <Btn variant="secondary" onClick={onClose}>{L('Cancelar')}</Btn>
@@ -314,6 +420,145 @@ function EditModal({ provider, groups, onClose, onSaved }) {
         </div>
       </div>
     </Modal>
+  )
+}
+
+// ── Provider signals (migration 078, ADR-0033) ─────────────────────────────
+const SIGNAL_STATE = tr({ avoid: M('Al final de las rutas'), out: M('Fuera de las rutas') })
+const DURATIONS = tr([
+  [30, M('30 minutos')], [60, M('1 hora')], [240, M('4 horas')], [1440, M('1 día')], [10080, M('7 días')],
+])
+
+function SignalModal({ provider, models, onClose, onSaved }) {
+  const [form, setForm] = useState({ state: 'avoid', model: '', minutes: 60, reason: '' })
+  const [error, setError]   = useState('')
+  const [saving, setSaving] = useState(false)
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+
+  async function save() {
+    setSaving(true); setError('')
+    const { ok, data } = await send('/api/provider-signals', 'POST', {
+      provider_config_id: provider.id, state: form.state, model: form.model.trim() || null,
+      minutes: Number(form.minutes), reason: form.reason,
+    })
+    setSaving(false)
+    if (!ok) return setError(data.message ?? L('No se pudo guardar.'))
+    onSaved()
+  }
+
+  return (
+    <Modal title={L('Señal para {name}', { name: provider.display_name })} onClose={onClose}>
+      <div className="space-y-4">
+        <p className="text-xs text-subtle">
+          {L('Para un incidente o un mantenimiento: cambia el orden de las rutas que usan esta configuración, sin esperar a que falle. Nunca agrega un proveedor que la ruta no tenga, y si todos sus modelos quedan fuera, la ruta sigue en su orden. Los pedidos a {provider}/… sin ruta no cambian.', { provider: provider.provider })}
+        </p>
+        <fieldset className="space-y-2">
+          <legend className="block text-xs font-semibold text-muted uppercase tracking-wide">{L('Qué hacer')}</legend>
+          <label className="flex items-start gap-2.5 text-sm text-default">
+            <input type="radio" name="signal-state" className="mt-1" checked={form.state === 'avoid'} onChange={() => set('state', 'avoid')} data-testid="signal-avoid" />
+            <span>{SIGNAL_STATE.avoid}
+              <span className="block text-xs text-muted mt-0.5">{L('Las conversaciones nuevas van primero a los otros modelos de la ruta. Las que están en curso siguen aquí, donde tienen su caché, salvo que falle.')}</span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2.5 text-sm text-default">
+            <input type="radio" name="signal-state" className="mt-1" checked={form.state === 'out'} onChange={() => set('state', 'out')} data-testid="signal-out" />
+            <span>{SIGNAL_STATE.out}
+              <span className="block text-xs text-muted mt-0.5">{L('Ningún pedido de una ruta va aquí mientras dure.')}</span>
+            </span>
+          </label>
+        </fieldset>
+        <Field label={L('Modelo (opcional)')} hint={L('Vacío: todos los modelos de esta configuración.')}>
+          <Input value={form.model} onChange={e => set('model', e.target.value)} list="signal-models" placeholder={models[0] ?? ''} data-testid="signal-model" />
+          <datalist id="signal-models">{models.map(m => <option key={m} value={m} />)}</datalist>
+        </Field>
+        <Field label={L('Durante')}>
+          <select value={form.minutes} onChange={e => set('minutes', e.target.value)} data-testid="signal-duration"
+                  className="w-full bg-card border border-border rounded-md px-3 h-9 text-sm text-strong">
+            {DURATIONS.map(([m, label]) => <option key={m} value={m}>{label}</option>)}
+          </select>
+        </Field>
+        <Field label={L('Motivo')} hint={L('Queda en el registro, con tu nombre.')}>
+          <Input value={form.reason} maxLength={500} onChange={e => set('reason', e.target.value)} placeholder={L('Incidente del proveedor, mantenimiento…')} data-testid="signal-reason" />
+        </Field>
+        {error && <p className="text-xs text-err bg-err-light rounded-lg px-3 py-2">{error}</p>}
+        <div className="flex justify-end gap-2 pt-1">
+          <Btn variant="secondary" onClick={onClose}>{L('Cancelar')}</Btn>
+          <Btn onClick={save} disabled={saving || !form.reason.trim()}>{saving ? L('Guardando…') : L('Guardar y publicar a gateways')}</Btn>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+/** The signals in force, and the last ones that ended; the switch of the gateways' own. */
+function Signals({ signals, latencyOn, onLatency, canManage, interval, onEnded }) {
+  const active = signals.filter(s => s.active)
+  const past = signals.filter(s => !s.active)
+  async function end(s) {
+    if (!window.confirm(L('¿Terminar la señal para {name}? Las rutas vuelven a su orden en {interval} como máximo.', { name: s.config_name, interval: formatInterval(interval) }))) return
+    const { ok, data } = await send(`/api/provider-signals?id=${s.id}`, 'DELETE')
+    if (!ok) window.alert(data.message ?? L('No se pudo terminar.'))
+    onEnded()
+  }
+  // Shown at once; back as it was if the console refuses it.
+  async function toggleLatency(on) {
+    onLatency(on)
+    const { ok, data } = await send('/api/provider-signals/settings', 'PATCH', { latency_signals: on })
+    if (!ok) {
+      onLatency(!on)
+      window.alert(data.message ?? L('No se pudo cambiar.'))
+    }
+  }
+  const by = (s) => s.source === 'latency'
+    ? L('por latencia, gateway {host}', { host: s.host ?? '?' })
+    : (s.created_by ?? '—')
+  return (
+    <section className="mb-6" aria-labelledby="signals-title" data-testid="provider-signals">
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-2">
+        <h2 id="signals-title" className="text-sm font-semibold text-strong">{L('Señales de proveedor')}</h2>
+        <label className="flex items-start gap-2 text-xs text-default max-w-md">
+          <input type="checkbox" className="accent-accent-text mt-0.5" checked={latencyOn} disabled={!canManage}
+                 onChange={e => toggleLatency(e.target.checked)} data-testid="latency-signals" />
+          <span>
+            {L('Señal automática por latencia')}
+            <span className="block text-muted mt-0.5">{L('Cada gateway pone al final de sus rutas, por 10 minutos, un modelo que en los últimos 5 minutos tarda más del doble que en la hora anterior, y al menos 3 segundos más.')}</span>
+          </span>
+        </label>
+      </div>
+      {active.length === 0 ? (
+        <p className="text-xs text-muted">{L('Ninguna activa.')}</p>
+      ) : (
+        <ul className="bg-card border border-border rounded-card divide-y divide-border">
+          {active.map(s => (
+            <li key={s.id} className="px-4 py-3 flex flex-wrap items-start justify-between gap-3 text-sm" data-testid="provider-signal">
+              <div className="min-w-0">
+                <div className="text-strong">
+                  <span className={`font-semibold ${s.state === 'out' ? 'text-err' : 'text-warn'}`}>{SIGNAL_STATE[s.state]}</span>
+                  {' · '}{s.config_name}{s.model ? <> · <code className="text-xs">{s.model}</code></> : <span className="text-muted">{L(' · todos sus modelos')}</span>}
+                </div>
+                <div className="text-xs text-muted mt-0.5">
+                  {L('Hasta {until} · {reason} · {by}', { until: fmtDate(s.until), reason: s.reason, by: by(s) })}
+                </div>
+              </div>
+              {canManage && s.source === 'manual' && <Btn variant="secondary" onClick={() => end(s)}>{L('Terminar')}</Btn>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {past.length > 0 && (
+        <details className="mt-2 text-xs text-muted">
+          <summary className="cursor-pointer">{L('Últimas terminadas ({n})', { n: past.length })}</summary>
+          <ul className="mt-2 space-y-1">
+            {past.map(s => (
+              <li key={s.id}>
+                {SIGNAL_STATE[s.state]} · {s.config_name}{s.model ? ` · ${s.model}` : ''} · {fmtDate(s.starts_at)} → {fmtDate(s.ended_at ?? s.until)}
+                {s.ended_by ? L(' (la terminó {by})', { by: s.ended_by }) : ''} · {s.reason}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
   )
 }
 
@@ -330,18 +575,22 @@ export default function ProvidersPage() {
   const [policies, setPolicies]   = useState([])
   const [interval, setInterval_]  = useState(30)
   const [groups, setGroups]       = useState([])
+  const [signals, setSignals]     = useState([])
+  const [latencyOn, setLatencyOn] = useState(true)
 
   const load = useCallback(async () => {
     const res = await fetch(API)
     const data = await res.json().catch(() => ({}))
     if (!res.ok) { setError(data.message ?? L('No se pudieron cargar los proveedores.')); setLoading(false); return }
     setProviders(data.providers); setPresets(data.presets); setInterval_(data.sync_interval_s ?? 30); setLoading(false)
-    const [m, pol, g] = await Promise.all([
+    const [m, pol, g, sig] = await Promise.all([
       fetch('/api/models').then(r => (r.ok ? r.json() : [])).catch(() => []),
       fetch('/api/policies').then(r => (r.ok ? r.json() : [])).catch(() => []),
       fetch('/api/gateway-groups').then(r => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('/api/provider-signals').then(r => (r.ok ? r.json() : null)).catch(() => null),
     ])
     setCatalog(Array.isArray(m) ? m : []); setPolicies(Array.isArray(pol) ? pol : []); setGroups(g?.groups ?? [])
+    setSignals(sig?.signals ?? []); setLatencyOn(sig?.latency_signals !== false)
   }, [])
 
   // A provider's models: in the catalog (with a list price), listed by the
@@ -394,6 +643,8 @@ export default function ProvidersPage() {
 
       {error && <p className="text-sm text-err bg-err-light rounded-lg px-4 py-3 mb-4">{error}</p>}
 
+      <Signals signals={signals} latencyOn={latencyOn} onLatency={setLatencyOn} canManage={canManage} interval={interval} onEnded={load} />
+
       <div className="relative bg-card border border-border rounded-card overflow-x-auto" tabIndex={0} role="region" aria-label={L('Proveedores')}>
         {loading ? (
           <p className="p-6 text-sm text-muted">{L('Cargando…')}</p>
@@ -419,7 +670,16 @@ export default function ProvidersPage() {
                 <tr key={p.id} className="border-b border-border last:border-0 align-top">
                   <td className="px-5 py-3.5">
                     <div className="font-semibold text-strong">{p.display_name}</div>
-                    <div className="text-xs text-muted">{p.provider_label} {L('· modelo')} <code>{p.provider}/…</code></div>
+                    <div className="text-xs text-muted">
+                      {p.routes_only
+                        ? <>{p.provider_label} {L('· solo en las rutas que la eligen')}</>
+                        : <>{p.provider_label} {L('· modelo')} <code>{p.provider}/…</code></>}
+                    </div>
+                    {p.routes_only && (
+                      <div className="flex flex-wrap gap-1 mt-1.5">
+                        <span className="text-xs border border-border rounded px-1.5 py-0.5 text-default" data-testid="provider-routes-only-badge">{L('Solo para rutas')}</span>
+                      </div>
+                    )}
                     {(p.zdr || p.no_training) && (
                       <div className="flex flex-wrap gap-1 mt-1.5" data-testid="provider-terms" title={p.data_terms_note ?? undefined}>
                         {p.zdr && <span className="text-xs border border-border rounded px-1.5 py-0.5 text-default">{L('Sin retención (ZDR)')}</span>}
@@ -469,6 +729,10 @@ export default function ProvidersPage() {
                           <button onClick={() => test(p)} className="text-xs text-accent-text hover:underline px-2 py-1 rounded hover:bg-raised">{L('Probar')}</button>
                         )}
                         <button onClick={() => setModal({ edit: p })} className="text-xs text-muted hover:text-default px-2 py-1 rounded hover:bg-raised">{L('Editar')}</button>
+                        {p.enabled && (
+                          <button onClick={() => setModal({ signal: p })} className="text-xs text-muted hover:text-default px-2 py-1 rounded hover:bg-raised"
+                                  aria-label={L('Señal para {name}', { name: p.display_name })}>{L('Señal')}</button>
+                        )}
                         <button onClick={() => toggle(p)} className="text-xs text-muted hover:text-default px-2 py-1 rounded hover:bg-raised">
                           {p.enabled ? L('Deshabilitar') : L('Habilitar')}
                         </button>
@@ -489,6 +753,10 @@ export default function ProvidersPage() {
 
       {modal?.add && <AddModal presets={presets} existing={providers} groups={groups} onClose={() => setModal(null)} onSaved={done} />}
       {modal?.edit && <EditModal provider={modal.edit} groups={groups} onClose={() => setModal(null)} onSaved={done} />}
+      {modal?.signal && (
+        <SignalModal provider={modal.signal} models={catalog.filter(m => m.provider === modal.signal.provider).map(m => m.model_id).filter(Boolean)}
+                     onClose={() => setModal(null)} onSaved={done} />
+      )}
     </div>
   )
 }

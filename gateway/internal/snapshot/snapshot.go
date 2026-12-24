@@ -76,6 +76,9 @@ type Policy struct {
 type AliasTarget struct {
 	Provider string
 	Model    string
+	// Config is one config of the provider, by id (migration 077); empty,
+	// the one that serves the provider's requests.
+	Config string
 }
 
 // MaxAliasTargets bounds how many models one request may be tried on.
@@ -95,7 +98,22 @@ type Provider struct {
 	// the provider: no data kept, no training on it.
 	ZDR        bool
 	NoTraining bool
+	// RoutesOnly: only route targets that name it reach it (migration 077).
+	RoutesOnly bool
+	// Claude on Google Cloud (ADR-0032): the service account of its key
+	// (APIKey), read once per snapshot; nil, the metadata server's.
+	// GoogleErr says why the key could not be read.
+	Google    *gsa.Account
+	GoogleErr string
 }
+
+// GoogleCloudScope is what a token for Claude on Google Cloud asks for.
+const GoogleCloudScope = "https://www.googleapis.com/auth/cloud-platform"
+
+// GoogleCloud: the providers that are Claude on Google Cloud (ADR-0032),
+// authenticated with a Google access token: vertex (Google managed, Vertex
+// AI) and anthropic-gcp (Anthropic managed, claude.googleapis.com).
+func GoogleCloud(slug string) bool { return slug == "vertex" || slug == "anthropic-gcp" }
 
 // Snapshot is an immutable, fully indexed view of a State.
 type Snapshot struct {
@@ -104,12 +122,15 @@ type Snapshot struct {
 
 	keysByHash      map[string]Key
 	policiesByTeam  map[string]Policy
-	providersBySlug map[string][]Provider
-	people          map[string]string // person id → team id; active people only
-	emails          map[string]string // person id → email, for Google service accounts (ADR-0026)
-	models          []WireModel       // the organization's, sorted by provider and id
+	providersBySlug map[string][]Provider // the configs that serve requests to the provider by name
+	providersByID   map[string]Provider   // every enabled config, route-only ones too
+	people          map[string]string     // person id → team id; active people only
+	emails          map[string]string     // person id → email, for Google service accounts (ADR-0026)
+	models          []WireModel           // the organization's, sorted by provider and id
 	aliases         map[string][]AliasTarget
-	aliasNames      []string // sorted
+	signals         map[string][]Signal // by provider config (ADR-0033)
+	latencyOff      bool                // the organization turned off the signal by latency
+	aliasNames      []string            // sorted
 	mcp             map[string]MCPServer
 	guardrails      map[string]guardrail.Config
 	activeKeys      int
@@ -204,6 +225,7 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 		keysByHash:      make(map[string]Key, len(st.APIKeys)),
 		policiesByTeam:  make(map[string]Policy, len(st.Policies)),
 		providersBySlug: map[string][]Provider{},
+		providersByID:   map[string]Provider{},
 		people:          make(map[string]string, len(st.People)),
 	}
 
@@ -217,6 +239,7 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 	}
 	s.activeKeys = len(s.keysByHash)
 	s.suspended = st.Org != nil && strings.EqualFold(strings.TrimSpace(st.Org.Status), "suspended")
+	s.latencyOff = st.Org != nil && st.Org.LatencySignals != nil && !*st.Org.LatencySignals
 	if st.Org != nil {
 		if q := st.Org.MonthlyTokenQuota; q != nil {
 			v := int64(*q)
@@ -298,7 +321,7 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 			if p == "" || m == "" || p == "stratum" || len(targets) == MaxAliasTargets {
 				continue
 			}
-			targets = append(targets, AliasTarget{Provider: p, Model: m})
+			targets = append(targets, AliasTarget{Provider: p, Model: m, Config: strings.TrimSpace(t.Config)})
 		}
 		if len(targets) == 0 {
 			continue
@@ -312,6 +335,18 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 		s.aliases[name] = targets
 	}
 	slices.Sort(s.aliasNames)
+
+	for _, w := range st.Signals {
+		state := strings.ToLower(strings.TrimSpace(w.State))
+		if w.Config == "" || (state != SignalAvoid && state != SignalOut) || w.Until.IsZero() {
+			continue
+		}
+		if s.signals == nil {
+			s.signals = map[string][]Signal{}
+		}
+		s.signals[w.Config] = append(s.signals[w.Config], Signal{ID: w.ID, Config: w.Config, Model: strings.TrimSpace(w.Model),
+			State: state, Until: w.Until, Reason: w.Reason, Source: w.Source})
+	}
 
 	for id, p := range st.People {
 		if !p.Revoked && p.TeamID != "" {
@@ -371,12 +406,24 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 			Extra:       pc.ExtraConfig,
 			ZDR:         pc.ZDR,
 			NoTraining:  pc.NoTraining,
+			RoutesOnly:  pc.RoutesOnly,
 		}
 		if pc.APIKey != nil {
 			p.APIKey = *pc.APIKey
 		}
 		if pc.BaseURL != nil {
 			p.BaseURL = strings.TrimRight(*pc.BaseURL, "/")
+		}
+		if GoogleCloud(p.Slug) && strings.TrimSpace(p.APIKey) != "" {
+			if acc, err := gsa.New(p.APIKey, []string{GoogleCloudScope}); err != nil {
+				p.GoogleErr = err.Error()
+			} else {
+				p.Google = acc
+			}
+		}
+		s.providersByID[p.ID] = p
+		if p.RoutesOnly {
+			continue // reached only by a route target that names it
 		}
 		s.providersBySlug[p.Slug] = append(s.providersBySlug[p.Slug], p)
 	}
@@ -468,6 +515,44 @@ func (p Policy) MCPAllowed(server, tool string) bool {
 	return false
 }
 
+// Signal states (ADR-0033).
+const (
+	SignalAvoid = "avoid" // the target goes after the route's others
+	SignalOut   = "out"   // the route leaves the target out
+)
+
+// Signal is a provider signal: for a config, and one of its models or all
+// (Model empty), a state until a time.
+type Signal struct {
+	ID, Config, Model, State string
+	Until                    time.Time
+	Reason, Source           string
+}
+
+// SignalFor is the signal in force at now for config and model: "out" over
+// "avoid", and of two alike the one that lasts longer.
+func (s *Snapshot) SignalFor(config, model string, now time.Time) (Signal, bool) {
+	var best Signal
+	found := false
+	for _, g := range s.signals[config] {
+		if !g.Until.After(now) || (g.Model != "" && g.Model != model) {
+			continue
+		}
+		if !found || (g.State == SignalOut && best.State != SignalOut) || (g.State == best.State && g.Until.After(best.Until)) {
+			best, found = g, true
+		}
+	}
+	return best, found
+}
+
+// LatencySignalsOff: the organization turned off the gateway's own signal
+// by latency (ADR-0033).
+func (s *Snapshot) LatencySignalsOff() bool { return s.latencyOff }
+
+// HasSignals says whether any signal was received (a cheap check before
+// looking at a route's targets).
+func (s *Snapshot) HasSignals() bool { return len(s.signals) > 0 }
+
 func (s *Snapshot) Alias(name string) ([]AliasTarget, bool) {
 	t, ok := s.aliases[strings.ToLower(name)]
 	return t, ok
@@ -491,7 +576,15 @@ func (s *Snapshot) Provider(slug string) (Provider, bool) {
 	return list[0], true
 }
 
-// ProviderSlugs lists every provider with at least one enabled config.
+// ProviderConfig returns an enabled configuration by id, route-only ones
+// included (migration 077).
+func (s *Snapshot) ProviderConfig(id string) (Provider, bool) {
+	p, ok := s.providersByID[id]
+	return p, ok
+}
+
+// ProviderSlugs lists every provider with at least one enabled config
+// that serves requests to it by name (not only routes).
 func (s *Snapshot) ProviderSlugs() []string {
 	out := make([]string, 0, len(s.providersBySlug))
 	for slug := range s.providersBySlug {

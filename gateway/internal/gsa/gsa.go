@@ -4,6 +4,11 @@
 // for an hour, asked for with a JWT the gateway signs with the account's
 // private key, naming that person as its subject.
 //
+// It also gets the account's own token, with no person (OwnToken), and the
+// token of the workload the gateway runs as on Google Cloud, from the
+// metadata server (MetadataToken: GKE Workload Identity, Cloud Run, Compute
+// Engine), for Claude on Google Cloud (ADR-0032).
+//
 // The gateway asks for it itself, not the console, as with a GitHub App
 // (ADR-0025): Google's MCP servers keep working while the console is down
 // (ADR-0008). A token is kept per person until shortly before it expires,
@@ -27,6 +32,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -178,14 +184,26 @@ func (a *Account) Token(ctx context.Context, subject string) (string, error) {
 	if !emailRE.MatchString(subject) {
 		return "", errors.New("the service account acts for a person: there is none")
 	}
-	e := entryOf(a.id + "\x00" + subject)
+	return kept(ctx, a.id+"\x00"+subject, func(ctx context.Context) (string, time.Time, error) { return a.fetch(ctx, subject) })
+}
+
+// OwnToken is an access token of the account itself, for no person, kept
+// and renewed as Token's are.
+func (a *Account) OwnToken(ctx context.Context) (string, error) {
+	return kept(ctx, a.id+"\x00", func(ctx context.Context) (string, time.Time, error) { return a.fetch(ctx, "") })
+}
+
+// kept hands out the token kept under id, renewing it in the background
+// when it has less than Renew left, or fetches a new one.
+func kept(ctx context.Context, id string, fetch func(context.Context) (string, time.Time, error)) (string, error) {
+	e := entryOf(id)
 	e.mu.Lock()
 	t := now()
 	if e.token != "" && e.expires.Sub(t) > Expiring {
 		tok := e.token
 		if e.expires.Sub(t) < Renew && !e.renewing {
 			e.renewing = true
-			go a.renew(e, subject)
+			go renew(e, fetch)
 		}
 		e.mu.Unlock()
 		return tok, nil
@@ -194,7 +212,7 @@ func (a *Account) Token(ctx context.Context, subject string) (string, error) {
 	if e.failed != nil && t.Sub(e.failedAt) < retryAfter {
 		return "", e.failed
 	}
-	tok, exp, err := a.fetch(ctx, subject)
+	tok, exp, err := fetch(ctx)
 	if err != nil {
 		e.failed, e.failedAt = err, t
 		return "", err
@@ -203,10 +221,10 @@ func (a *Account) Token(ctx context.Context, subject string) (string, error) {
 	return tok, nil
 }
 
-func (a *Account) renew(e *entry, subject string) {
+func renew(e *entry, fetch func(context.Context) (string, time.Time, error)) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	tok, exp, err := a.fetch(ctx, subject)
+	tok, exp, err := fetch(ctx)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.renewing = false
@@ -219,6 +237,7 @@ func (a *Account) renew(e *entry, subject string) {
 
 // JWT is the assertion for subject (RS256): issued a minute in the past,
 // for clocks that run behind, and valid for an hour, the most Google takes.
+// No subject: the account itself.
 func (a *Account) JWT(subject string) (string, error) {
 	t := now().Unix()
 	enc := func(v any) string {
@@ -229,10 +248,14 @@ func (a *Account) JWT(subject string) (string, error) {
 	if a.KeyID != "" {
 		head["kid"] = a.KeyID
 	}
-	data := enc(head) + "." + enc(map[string]any{
-		"iss": a.Email, "sub": subject, "scope": strings.Join(a.Scopes, " "), "aud": a.TokenURI,
+	claims := map[string]any{
+		"iss": a.Email, "scope": strings.Join(a.Scopes, " "), "aud": a.TokenURI,
 		"iat": t - 60, "exp": t + 3540,
-	})
+	}
+	if subject != "" {
+		claims["sub"] = subject
+	}
+	data := enc(head) + "." + enc(claims)
 	sum := sha256.Sum256([]byte(data))
 	sig, err := rsa.SignPKCS1v15(rand.Reader, a.key, crypto.SHA256, sum[:])
 	if err != nil {
@@ -275,12 +298,55 @@ func (a *Account) fetch(ctx context.Context, subject string) (string, time.Time,
 		// unauthorized_client: the scopes asked for are not the ones the
 		// Workspace administrator delegated to the account's client ID.
 		// invalid_grant: the subject is not a user of that Workspace.
+		if subject == "" {
+			return "", time.Time{}, fmt.Errorf("service account %s: Google answered %d (%s)", a.Email, res.StatusCode, msg)
+		}
 		return "", time.Time{}, fmt.Errorf("service account %s, for %s: Google answered %d (%s)", a.Email, subject, res.StatusCode, msg)
 	}
 	if out.AccessToken == "" || out.ExpiresIn <= 0 {
 		return "", time.Time{}, fmt.Errorf("service account %s: Google's answer has no token", a.Email)
 	}
 	return out.AccessToken, t.Add(time.Duration(out.ExpiresIn) * time.Second), nil
+}
+
+// MetadataHost is the metadata server's: GCE_METADATA_HOST, as Google's
+// libraries read it, or the one every Google Cloud workload has.
+func MetadataHost() string {
+	if h := strings.TrimSpace(os.Getenv("GCE_METADATA_HOST")); h != "" {
+		return h
+	}
+	return "metadata.google.internal"
+}
+
+// MetadataToken is the access token of the workload the gateway runs as on
+// Google Cloud (its GKE Workload Identity, Cloud Run or Compute Engine
+// service account), from the metadata server: no key on the gateway. Kept
+// and renewed as the others.
+func MetadataToken(ctx context.Context) (string, error) {
+	host := MetadataHost()
+	return kept(ctx, "metadata\x00"+host, func(ctx context.Context) (string, time.Time, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+			"http://"+host+"/computeMetadata/v1/instance/service-accounts/default/token", nil)
+		if err != nil {
+			return "", time.Time{}, err
+		}
+		req.Header.Set("Metadata-Flavor", "Google")
+		t := now()
+		res, err := Client.Do(req)
+		if err != nil {
+			return "", time.Time{}, errors.New("no Google Cloud metadata server: the gateway does not run on Google Cloud, or give the provider a service account key")
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+		var out struct {
+			AccessToken string `json:"access_token"`
+			ExpiresIn   int64  `json:"expires_in"`
+		}
+		if res.StatusCode != http.StatusOK || json.Unmarshal(body, &out) != nil || out.AccessToken == "" || out.ExpiresIn <= 0 {
+			return "", time.Time{}, fmt.Errorf("the Google Cloud metadata server answered %d without a token", res.StatusCode)
+		}
+		return out.AccessToken, t.Add(time.Duration(out.ExpiresIn) * time.Second), nil
+	})
 }
 
 // Forget empties the token cache (tests).

@@ -9,8 +9,8 @@ energy, water and emissions.**
 ![Consumo: cost, tokens and estimated emissions by team](docs/images/consumo.png)
 
 Stratum sits between your applications and LLM providers (OpenAI, Anthropic,
-Gemini, Mistral, Groq, Azure OpenAI, Ollama and other OpenAI-compatible
-APIs). It authenticates every developer, agent and application, applies each
+Gemini, Mistral, Groq, Azure OpenAI, Claude on Google Cloud, Ollama and
+other OpenAI-compatible APIs). It authenticates every developer, agent and application, applies each
 team's policy, quota and budget, keeps personal data and secrets from
 reaching the provider, and forwards the request with your organization's own
 provider credentials. Prompts and responses never leave your network except
@@ -250,9 +250,13 @@ which model answered in `X-Stratum-Routed-To`, the usage record is that
 model's, and a request that went past the first carries the label
 `routed_fallback` (`stratum_alias_fallbacks_total` counts them). Changing
 the models of a route changes them for every application at the next sync.
-A route goes to models of one API format: Anthropic Messages, or
-OpenAI-compatible. A standalone config file can carry the same list
-(`model_aliases`).
+A route's model can name one configuration of its provider, so a route
+can go from one Azure OpenAI region or OpenAI account to another; a
+configuration can be only for routes. Gateways do not translate between
+API formats: an OpenAI-format request goes to any model of a route,
+Anthropic's through its OpenAI-compatible endpoint, and a Messages request
+only to its Anthropic models. A standalone config file can carry the same
+list (`model_aliases`).
 
 An application built on the gateway (a chat portal, an internal assistant)
 can act **on behalf of people**. Its agent is marked in the console as one
@@ -364,6 +368,7 @@ See [Traces](docs/architecture/traces.md) and [ADR-0013](docs/adr/0013-traces.md
 | `STRATUM_PII_ENABLED` | `true` | Global switch for PII/DLP scanning (actions are set per policy). |
 | `STRATUM_PII_CACHE_ENTRIES` | `8192` | Messages whose PII/DLP scan result is kept, by SHA-256 (never the text), per generation of two: the history a conversation resends is not scanned again. `0` turns it off. |
 | `GOGC` / `GOMEMLIMIT` | `200` / 90 % of the memory limit | Go's collector. When the environment does not set them, the gateway sets `GOGC=200` at start and, if its container has a memory limit, `GOMEMLIMIT` at 90 % of it: agents send requests of hundreds of KB, and at Go's default the collector put milliseconds on the gateway's p99. |
+| `STRATUM_PROVIDER_SIGNALS` | `true` | The gateway's own provider signal (ADR-0033): a route's model that answers much slower than in the hour before goes to the end of its routes for 10 minutes. An organization can turn it off in Proveedores. |
 | `STRATUM_PROMPT_CACHE` | `true` | Ask providers to cache the prompt when a request does not: Anthropic's automatic caching on Messages, a `prompt_cache_key` per key and task on OpenAI and Azure OpenAI. `X-Stratum-Prompt-Cache` and the label `prompt_cache_auto` say when it did. |
 | `STRATUM_RECORD_CLIENT` | `true` | Each request's usage record says where it came from: the client's address and its User-Agent, shown in Requests. `false` leaves them out. They are kept as long as the request. |
 | `STRATUM_INCIDENTS_URL` / `STRATUM_INCIDENTS_TOKEN` | | Where agents' reports of a problem go (`POST /v1/stratum/incidents`, ADR-0021): Stratum Enterprise's address and the token it expects. Empty: the endpoint answers 404. |

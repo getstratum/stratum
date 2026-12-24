@@ -63,8 +63,13 @@ func aliasName(explicit bool, key snapshot.Key, model string) string {
 }
 
 // aliasRoutes are the alias's targets this request may use, in order: the
-// ones the team's policy allows, of configured providers, in the request's
-// API format. With none, the reason the first one was left out.
+// ones the team's policy allows, of configured providers, that take the
+// request's API format. A Messages request goes only to Anthropic; an
+// OpenAI-format one to any, Anthropic through its OpenAI SDK compatibility
+// endpoint (wireKind), as an agent's fixed model does. A target that names
+// a config (migration 077) goes to that one, route-only or not; otherwise
+// to the one that serves its provider. With none, the reason the first one
+// was left out.
 func aliasRoutes(snap *snapshot.Snapshot, pol snapshot.Policy, polFound bool, name, upstreamPath string, anthropicFormat bool) ([]route, *policy.Violation) {
 	targets, ok := snap.Alias(name)
 	if !ok {
@@ -80,7 +85,8 @@ func aliasRoutes(snap *snapshot.Snapshot, pol snapshot.Policy, polFound bool, na
 	}
 	for _, t := range targets {
 		kind := provider.KindOf(t.Provider)
-		if (kind == provider.KindAnthropic) != anthropicFormat {
+		// Claude on Google Cloud takes Messages only (ADR-0032).
+		if anthropicFormat && kind != provider.KindAnthropic || !anthropicFormat && provider.MessagesOnly(t.Provider) {
 			note(&policy.Violation{Status: http.StatusBadRequest, Code: "alias_format_mismatch",
 				Message: "model alias " + strconv.Quote(name) + " goes to models that take a different API format than this request"})
 			continue
@@ -89,7 +95,7 @@ func aliasRoutes(snap *snapshot.Snapshot, pol snapshot.Policy, polFound bool, na
 			note(v)
 			continue
 		}
-		prov, ok := snap.Provider(t.Provider)
+		prov, ok := aliasProvider(snap, t)
 		if !ok {
 			note(&policy.Violation{Status: http.StatusBadRequest, Code: "provider_not_configured",
 				Message: "provider " + t.Provider + " is not configured for this organization"})
@@ -111,6 +117,21 @@ func aliasRoutes(snap *snapshot.Snapshot, pol snapshot.Policy, polFound bool, na
 		return nil, first
 	}
 	return out, nil
+}
+
+// aliasProvider is the config a target goes to: the one it names, if this
+// gateway has it enabled and it is of the target's provider (a config id
+// is never trusted to change the provider the policy checked), or the one
+// that serves the provider.
+func aliasProvider(snap *snapshot.Snapshot, t snapshot.AliasTarget) (snapshot.Provider, bool) {
+	if t.Config == "" {
+		return snap.Provider(t.Provider)
+	}
+	p, ok := snap.ProviderConfig(t.Config)
+	if !ok || p.Slug != t.Provider {
+		return snapshot.Provider{}, false
+	}
+	return p, true
 }
 
 // prepare makes rt's body: its model, usage in streams, the policy's
@@ -163,6 +184,8 @@ func (h *Handler) prepare(w http.ResponseWriter, rec *record, body map[string]an
 	if h.PromptCache {
 		notePromptCache(w, rec, askPromptCache(body, rec.raw, rt, rec))
 	}
+	// Vertex AI: the model in the URL, anthropic_version in the body.
+	provider.Adapt(rt.slug, rt.path, body)
 	final, err := encodeBody(body)
 	if err != nil {
 		return &policy.Violation{Status: http.StatusInternalServerError, Code: "internal", Message: "could not encode request"}
@@ -226,7 +249,17 @@ func (h *Handler) prepareForm(rec *record, rt *route, pol snapshot.Policy, polFo
 // never there), and nothing was generated.
 func fallsOver(res *http.Response, err error) bool {
 	if err != nil {
-		var paused *breakerOpenError
+		var (
+			paused  *breakerOpenError
+			noCred  *provider.CredentialError
+			badPath *provider.PathError
+		)
+		// No credential, or a config that lacks its address: nothing was
+		// sent, and the next model may have what this one lacks. A request
+		// this provider does not take is the client's, not the provider's.
+		if errors.As(err, &noCred) || errors.As(err, &badPath) && badPath.Code == "provider_misconfigured" {
+			return true
+		}
 		return errors.As(err, &paused) || (!errors.Is(err, context.Canceled) && notSent(err))
 	}
 	switch res.StatusCode {

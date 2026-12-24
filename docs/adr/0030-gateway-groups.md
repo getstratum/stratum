@@ -72,7 +72,11 @@ chooses the URL, and that stays so.
    config of a provider that already has one asks in which groups it goes
    (`POST /api/internal/providers` with `add: true`; without it, a provider
    with one config has it replaced, as before). Which config served a
-   request follows from its gateway's group.
+   request follows from its gateway's group. From 1.4 (migration 077) a
+   config can be **only for routes**: a route target names it, requests to
+   the provider by name never reach it, and it does not count for this
+   rule, so the router still never has to choose. Requests record the
+   config that answered.
 
 6. **Enforcement falls out of scope.** A key that is not in a gateway's
    snapshot is unknown there: 401, as any unknown key. No new check on the

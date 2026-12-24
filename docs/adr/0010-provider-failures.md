@@ -62,7 +62,8 @@ the same model at another provider) needs the console to say which
 deployments are equivalent; today an organization has one configuration per
 provider. It belongs with model routing, where a policy chooses among
 models, and is designed there. The breaker is what makes it possible: the
-503 it answers is the signal to use the alternative.
+503 it answers is the signal to use the alternative. (From 1.4, a route can
+go to another configuration of the same provider: ADR-0015, migration 077.)
 
 ## Consequences
 

@@ -105,6 +105,8 @@ spec:
               value: {{ .Values.gateway.piiEnabled | quote }}
             - name: STRATUM_PROMPT_CACHE
               value: {{ .Values.gateway.promptCache | quote }}
+            - name: STRATUM_PROVIDER_SIGNALS
+              value: {{ .Values.gateway.providerSignals | quote }}
             - name: STRATUM_CAPACITY_RPS_PER_CPU
               value: {{ .Values.gateway.capacityPerCpu | quote }}
             - name: STRATUM_MAX_RPS

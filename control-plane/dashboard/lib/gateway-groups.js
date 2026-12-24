@@ -65,21 +65,24 @@ export async function readGroupList(db, orgId, value) {
 }
 
 /**
- * No group may have two enabled configurations of the same provider: a
- * gateway has one per provider (ADR-0030). Throws 409 naming the other one.
+ * No group may have two enabled configurations of the same provider that
+ * serve requests to it by name: a gateway has one per provider (ADR-0030).
+ * Route-only ones (migration 077) do not count: only a route that names
+ * them reaches them. Throws 409 naming the other one.
  * `groups`: where the configuration being saved goes (null: every group).
  */
-export async function checkProviderGroups(db, orgId, { id = null, provider, groups, enabled = true }) {
-  if (!enabled) return
+export async function checkProviderGroups(db, orgId, { id = null, provider, groups, enabled = true, routesOnly = false }) {
+  if (!enabled || routesOnly) return
   const { rows } = await db.query(
     `SELECT id, display_name, gateway_groups FROM provider_configs
-      WHERE org_id = $1 AND provider = $2 AND enabled AND NOT revoked AND id IS DISTINCT FROM $3`,
+      WHERE org_id = $1 AND provider = $2 AND enabled AND NOT revoked AND NOT routes_only
+        AND id IS DISTINCT FROM $3`,
     [orgId, provider, id])
   for (const other of rows) {
     const theirs = other.gateway_groups
     const overlap = groups == null || theirs == null || groups.some(g => theirs.includes(g))
     if (overlap) {
-      throw conflict(L('{name} ya da este proveedor en alguno de esos grupos de gateways: cada grupo usa una sola configuración por proveedor. Cambia sus grupos o desactívala primero.', { name: other.display_name }))
+      throw conflict(L('{name} ya da este proveedor en alguno de esos grupos de gateways: cada grupo usa una sola configuración por proveedor, más las que son solo para rutas. Cambia sus grupos, márcala solo para rutas o desactívala primero.', { name: other.display_name }))
     }
   }
 }

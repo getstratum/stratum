@@ -5,10 +5,20 @@
  * policy allows and on to the next while a provider fails. Gateways get
  * the list with every sync (lib/sync.js).
  *
- * What the console holds: names gateways accept, targets of providers the
- * organization configured, every target in the same API format (Anthropic
- * Messages or OpenAI-compatible: gateways do not translate), no target
- * twice, and no alias deleted while an agent uses it as its fixed model.
+ * A target may name one configuration of its provider ("config", a
+ * provider_configs id; migration 077): two Azure OpenAI regions, two OpenAI
+ * accounts. Without it, the target goes to the configuration that serves
+ * the provider in each gateway's group.
+ *
+ * API formats: gateways do not translate between them. An OpenAI-format
+ * request goes to any target, Anthropic's through its OpenAI SDK
+ * compatibility endpoint; an Anthropic Messages request only to Anthropic's.
+ * So a route may mix them (from 1.4), and a Messages request uses its
+ * Anthropic targets only.
+ *
+ * What the console holds: names gateways accept, targets of providers (and
+ * configurations) the organization has on, no target twice, and no alias
+ * deleted while an agent uses it as its fixed model.
  */
 
 import { badRequest, conflict } from './route.js'
@@ -19,9 +29,10 @@ export const MAX_TARGETS = 4
 export const NAME_RE = /^[a-z0-9][a-z0-9._-]{0,49}$/
 const PROVIDER_RE = /^[a-z0-9][a-z0-9-]{0,49}$/
 const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/
+const CONFIG_RE = /^[A-Za-z0-9_-]{1,100}$/
 
-/** The API format a provider takes: gateways send Anthropic's to Anthropic only. */
-export const formatOf = (provider) => (provider === 'anthropic' ? 'anthropic' : 'openai')
+/** The API format a provider takes: gateways send Anthropic's to Anthropic (and Claude on Google Cloud) only. */
+export const formatOf = (provider) => (['anthropic', 'vertex', 'anthropic-gcp'].includes(provider) ? 'anthropic' : 'openai')
 
 export function parseName(value) {
   const name = typeof value === 'string' ? value.trim().toLowerCase() : ''
@@ -41,25 +52,34 @@ export function parseAlias(body) {
     const model = typeof t?.model === 'string' ? t.model.trim() : ''
     if (!PROVIDER_RE.test(provider) || provider === PREFIX) throw badRequest(L('Proveedor inválido.'))
     if (!MODEL_RE.test(model)) throw badRequest(L('Modelo inválido.'))
-    return { provider, model }
+    const config = t?.config == null || t.config === '' ? null : t.config
+    if (config !== null && (typeof config !== 'string' || !CONFIG_RE.test(config))) throw badRequest(L('Configuración de proveedor inválida.'))
+    return config ? { provider, model, config } : { provider, model }
   })
-  const keys = targets.map(t => `${t.provider}/${t.model}`)
-  if (new Set(keys).size !== keys.length) throw badRequest(L('Un modelo aparece dos veces.'))
-  if (new Set(targets.map(t => formatOf(t.provider))).size > 1) {
-    throw badRequest(L('Anthropic usa otro formato de API que los demás proveedores, y los gateways no traducen entre formatos: una ruta va solo a modelos de Anthropic, o solo a modelos de los demás.'))
-  }
+  const keys = targets.map(t => `${t.provider}/${t.config ?? ''}/${t.model}`)
+  if (new Set(keys).size !== keys.length) throw badRequest(L('Un modelo aparece dos veces con la misma configuración.'))
   return { description, targets }
 }
 
-/** Every provider of the targets has to be configured (and on) for the organization. */
+/**
+ * Every provider of the targets has to be configured (and on) for the
+ * organization; a configuration a target names, to exist, be on and be of
+ * its provider (a gateway would leave it out otherwise).
+ */
 export async function assertProviders(db, orgId, targets) {
   const { rows } = await db.query(
-    `SELECT DISTINCT provider FROM provider_configs
+    `SELECT id, provider, COALESCE(routes_only, false) AS routes_only FROM provider_configs
       WHERE org_id = $1 AND provider = ANY($2) AND COALESCE(enabled, false) AND NOT COALESCE(revoked, false)`,
     [orgId, [...new Set(targets.map(t => t.provider))]])
-  const have = new Set(rows.map(r => r.provider))
-  const missing = [...new Set(targets.map(t => t.provider))].filter(p => !have.has(p))
+  // By name: a configuration that is not only for routes.
+  const have = new Set(rows.filter(r => !r.routes_only).map(r => r.provider))
+  const missing = [...new Set(targets.filter(t => !t.config).map(t => t.provider))].filter(p => !have.has(p))
   if (missing.length) throw badRequest(L('Proveedores que la organización no tiene conectados: {v1}.', { v1: missing.join(', ') }))
+  const configs = new Map(rows.map(r => [r.id, r.provider]))
+  const wrong = targets.filter(t => t.config && configs.get(t.config) !== t.provider)
+  if (wrong.length) {
+    throw badRequest(L('Esa configuración no existe, está desactivada o es de otro proveedor: {v1}.', { v1: wrong.map(t => `${t.provider}/${t.model}`).join(', ') }))
+  }
 }
 
 /** An agent's fixed model naming an alias: it has to exist. */

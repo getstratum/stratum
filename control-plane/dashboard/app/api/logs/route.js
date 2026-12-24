@@ -60,6 +60,8 @@ export const GET = route('logs.read', async (req, { session, db }) => {
            u.email AS user_email,
            a.name  AS agent_name,
            gi.name AS gateway_name,
+           -- The provider config that answered (migration 077), by its name now.
+           r.provider_config_id, pc.display_name AS provider_config_name,
            -- What decided it (migration 073): the policy at its version
            -- then, and its version now (null when deleted).
            r.policy_id, r.policy_version, r.config_version, r.decision_versions,
@@ -71,6 +73,7 @@ export const GET = route('logs.read', async (req, { session, db }) => {
       LEFT JOIN users  u ON u.id = r.user_id  AND u.org_id = r.org_id
       LEFT JOIN agents a ON a.id = r.agent_id AND a.org_id = r.org_id
       LEFT JOIN data_plane_instances gi ON gi.id = r.instance_id AND gi.org_id = r.org_id
+      LEFT JOIN provider_configs pc ON pc.id = r.provider_config_id AND pc.org_id = r.org_id
       LEFT JOIN gateway_groups gg ON gg.id = gi.gateway_group_id
       LEFT JOIN policies p ON p.id = r.policy_id AND p.org_id = r.org_id
       LEFT JOIN policy_versions pv ON pv.policy_id = r.policy_id AND pv.version = r.policy_version AND pv.org_id = r.org_id

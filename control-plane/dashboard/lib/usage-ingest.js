@@ -111,6 +111,8 @@ export function normalizeRecord(r, now = Date.now()) {
     // The gateway's own time on it, in microseconds (from 1.4; migration
     // 075). Capped at a minute: anything above is not the gateway's.
     overhead_us: isInt(r.overhead_us, 1, 60_000_000) ? r.overhead_us : null,
+    // The provider config that answered (from 1.4; migration 077).
+    provider_config: typeof r.provider_config === 'string' && CONFIG_ID_RE.test(r.provider_config) ? r.provider_config : null,
     ...(end ?? {}),
   }
 }
@@ -134,6 +136,7 @@ const TASK_RE = /^[A-Za-z0-9._:-]{1,100}$/
 const OUTCOMES = new Set(['resolved', 'escalated', 'failed'])
 const OUTCOME_REASON_RE = /^[a-z0-9_]{1,40}$/
 const VERSION_RE = /^[A-Za-z0-9._:-]{1,64}$/
+const CONFIG_ID_RE = /^[A-Za-z0-9_-]{1,100}$/
 
 const positive = (v) => (Number.isSafeInteger(v) && v > 0 ? v : null)
 
@@ -175,12 +178,12 @@ export async function ingest(db, instance, records) {
          $20::float8[], $21::float8[], $22::float8[], $23::float8[], $24::float8[],
          $25::float8[], $26::float8[], $27::float8[], $28::float8[], $29::float8[], $30::text[], $31::text[],
          $32::text[], $33::int[], $34::float8[], $35::text[], $36::text[], $37::int[], $38::int[], $39::text[], $40::text[],
-         $42::text[], $43::int8[], $44::int8[], $45::text[], $46::int[]
+         $42::text[], $43::int8[], $44::int8[], $45::text[], $46::int[], $47::text[]
        ) AS t(id, ts, request_id, key_id, team_id, provider, model,
               status, reason, stream, duration_ms, upstream_ms, tokens_in, tokens_out, flags, user_id, labels,
               e_min, e_max, g_min, g_max, w_min, w_max, pe_min, pe_max, ad_min, ad_max, zone, method, alias,
               images, audio_seconds, task, agent_version, cache_write, cache_read, client_ip, user_agent,
-              policy_id, policy_version, config_version, decision_versions, overhead_us)
+              policy_id, policy_version, config_version, decision_versions, overhead_us, provider_config)
      ), ins AS (
      INSERT INTO request_logs (
        id, created_at, org_id, team_id, user_id, agent_id, provider, model_id,
@@ -190,7 +193,7 @@ export async function ingest(db, instance, records) {
        impact_water_ml_min, impact_water_ml_max, impact_pe_kj_min, impact_pe_kj_max,
        impact_adpe_mg_min, impact_adpe_mg_max, impact_zone, impact_method, alias, images, audio_seconds, task, agent_version,
        tokens_cache_write, tokens_cache_read, client_ip, user_agent,
-       policy_id, policy_version, config_version, decision_versions, overhead_us)
+       policy_id, policy_version, config_version, decision_versions, overhead_us, provider_config_id)
      SELECT r.id, r.ts, $1::uuid, tm.id, u.id, a.id, r.provider, r.model,
             r.tokens_in, r.tokens_out,
             -- No price for a request that used tokens: NULL, "sin precio",
@@ -229,7 +232,7 @@ export async function ingest(db, instance, records) {
             NULLIF(r.images, 0), NULLIF(r.audio_seconds, 0), r.task, r.agent_version,
             NULLIF(r.cache_write, 0), NULLIF(r.cache_read, 0), r.client_ip::inet, r.user_agent,
             r.policy_id::uuid, r.policy_version, r.config_version, string_to_array(r.decision_versions, E'\\n'),
-            r.overhead_us
+            r.overhead_us, r.provider_config
        FROM r
        LEFT JOIN teams tm  ON tm.id::text = r.team_id AND tm.org_id = $1::uuid
        -- The person: the one a delegating key acted for, else the key's owner.
@@ -277,7 +280,7 @@ export async function ingest(db, instance, records) {
      col(records, 'tokens_cache_write'), col(records, 'tokens_cache_read'), col(records, 'client_ip'), col(records, 'user_agent'),
      REFUSAL_REASONS,
      col(records, 'policy_id'), col(records, 'policy_version'), col(records, 'config_version'), col(records, 'decision_versions'),
-     col(records, 'overhead_us')])
+     col(records, 'overhead_us'), col(records, 'provider_config')])
   await db.query('UPDATE data_plane_instances SET last_usage_at = now() WHERE id = $1', [instance.id])
   // What is stored stays stored: a webhook's trouble never makes the
   // gateway send the batch again.

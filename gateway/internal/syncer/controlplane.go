@@ -57,6 +57,9 @@ type ControlPlane struct {
 	// Resources is optional: X-Stratum-Resources, what the gateway runs on
 	// and is taking, for Gateways in the console.
 	Resources func() string
+	// Signals is optional: X-Stratum-Signals, this replica's own provider
+	// signals in force (ADR-0033), for Proveedores in the console.
+	Signals func() string
 
 	now      func() time.Time
 	lastFull time.Time
@@ -182,6 +185,11 @@ func (c *ControlPlane) fetch(ctx context.Context, since int64) (*snapshot.SyncRe
 	if c.Resources != nil {
 		if v := c.Resources(); v != "" {
 			req.Header.Set("X-Stratum-Resources", v)
+		}
+	}
+	if c.Signals != nil {
+		if v := c.Signals(); v != "" {
+			req.Header.Set("X-Stratum-Signals", v)
 		}
 	}
 

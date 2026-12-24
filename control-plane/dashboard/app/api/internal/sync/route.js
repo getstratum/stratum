@@ -18,6 +18,7 @@ import { buildSyncResponse } from '@/lib/sync'
 import { groupId } from '@/lib/gateway-groups'
 import { decryptSecret } from '@/lib/secrets'
 import { authenticateInstance, recordSync } from '@/lib/instance-auth'
+import { recordReported } from '@/lib/provider-signals'
 
 import { tokenRoute } from '@/lib/route'
 import { syncIntervalS } from '@/lib/sync-interval'
@@ -76,6 +77,11 @@ async function handleSync(request) {
     request.headers.get('x-stratum-resources')).catch(err =>
     console.error('[sync] heartbeat update failed:', err)
   )
+  // The replica's own provider signals, for Proveedores (migration 079).
+  const reported = request.headers.get('x-stratum-signals')
+  if (reported) {
+    recordReported(getDb(), instance, reported).catch(err => console.error('[sync] provider signals not recorded:', err))
+  }
 
   return NextResponse.json(body)
 }

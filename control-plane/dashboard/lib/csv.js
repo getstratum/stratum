@@ -53,6 +53,8 @@ export const LOG_COLUMNS = [
   { key: 'client_ip',    label: 'Client IP' },
   { key: 'user_agent',   label: 'User agent' },
   // The gateway that served it, and its group (ADR-0030) as it is now.
+  // The provider config that answered (migration 077), as it is named now.
+  { key: 'provider_config_name', label: 'Provider config' },
   { key: 'gateway_name',       label: 'Gateway' },
   { key: 'gateway_group_name', label: 'Gateway group' },
   // Empty: the model has no price (not a cost of 0).

@@ -43,6 +43,7 @@ import * as audit from '../../app/api/audit/route.js'
 import * as consumption from '../../app/api/consumption/route.js'
 import * as instances from '../../app/api/internal/instances/route.js'
 import * as providers from '../../app/api/internal/providers/route.js'
+import * as providerSignals from '../../app/api/provider-signals/route.js'
 import * as invitations from '../../app/api/invitations/route.js'
 import * as logs from '../../app/api/logs/route.js'
 import * as webhooks from '../../app/api/webhooks/route.js'
@@ -149,6 +150,8 @@ export const OPERATIONS = [
     list: { key: 'presets', drop: ['providers', 'sync_interval_s'] },
     out: (b) => ({ ...b, presets: b.presets.map((p) => renameKeys(p, snake)) }) },
   { id: 'getProvider', method: 'GET', path: '/providers/{id}', item: 'listProviders' },
+  // Provider signals (ADR-0033): read only; set and ended in the console
+  { id: 'listProviderSignals', method: 'GET', path: '/provider-signals', run: [providerSignals, 'GET'], list: { key: 'signals', drop: ['latency_signals'] } },
 
   // Request log
   { id: 'listRequests', method: 'GET', path: '/requests', run: [logs, 'GET'], list: { page: 'logs' } },

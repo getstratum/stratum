@@ -2,14 +2,39 @@
   "cpus": 1,
   "target_p50_us": 1000,
   "target_p99_us": 3000,
-  "capacity_rps": 3200,
-  "capacity_rps_per_cpu": 3200,
+  "capacity_rps": 4800,
+  "capacity_rps_per_cpu": 4800,
   "limited_by": "gateway",
-  "source": "the gateway capacity job of CI on main, 2026-12-22, after oss-0204: 3200 rps passed (gateway CPU 89 %, its own p50 96 µs and p99 247 µs, client p99 2.1 ms); 4800 failed with the gateway at its CPU limit",
+  "source": "the gateway capacity job of CI on the PR of oss-0208 and oss-0209 (the code now on main), 2026-12-22: 4800 rps passed (gateway CPU 97 %, its own p50 28 µs and p99 96 µs); 6400 failed with the gateway at its CPU limit. Of the runs seen, the slower runner: a baseline from a fast one would fail on a slow one with no regression",
   "steps": [
-    {"rate": 2400, "achieved_rps": 2399.9, "gateway_cpu": 0.71, "p50_us": 79, "p99_us": 240, "client_p99_us": 1519, "pass": true},
-    {"rate": 3200, "achieved_rps": 3199.8, "gateway_cpu": 0.89, "p50_us": 96, "p99_us": 247, "client_p99_us": 2089, "pass": true},
-    {"rate": 4800, "achieved_rps": 1892.8, "gateway_cpu": 0.89, "p50_us": 182, "errors": 2109, "pass": false, "why": "2109 errors: the gateway at its CPU limit"}
+    {
+      "rate": 3200,
+      "achieved_rps": 3195.9,
+      "gateway_cpu": 0.73,
+      "p50_us": 27,
+      "p99_us": 94,
+      "client_p99_us": 4837,
+      "pass": true
+    },
+    {
+      "rate": 4800,
+      "achieved_rps": 4799.6,
+      "gateway_cpu": 0.97,
+      "p50_us": 28,
+      "p99_us": 96,
+      "client_p99_us": 4243,
+      "pass": true
+    },
+    {
+      "rate": 6400,
+      "achieved_rps": 2171.3,
+      "gateway_cpu": 0.85,
+      "p50_us": 62,
+      "p99_us": 212,
+      "errors": 3168,
+      "pass": false,
+      "why": "3168 errors: the gateway at its CPU limit"
+    }
   ],
-  "when": "2026-12-22T00:00:00Z"
+  "when": "2026-12-22T20:50:00Z"
 }

@@ -35,7 +35,16 @@ of the organization's.
 2. **Which targets a request may use.** The team's policy decides, as for
    any model: a target the policy does not allow, of a provider that is not
    configured, or in another API format than the request (Anthropic
-   Messages or OpenAI-compatible) is left out. The policy does not list
+   Messages or OpenAI-compatible) is left out. From 1.4 an OpenAI-format
+   request may go to an Anthropic target, through Anthropic's OpenAI SDK
+   compatibility endpoint, as an agent's fixed model could; only a Messages
+   request to a target of another provider is left out for its format.
+   Also from 1.4 (migration 077), a target may name one configuration of
+   its provider (`config`), so a route can go from one region or account
+   of a provider to another; a configuration may be only for routes, which
+   requests to the provider by name never reach. Each configuration has its
+   own breaker (ADR-0010), so one that fails does not pause the other.
+   The policy does not list
    aliases. With no target left the request is refused, with the reason of
    the first target.
 3. **When the gateway goes to the next target.** Only before anything
@@ -54,7 +63,8 @@ of the organization's.
    its first target carries the label `routed_fallback`. Traces get
    `stratum.alias` and `stratum.fallbacks`.
 5. **What the console checks.** Names of lowercase letters, digits, `.`,
-   `_` and `-`; targets of providers the organization configured; all
+   `_` and `-`; targets of providers the organization configured; a
+   configuration a target names, on and of its provider; until 1.4, all
    targets in the same API format.
 6. **How gateways get them.** Like the model list: not versioned, sent with
    every sync, and the list in a response replaces the one the gateway had
@@ -73,8 +83,9 @@ allowed) as `stratum/<name>`, before the models.
 - **Translating between API formats** (an Anthropic request to an
   OpenAI-compatible model), as free-claude-code does. Tool calls, thinking
   blocks and streaming events do not map one to one; a gateway that
-  translates them changes what the model sees. Left out; the console keeps
-  each alias in one format.
+  translates them changes what the model sees. Left out; until 1.4 the
+  console kept each alias in one format, and from 1.4 a Messages request
+  uses only a route's Anthropic targets.
 - **Spreading load across targets** (round robin, by price, by latency).
   A different problem; an alias is an order of preference.
 

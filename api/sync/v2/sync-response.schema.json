@@ -37,6 +37,23 @@
       "type": "array",
       "items": { "$ref": "#/$defs/alias" }
     },
+    "provider_signals": {
+      "description": "The organization's provider signals in force (migration 078, ADR-0033): for a provider config, and one of its models or all, \"avoid\" (the target goes after a route's others, for new conversations) or \"out\" (routes leave it out), until a time. They only reorder targets a route already allows; with every target out the route keeps its order. Not versioned: sent with every sync, and replaces what the gateway had; the gateway drops each at its end. Absent from control planes before 1.4.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "config", "state", "until"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "config": { "type": "string", "minLength": 1, "description": "provider_configs[].id" },
+          "model": { "type": "string", "minLength": 1, "description": "One model of the config; absent, all." },
+          "state": { "enum": ["avoid", "out"] },
+          "until": { "type": "string", "format": "date-time" },
+          "reason": { "type": "string" },
+          "source": { "type": "string", "description": "manual: set in the console." }
+        }
+      }
+    },
     "mcp_servers": {
       "description": "The organization's MCP servers that are turned on (ADR-0016), with the headers gateways from 0.7 add to every request to them. Not versioned: sent with every sync; a response that carries it replaces the list. Control planes before 0.7 do not send it.",
       "type": "array",
@@ -66,6 +83,10 @@
         "monthly_budget_usd": {
           "description": "The plan's spend per UTC month for the whole organization; absent: no ceiling. Gateways from 1.0 refuse every team's requests (org_budget_exceeded, 429) once month_usage reports that much spend, added up over its teams.",
           "$ref": "#/$defs/decimal"
+        },
+        "latency_signals": {
+          "description": "false: the organization turned off the gateways' own provider signal by latency (migration 079, ADR-0033). Absent: on. Sent only when false; gateways before 1.4 ignore it.",
+          "type": "boolean"
         }
       }
     }
@@ -278,7 +299,8 @@
             "required": ["provider", "model"],
             "properties": {
               "provider": { "type": "string", "minLength": 1, "not": { "const": "stratum" } },
-              "model": { "type": "string", "minLength": 1 }
+              "model": { "type": "string", "minLength": 1 },
+              "config": { "type": "string", "minLength": 1, "description": "The id of one of the provider's configs (provider_configs[].id; migration 077). Absent: the config that serves the provider's requests. A config the gateway does not have (deleted, turned off, not in its group) leaves the target out. Control planes before 1.4 do not send it; gateways before 1.4 ignore it." }
             }
           }
         }
@@ -311,7 +333,8 @@
         "version": { "$ref": "#/$defs/integer" },
         "revoked": { "type": "boolean" },
         "zdr": { "type": "boolean", "description": "The organization says its agreement with the provider keeps no data (zero data retention; migration 074). Stratum cannot verify it. Sent only when true." },
-        "no_training": { "type": "boolean", "description": "The organization says the provider does not train on its data (migration 074). Sent only when true." }
+        "no_training": { "type": "boolean", "description": "The organization says the provider does not train on its data (migration 074). Sent only when true." },
+        "routes_only": { "type": "boolean", "description": "The config serves only the route targets that name it (model_aliases[].targets[].config; migration 077): not requests to its provider by name, nor GET /v1/models. A group may have several of one provider besides the one that serves it. Sent only when true; gateways before 1.4 ignore it." }
       }
     },
     "monthUsage": {

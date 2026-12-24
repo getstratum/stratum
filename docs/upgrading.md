@@ -13,6 +13,54 @@ Back up the database before you upgrade.
 
 ## From 1.3 to 1.4
 
+- **Provider signals** (migration 078, ADR-0033): Proveedores → *Señal*
+  puts a configuration, or one of its models, at the end of the routes or
+  out of them, until a time and with a reason, for an incident or a
+  maintenance window. Gateways get them with each sync
+  (`provider_signals`) and drop each at its end; requests whose order
+  changed carry the label `routed_signal`. Gateways before 1.4 ignore them.
+  Gateways also set their own by latency (migration 079), on by default:
+  a model much slower than in the hour before goes to the end of its
+  routes for 10 minutes. Off for an organization in Proveedores, or on a
+  gateway with `STRATUM_PROVIDER_SIGNALS=false` (chart:
+  `gateway.providerSignals`).
+  ([Provider signals](console/providers-and-gateways.md#provider-signals-adr-0033))
+
+- **Claude on Google Cloud** (ADR-0032, no migration): two new providers,
+  `vertex` (Vertex AI, run by Google) and `anthropic-gcp` (the Claude API
+  through Google Cloud Marketplace), in Anthropic's Messages format. Their
+  credential is a service account's JSON key or none, and then gateways
+  use the service account they run as on Google Cloud (Workload Identity),
+  from the metadata server at `GCE_METADATA_HOST` or
+  `metadata.google.internal`. A route can now fall back from
+  `anthropic/claude-…` to `vertex/claude-…`. The catalog lists Claude
+  under both. Gateways before 1.4 do not know these providers and answer
+  their requests `502 provider_misconfigured`: redeploy the gateways
+  before adding one. `STRATUM_GOOGLE_CLOUD_ALLOW_HTTP=true` (console) lets
+  them have a plain-HTTP address: only for tests against a mock.
+  ([Claude on Google Cloud](console/providers-and-gateways.md#claude-on-google-cloud-adr-0032))
+
+- **A route between two configurations of one provider** (migration 077,
+  additive): a route's model can name one configuration of its provider,
+  so a route goes from one Azure OpenAI region or OpenAI account to
+  another. A configuration can be **only for routes**: requests to its
+  provider by name never reach it, and it does not count for "one enabled
+  configuration per provider in a group" (ADR-0030). Requests and the CSV
+  say which configuration answered (`provider_config` in the usage report,
+  `provider_config_id` in `request_logs`). Gateways before 1.4 ignore both:
+  they take a route-only configuration as one more of its provider and may
+  answer requests by name with it. **Redeploy the gateways before marking
+  a configuration only for routes** (the console does not check it).
+  ([Rutas](console/providers-and-gateways.md#rutas))
+
+- **A route may mix Anthropic with the other providers** (no setting): a
+  request in OpenAI's format goes to a route's Anthropic models through
+  Anthropic's OpenAI SDK compatibility endpoint, as an agent's fixed model
+  already did; before, such a target was left out with
+  `alias_format_mismatch`. A Messages request still goes only to
+  Anthropic's. An OpenAI-format request to a route whose first model is
+  Anthropic's now goes there, where before it skipped to the next one.
+
 - **PII and DLP, five to seven times faster on long prompts** (no
   setting): the detectors now run only on the stretches of text that
   could hold a match, and a policy's block, redact and log rules share

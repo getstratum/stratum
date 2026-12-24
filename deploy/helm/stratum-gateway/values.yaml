@@ -137,6 +137,10 @@ gateway:
   # Ask Anthropic (Messages) and OpenAI / Azure OpenAI to cache the prompt
   # when a request does not: a repeated prefix costs a tenth of the input.
   promptCache: true
+  # Put a route's target that answers much slower than usual at the end of
+  # the route for 10 minutes (ADR-0033). Each organization can turn it off
+  # in Proveedores; false turns it off on this gateway.
+  providerSignals: true
   # Requests per second one CPU takes with the gateway's own time under
   # target, from the capacity bench (gateway/bench). Times the pod's CPU
   # request (or limit) it is the capacity Gateways and the alerts compare

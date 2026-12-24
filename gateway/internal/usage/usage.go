@@ -90,6 +90,9 @@ type Record struct {
 	// client's body (proxy/overhead.go). Absent: the request did not go to a
 	// provider, or a gateway before 1.4.
 	OverheadUs int64 `json:"overhead_us,omitempty"`
+	// ProviderConfig: the id of the provider config that answered (from
+	// 1.4), so a route between two configs of one provider shows which one.
+	ProviderConfig string `json:"provider_config,omitempty"`
 }
 
 // Batch is the body of POST /api/internal/usage (api/usage/v1).

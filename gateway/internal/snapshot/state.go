@@ -19,6 +19,7 @@ type State struct {
 	People    map[string]WirePerson         `json:"people"`        // by id (from 0.4)
 	Models    []WireModel                   `json:"models"`        // the last list received (from 0.4)
 	Aliases   []WireAlias                   `json:"aliases"`       // the last list received (from 0.5)
+	Signals   []WireSignal                  `json:"signals"`       // the last list received (from 1.4)
 	MCP       []WireMCPServer               `json:"mcp"`           // the last list received (from 0.7)
 	Guard     []WireGuardrail               `json:"guardrails"`    // the last list received (from 1.0)
 	Org       *WireOrganization             `json:"org,omitempty"` // the last state received (from 1.0)
@@ -43,6 +44,7 @@ func (s *State) clone() *State {
 		People:    maps.Clone(s.People),
 		Models:    s.Models,
 		Aliases:   s.Aliases,
+		Signals:   s.Signals,
 		MCP:       s.MCP,
 		Guard:     s.Guard,
 		Org:       s.Org,
@@ -110,6 +112,9 @@ func (s *State) Apply(resp *SyncResponse, full bool) (*State, error) {
 	}
 	if resp.ModelAliases != nil {
 		next.Aliases = slices.Clone(resp.ModelAliases)
+	}
+	if resp.ProviderSignals != nil {
+		next.Signals = slices.Clone(resp.ProviderSignals)
 	}
 	if resp.MCPServers != nil {
 		next.MCP = slices.Clone(resp.MCPServers)

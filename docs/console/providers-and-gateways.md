@@ -40,7 +40,17 @@ organization has a single provider.
   list in `GET /v1/models` the ones a policy names as
   `custom-<name>/<model>` (from 1.2).
 - One active configuration per provider name and organization (gateways
-  address providers by name). Adding the same provider again replaces it.
+  address providers by name). Adding the same provider again replaces it,
+  unless you add another for other gateway groups (below) or **only for
+  routes** (from 1.4, migration 077).
+- **Solo para rutas**: a configuration that only the routes that choose it
+  use (Modelos → Rutas): another region or account of the same provider, as
+  a fallback. Requests to `<provider>/…` by name never go to it, and it does
+  not count for "one configuration per provider in a group", so a group can
+  have the provider's own plus as many of these as it needs. It can be set
+  when adding one (*Agregar otra configuración, solo para rutas*) or in
+  *Editar*. A configuration a route names cannot be revoked until the route
+  stops naming it.
 - Credentials are encrypted with `STRATUM_ENCRYPTION_KEY` (AES-256-GCM) and
   never returned: the console shows their last four characters, who set them
   and when.
@@ -68,6 +78,46 @@ organization has a single provider.
 
 Roles: Owner and Admin manage providers; Auditor reads them.
 
+### Claude on Google Cloud (ADR-0032)
+
+From 1.4, two providers serve Claude through Google Cloud, both in
+Anthropic's format (Messages):
+
+- **Claude en Google Cloud (Vertex AI)**, `vertex/<model>`: Google runs
+  it. It is the fallback for Claude when Anthropic's API fails, in a
+  route such as `anthropic/claude-opus-5-6` → `vertex/claude-opus-5-6`.
+  **Ubicación**: `global` (recommended), `us` or `eu` to keep the data in
+  that area, or a region such as `us-east5` (only Claude Sonnet 4.6 and
+  earlier). Models before Claude 4.6 are named with `@` before the date,
+  `claude-haiku-4-5@20251001`.
+- **Claude en Google Cloud (Anthropic)**, `anthropic-gcp/<model>`: the
+  Claude API that Anthropic runs, billed through Google Cloud Marketplace.
+  It needs the **workspace** ID (`wrkspc_…`) from the Claude Console that
+  opens from Google Cloud.
+
+Both need the **Google Cloud project** ID. The credential is a service
+account's JSON key with the role Agent Platform User
+(`roles/aiplatform.user`) for Vertex AI, or Claude User
+(`roles/claude.user`) for the other; Proveedores shows the account's email,
+never the key. **With no key**, gateways use the service account they run
+as on Google Cloud (GKE Workload Identity, Cloud Run, Compute Engine), from
+the metadata server: give that account the role, and nothing secret is
+stored. *Editar* → *Quitar la clave* switches a configuration to it.
+
+- They take only Messages requests: `/v1/chat/completions` to them is
+  `400 provider_format_mismatch`, and a route leaves them out of such a
+  request. Vertex AI takes `/v1/messages` and `/v1/messages/count_tokens`.
+- A gateway that cannot get a token sends nothing: `502
+  provider_credential_failed`, the reason in its log (`no credential for
+  the provider`). In a route, the next model answers.
+- What Vertex AI does not offer (the Files API, URL sources, Batches,
+  some server-side tools) fails there, with Google's error.
+- Prices: the catalog's are Anthropic's list, the global endpoint's.
+  Vertex AI's `us`, `eu` and regional endpoints cost about 10 % more for
+  Claude 4.5 and later: set your price in Modelos.
+- The base URL is only for a private endpoint (Private Service Connect);
+  by default the gateway builds Google's from the location.
+
 ### Prompt cache
 
 Gateways from 1.4 ask the provider to cache the prompt when a request
@@ -75,7 +125,7 @@ does not ask for it itself (`STRATUM_PROMPT_CACHE`, on by default): agents
 and chats resend their instructions, tools and history on every turn,
 and a cached prefix is billed at about a tenth of the input price.
 
-- **Anthropic** (Messages API): the top-level `cache_control`, Anthropic's
+- **Anthropic and Claude on Google Cloud** (Messages API): the top-level `cache_control`, Anthropic's
   automatic caching, which keeps the breakpoint on the conversation's last
   block as it grows. Only when the request has no `cache_control` of its
   own: an application that places its breakpoints keeps them. Writing to
@@ -219,7 +269,7 @@ share infrastructure) gets a group of its own:
    each one is available (default: every group). A provider may have a
    second configuration for other groups, for example the same provider
    through a private endpoint, as long as no group has two of the same
-   provider enabled.
+   provider enabled, besides the ones *solo para rutas*.
 
 What a gateway does not have does not exist for it: an agent of another
 group gets 401, and its provider keys never reach it. Each group's card
@@ -603,17 +653,60 @@ or Admin makes them in Modelos → Rutas: the models of the catalog, or any
 - When the provider of that model is paused (its breaker), cannot be
   reached, or answers 429 or 5xx after the gateway's retries, the gateway
   tries the next one, before anything reached the application.
+- **A model through two configurations of its provider** (from 1.4,
+  migration 077): when a provider has more than one configuration, each of
+  its models in the route says which one it goes to, or *La del grupo del
+  gateway* (the one that serves the provider in that gateway's group, as
+  before). The same model can be in the route once per configuration: Azure
+  OpenAI in Brazil, then in the US; one OpenAI account, then another. Each
+  configuration has its own credential and its own breaker, and its own
+  marks: a policy that requires ZDR skips the ones not marked.
 - Anthropic takes another API format than the other providers and gateways
-  do not translate between them, so a route goes only to Anthropic models,
-  or only to the others.
+  do not translate between them. A request in OpenAI's format goes to any
+  model of the route, Anthropic's through its OpenAI SDK compatibility
+  endpoint; a request in Anthropic's (Messages, as Claude Code sends) goes
+  only to the route's Anthropic models. Before 1.4 a route went only to
+  Anthropic models or only to the others.
 - Changing a route's models changes them for every application and agent
   that uses it, at the next sync. A route an agent has as its fixed model
   cannot be deleted until the agent's model changes.
 - Each change is in the audit log (`model_alias.create`, `.update`,
   `.delete`). Consumo shows the model that answered; requests that went past
-  the first model carry the label `routed_fallback`.
+  the first model carry the label `routed_fallback`. Requests says which
+  configuration answered (gateways from 1.4).
 - Gateways before 0.5.0 refuse `stratum/<name>`; Modelos warns while some
   run.
+
+#### Provider signals (ADR-0033)
+
+For an incident or a maintenance window, an Owner or Admin can change the
+order of the routes before requests fail: Proveedores → *Señal* on a
+configuration, for all its models or one, with a reason and a duration (30
+minutes to 7 days).
+
+- **Al final de las rutas** (`avoid`): new conversations go first to the
+  route's other models. One in progress (with an answer of the model in
+  it) stays on its model, where its prompt cache is, unless that one
+  fails.
+- **Fuera de las rutas** (`out`): no request of a route goes there.
+- A signal only reorders what the route and the team's policy allow: it
+  never adds a provider, and with every model of a route out the route
+  keeps its order. Requests to `<provider>/…` without a route do not
+  change.
+- Gateways take it at the next sync and drop it at its end themselves. *Terminar* ends it earlier.
+- Proveedores lists the signals in force and the last ones that ended.
+  The audit log has `provider_signal.create` and `.end`. Requests labels
+  the requests whose order a signal changed `routed_signal`.
+- **Señal automática por latencia** (on by default): each gateway replica
+  puts at the end of its routes, for 10 minutes, a model that answers much
+  slower than usual: its p95 over the last 5 minutes (with 20 answers or
+  more) more than twice its p95 over the hour before, and at least 3
+  seconds more. It measures the time to the provider's response headers,
+  and compares each model of each configuration only with itself.
+  Proveedores shows these signals with the gateway that set them; they end
+  at their time. The checkbox turns them off for the organization;
+  `STRATUM_PROVIDER_SIGNALS=false` (chart `gateway.providerSignals`) on a
+  gateway.
 
 The catalog's "aliases" are something else: other IDs of the same model
 (`claude-haiku-4-5` for `claude-haiku-4-5-20251001`). That is why the
