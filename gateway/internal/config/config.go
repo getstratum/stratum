@@ -85,6 +85,7 @@ type Config struct {
 	GuardStreamChars       int           // characters of a streamed answer checked at a time (ADR-0024)
 	PIIEnabled             bool
 	PromptCache            bool // ask providers to cache the prompt (proxy/cache.go)
+	ProviderSignals        bool // the gateway's own signal by latency (proxy/latency.go, ADR-0033)
 	PIICacheEntries        int  // strings whose PII/DLP scan is kept, per generation (pii/cache.go); 0: off
 	CORSAllowedOrigins     []string
 
@@ -203,6 +204,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		GuardStreamChars:       e.int("STRATUM_GUARDRAIL_STREAM_CHARS", 500),
 		PIIEnabled:             e.bool("STRATUM_PII_ENABLED", true),
 		PromptCache:            e.bool("STRATUM_PROMPT_CACHE", true),
+		ProviderSignals:        e.bool("STRATUM_PROVIDER_SIGNALS", true),
 		PIICacheEntries:        e.int("STRATUM_PII_CACHE_ENTRIES", 8192),
 		CORSAllowedOrigins:     e.list("STRATUM_CORS_ALLOWED_ORIGINS"),
 		UpstreamRetries:        e.int("STRATUM_UPSTREAM_RETRIES", 2),

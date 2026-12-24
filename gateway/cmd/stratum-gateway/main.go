@@ -181,6 +181,11 @@ func serve() int {
 	}
 
 	// 3. Configuration source.
+	// The gateway's own provider signal by latency (ADR-0033).
+	var latency *proxy.LatencySignals
+	if cfg.ProviderSignals {
+		latency = proxy.NewLatencySignals()
+	}
 	switch cfg.Mode {
 	case config.ModeStatic:
 		if err := loadStatic(cfg, holder, m, log); err != nil {
@@ -190,7 +195,9 @@ func serve() int {
 		go reloadOnSIGHUP(ctx, cfg, holder, m, log)
 	case config.ModeControlPlane:
 		cp := &syncer.ControlPlane{
-			URL: cfg.CPURL, Token: cfg.SyncToken, InstanceID: cfg.InstanceID,
+			// This replica's signals by latency, for Proveedores (ADR-0033).
+			Signals: func() string { return latency.Header(hostName(), time.Now()) },
+			URL:     cfg.CPURL, Token: cfg.SyncToken, InstanceID: cfg.InstanceID,
 			UserAgent: userAgent(), Interval: cfg.SyncInterval, FullEvery: cfg.FullResyncInterval,
 			MaxDropRatio: cfg.SnapshotMaxDropRatio, GuardMinKeys: cfg.SnapshotGuardMinKeys,
 			Holder: holder, Client: cpHTTP,
@@ -245,6 +252,7 @@ func serve() int {
 		GuardStreamChars:  cfg.GuardStreamChars,
 		PIIEnabled:        cfg.PIIEnabled,
 		PromptCache:       cfg.PromptCache,
+		Latency:           latency,
 		RecordClient:      cfg.RecordClient,
 		Incidents:         incidentService(cfg),
 		TrustedProxies:    cfg.TrustedProxies,
@@ -632,15 +640,21 @@ func incidentService(cfg *config.Config) *proxy.IncidentService {
 // resourcesHeader is X-Stratum-Resources, with each sync: what this replica
 // runs on, takes and is taking, for Gateways in the console. host tells the
 // replicas of one registration apart.
+// hostName is this replica's host name, when it is safe for a header.
+func hostName() string {
+	host, _ := os.Hostname()
+	if !safeHost.MatchString(host) {
+		return ""
+	}
+	return host
+}
+
 func resourcesHeader(m *metrics.Metrics) string {
 	r := m.Resources()
 	if r == nil {
 		return ""
 	}
-	host, _ := os.Hostname()
-	if !safeHost.MatchString(host) {
-		host = ""
-	}
+	host := hostName()
 	return fmt.Sprintf("host=%s;cpus=%g;limited=%t;memory=%d;capacity_rps=%d;max_rps=%d;rps=%g;rejected=%d;overloaded=%d",
 		host, r.CPUs, r.Limited, r.MemoryBytes, r.CapacityRPS, r.MaxRPS, r.PerSecond(), m.OverCapacity.Load(), m.Overloaded.Load())
 }

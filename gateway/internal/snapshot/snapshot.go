@@ -129,6 +129,7 @@ type Snapshot struct {
 	models          []WireModel           // the organization's, sorted by provider and id
 	aliases         map[string][]AliasTarget
 	signals         map[string][]Signal // by provider config (ADR-0033)
+	latencyOff      bool                // the organization turned off the signal by latency
 	aliasNames      []string            // sorted
 	mcp             map[string]MCPServer
 	guardrails      map[string]guardrail.Config
@@ -238,6 +239,7 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 	}
 	s.activeKeys = len(s.keysByHash)
 	s.suspended = st.Org != nil && strings.EqualFold(strings.TrimSpace(st.Org.Status), "suspended")
+	s.latencyOff = st.Org != nil && st.Org.LatencySignals != nil && !*st.Org.LatencySignals
 	if st.Org != nil {
 		if q := st.Org.MonthlyTokenQuota; q != nil {
 			v := int64(*q)
@@ -542,6 +544,10 @@ func (s *Snapshot) SignalFor(config, model string, now time.Time) (Signal, bool)
 	}
 	return best, found
 }
+
+// LatencySignalsOff: the organization turned off the gateway's own signal
+// by latency (ADR-0033).
+func (s *Snapshot) LatencySignalsOff() bool { return s.latencyOff }
 
 // HasSignals says whether any signal was received (a cheap check before
 // looking at a route's targets).

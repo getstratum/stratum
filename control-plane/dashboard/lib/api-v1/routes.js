@@ -151,7 +151,7 @@ export const OPERATIONS = [
     out: (b) => ({ ...b, presets: b.presets.map((p) => renameKeys(p, snake)) }) },
   { id: 'getProvider', method: 'GET', path: '/providers/{id}', item: 'listProviders' },
   // Provider signals (ADR-0033): read only; set and ended in the console
-  { id: 'listProviderSignals', method: 'GET', path: '/provider-signals', run: [providerSignals, 'GET'], list: { key: 'signals' } },
+  { id: 'listProviderSignals', method: 'GET', path: '/provider-signals', run: [providerSignals, 'GET'], list: { key: 'signals', drop: ['latency_signals'] } },
 
   // Request log
   { id: 'listRequests', method: 'GET', path: '/requests', run: [logs, 'GET'], list: { page: 'logs' } },

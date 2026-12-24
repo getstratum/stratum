@@ -77,11 +77,14 @@ type Handler struct {
 	StreamIdleTimeout time.Duration
 	PIIEnabled        bool
 	PromptCache       bool // ask providers to cache the prompt when the request does not (cache.go)
-	UserAgent         string
-	RequestID         func(context.Context) string
-	Usage             UsageSink // optional
-	Decision          Decider   // optional: external decision services (ADR-0014)
-	ToolArguments     bool      // MCP tool calls go to them with their arguments (ADR-0017)
+	// Latency is the gateway's own provider signal (latency.go, ADR-0033);
+	// nil: off (STRATUM_PROVIDER_SIGNALS=false).
+	Latency       *LatencySignals
+	UserAgent     string
+	RequestID     func(context.Context) string
+	Usage         UsageSink // optional
+	Decision      Decider   // optional: external decision services (ADR-0014)
+	ToolArguments bool      // MCP tool calls go to them with their arguments (ADR-0017)
 
 	// Where each request came from, in its usage record (origin.go): the
 	// client's address and User-Agent. RecordClient false leaves both out;
@@ -337,7 +340,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// Provider signals reorder the route's targets (signals.go, ADR-0033).
 		var moved bool
 		var by []string
-		if routes, moved, by = applySignals(snap, routes, time.Now(), func() bool { return ongoingConversation(body) }); moved {
+		if routes, moved, by = applySignals(h.signalLookup(snap, time.Now()), routes, func() bool { return ongoingConversation(body) }); moved {
 			rec.labels = mergeLabels(rec.labels, []string{"routed_signal"})
 			h.Log.Info("route reordered by provider signals", "alias", alias, "signals", by, "first", routes[0].slug+"/"+routes[0].model)
 		}
@@ -522,12 +525,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rec.upStart = time.Now()
 	rec.sent, rec.operation = true, operationName(first.path, first.kind)
 	var (
-		res *http.Response
-		att sent
-		rt  *route
+		res        *http.Response
+		att        sent
+		rt         *route
+		routeStart time.Time // this route's, for its latency (latency.go)
 	)
 	for i := range routes {
 		rt = &routes[i]
+		routeStart = time.Now()
 		rec.provider, rec.model = rt.slug, rt.model
 		target, terr := provider.Target(rt.prov, rt.base, rt.path, rt.model, rec.stream, r.URL.RawQuery)
 		build := func() (*http.Request, error) {
@@ -586,6 +591,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rec.upstreamMs = now.Sub(rec.upStart).Milliseconds()
 	if err == nil && res != nil {
 		rec.upHeaders = now // the provider answered: from here, the gateway's time again
+		if res.StatusCode == http.StatusOK {
+			h.Latency.Observe(rt.prov.ID, rt.model, now.Sub(routeStart), now)
+		}
 	}
 	rec.provConfig = rt.prov.ID
 	if rec.alias != "" {

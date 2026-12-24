@@ -83,6 +83,10 @@
         "monthly_budget_usd": {
           "description": "The plan's spend per UTC month for the whole organization; absent: no ceiling. Gateways from 1.0 refuse every team's requests (org_budget_exceeded, 429) once month_usage reports that much spend, added up over its teams.",
           "$ref": "#/$defs/decimal"
+        },
+        "latency_signals": {
+          "description": "false: the organization turned off the gateways' own provider signal by latency (migration 079, ADR-0033). Absent: on. Sent only when false; gateways before 1.4 ignore it.",
+          "type": "boolean"
         }
       }
     }

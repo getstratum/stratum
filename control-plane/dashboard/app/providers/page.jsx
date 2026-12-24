@@ -490,8 +490,8 @@ function SignalModal({ provider, models, onClose, onSaved }) {
   )
 }
 
-/** The signals in force, and the last ones that ended. */
-function Signals({ signals, canManage, interval, onEnded }) {
+/** The signals in force, and the last ones that ended; the switch of the gateways' own. */
+function Signals({ signals, latencyOn, onLatency, canManage, interval, onEnded }) {
   const active = signals.filter(s => s.active)
   const past = signals.filter(s => !s.active)
   async function end(s) {
@@ -500,10 +500,31 @@ function Signals({ signals, canManage, interval, onEnded }) {
     if (!ok) window.alert(data.message ?? L('No se pudo terminar.'))
     onEnded()
   }
-  if (!signals.length) return null
+  // Shown at once; back as it was if the console refuses it.
+  async function toggleLatency(on) {
+    onLatency(on)
+    const { ok, data } = await send('/api/provider-signals/settings', 'PATCH', { latency_signals: on })
+    if (!ok) {
+      onLatency(!on)
+      window.alert(data.message ?? L('No se pudo cambiar.'))
+    }
+  }
+  const by = (s) => s.source === 'latency'
+    ? L('por latencia, gateway {host}', { host: s.host ?? '?' })
+    : (s.created_by ?? '—')
   return (
     <section className="mb-6" aria-labelledby="signals-title" data-testid="provider-signals">
-      <h2 id="signals-title" className="text-sm font-semibold text-strong mb-2">{L('Señales de proveedor')}</h2>
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-2">
+        <h2 id="signals-title" className="text-sm font-semibold text-strong">{L('Señales de proveedor')}</h2>
+        <label className="flex items-start gap-2 text-xs text-default max-w-md">
+          <input type="checkbox" className="accent-accent-text mt-0.5" checked={latencyOn} disabled={!canManage}
+                 onChange={e => toggleLatency(e.target.checked)} data-testid="latency-signals" />
+          <span>
+            {L('Señal automática por latencia')}
+            <span className="block text-muted mt-0.5">{L('Cada gateway pone al final de sus rutas, por 10 minutos, un modelo que en los últimos 5 minutos tarda más del doble que en la hora anterior, y al menos 3 segundos más.')}</span>
+          </span>
+        </label>
+      </div>
       {active.length === 0 ? (
         <p className="text-xs text-muted">{L('Ninguna activa.')}</p>
       ) : (
@@ -516,10 +537,10 @@ function Signals({ signals, canManage, interval, onEnded }) {
                   {' · '}{s.config_name}{s.model ? <> · <code className="text-xs">{s.model}</code></> : <span className="text-muted">{L(' · todos sus modelos')}</span>}
                 </div>
                 <div className="text-xs text-muted mt-0.5">
-                  {L('Hasta {until} · {reason} · {by}', { until: fmtDate(s.until), reason: s.reason, by: s.created_by ?? '—' })}
+                  {L('Hasta {until} · {reason} · {by}', { until: fmtDate(s.until), reason: s.reason, by: by(s) })}
                 </div>
               </div>
-              {canManage && <Btn variant="secondary" onClick={() => end(s)}>{L('Terminar')}</Btn>}
+              {canManage && s.source === 'manual' && <Btn variant="secondary" onClick={() => end(s)}>{L('Terminar')}</Btn>}
             </li>
           ))}
         </ul>
@@ -555,6 +576,7 @@ export default function ProvidersPage() {
   const [interval, setInterval_]  = useState(30)
   const [groups, setGroups]       = useState([])
   const [signals, setSignals]     = useState([])
+  const [latencyOn, setLatencyOn] = useState(true)
 
   const load = useCallback(async () => {
     const res = await fetch(API)
@@ -568,7 +590,7 @@ export default function ProvidersPage() {
       fetch('/api/provider-signals').then(r => (r.ok ? r.json() : null)).catch(() => null),
     ])
     setCatalog(Array.isArray(m) ? m : []); setPolicies(Array.isArray(pol) ? pol : []); setGroups(g?.groups ?? [])
-    setSignals(sig?.signals ?? [])
+    setSignals(sig?.signals ?? []); setLatencyOn(sig?.latency_signals !== false)
   }, [])
 
   // A provider's models: in the catalog (with a list price), listed by the
@@ -621,7 +643,7 @@ export default function ProvidersPage() {
 
       {error && <p className="text-sm text-err bg-err-light rounded-lg px-4 py-3 mb-4">{error}</p>}
 
-      <Signals signals={signals} canManage={canManage} interval={interval} onEnded={load} />
+      <Signals signals={signals} latencyOn={latencyOn} onLatency={setLatencyOn} canManage={canManage} interval={interval} onEnded={load} />
 
       <div className="relative bg-card border border-border rounded-card overflow-x-auto" tabIndex={0} role="region" aria-label={L('Proveedores')}>
         {loading ? (

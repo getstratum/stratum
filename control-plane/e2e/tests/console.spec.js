@@ -757,6 +757,15 @@ test('providers: a signal takes a configuration out of the routes until it ends,
     await shown.getByRole('button', { name: 'Terminar' }).click()
     await expect(page.getByTestId('provider-signal').filter({ hasText: main.display_name })).toHaveCount(0)
     await eventually(async () => { await ask(); return lastConfig() }, `${main.id}|false`, SYNC_MS, 'the route goes back to its order')
+
+    // The gateways' own signal by latency: on by default, off and on again.
+    const latency = page.getByTestId('latency-signals')
+    await expect(latency).toBeChecked()
+    await latency.uncheck()
+    await expect(latency).not.toBeChecked()
+    expect((await api('GET', '/api/provider-signals')).body.latency_signals).toBe(false)
+    await latency.check()
+    await expect(latency).toBeChecked()
   } finally {
     expect((await api('DELETE', `/api/model-aliases/${route}`)).status).toBe(200)
   }

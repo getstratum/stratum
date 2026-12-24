@@ -697,6 +697,16 @@ minutes to 7 days).
 - Proveedores lists the signals in force and the last ones that ended.
   The audit log has `provider_signal.create` and `.end`. Requests labels
   the requests whose order a signal changed `routed_signal`.
+- **Señal automática por latencia** (on by default): each gateway replica
+  puts at the end of its routes, for 10 minutes, a model that answers much
+  slower than usual: its p95 over the last 5 minutes (with 20 answers or
+  more) more than twice its p95 over the hour before, and at least 3
+  seconds more. It measures the time to the provider's response headers,
+  and compares each model of each configuration only with itself.
+  Proveedores shows these signals with the gateway that set them; they end
+  at their time. The checkbox turns them off for the organization;
+  `STRATUM_PROVIDER_SIGNALS=false` (chart `gateway.providerSignals`) on a
+  gateway.
 
 The catalog's "aliases" are something else: other IDs of the same model
 (`claude-haiku-4-5` for `claude-haiku-4-5-20251001`). That is why the

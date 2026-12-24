@@ -19,6 +19,11 @@ Back up the database before you upgrade.
   maintenance window. Gateways get them with each sync
   (`provider_signals`) and drop each at its end; requests whose order
   changed carry the label `routed_signal`. Gateways before 1.4 ignore them.
+  Gateways also set their own by latency (migration 079), on by default:
+  a model much slower than in the hour before goes to the end of its
+  routes for 10 minutes. Off for an organization in Proveedores, or on a
+  gateway with `STRATUM_PROVIDER_SIGNALS=false` (chart:
+  `gateway.providerSignals`).
   ([Provider signals](console/providers-and-gateways.md#provider-signals-adr-0033))
 
 - **Claude on Google Cloud** (ADR-0032, no migration): two new providers,

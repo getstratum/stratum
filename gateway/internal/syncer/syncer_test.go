@@ -27,6 +27,7 @@ type fakeCP struct {
 	status    int
 	calls     []string
 	resources string // the last X-Stratum-Resources
+	signals   string // the last X-Stratum-Signals
 }
 
 func (f *fakeCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -34,6 +35,7 @@ func (f *fakeCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, r.URL.Query().Get("since_version"))
 	f.resources = r.Header.Get("X-Stratum-Resources")
+	f.signals = r.Header.Get("X-Stratum-Signals")
 	if r.Header.Get("Authorization") != "Bearer tok" {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
@@ -227,5 +229,14 @@ func TestSyncSaysWhatTheGatewayRunsOn(t *testing.T) {
 	c.Resources = func() string { return "host=gw-1;cpus=0.5" }
 	if _, _, err := c.SyncOnce(context.Background(), false); err != nil || f.resources != "host=gw-1;cpus=0.5" {
 		t.Fatalf("with Resources: %v %q", err, f.resources)
+	}
+	// Its own provider signals (ADR-0033), when it has some.
+	c.Signals = func() string { return "" }
+	if _, _, err := c.SyncOnce(context.Background(), false); err != nil || f.signals != "" {
+		t.Fatalf("no signals: %v %q", err, f.signals)
+	}
+	c.Signals = func() string { return "host=gw-1;s=lat-1|oa|gpt-4o|avoid|1767000000|slow" }
+	if _, _, err := c.SyncOnce(context.Background(), false); err != nil || f.signals != "host=gw-1;s=lat-1|oa|gpt-4o|avoid|1767000000|slow" {
+		t.Fatalf("signals: %v %q", err, f.signals)
 	}
 }
