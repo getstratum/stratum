@@ -704,7 +704,12 @@ minutes to 7 days).
   seconds more. It measures the time to the provider's response headers,
   and compares each model of each configuration only with itself.
   Proveedores shows these signals with the gateway that set them; they end
-  at their time. The checkbox turns them off for the organization;
+  at their time.
+- **From an outside source**: a gateway given `STRATUM_SIGNAL_URL` takes
+  signals from a service the operator runs (an SLA predictor, a status
+  page), every few seconds and without the console. Proveedores shows them
+  too, as *fuente externa*, with the gateway that applies them. The
+  contract: [provider signals from an outside source](../architecture/provider-signals.md). The checkbox turns them off for the organization;
   `STRATUM_PROVIDER_SIGNALS=false` (chart `gateway.providerSignals`) on a
   gateway.
 

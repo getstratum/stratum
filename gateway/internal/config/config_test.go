@@ -582,3 +582,18 @@ func TestCapacitySettings(t *testing.T) {
 		}
 	}
 }
+
+// An outside source of provider signals (ADR-0033).
+func TestSignalSource(t *testing.T) {
+	m := map[string]string{"STRATUM_CONFIG_FILE": "/etc/stratum/stratum.json", "STRATUM_SIGNAL_URL": "https://signals.internal/v1", "STRATUM_SIGNAL_TOKEN": "tok"}
+	c, err := Load(envOf(m))
+	if err != nil || c.SignalURL != "https://signals.internal/v1" || c.SignalToken != "tok" || c.SignalInterval != 5*time.Second || c.SignalTimeout != 2*time.Second {
+		t.Fatalf("%+v %v", c, err)
+	}
+	for k, v := range map[string]string{"STRATUM_SIGNAL_URL": "signals:80", "STRATUM_SIGNAL_INTERVAL": "100ms", "STRATUM_SIGNAL_TIMEOUT": "10s"} {
+		bad := map[string]string{"STRATUM_CONFIG_FILE": "/etc/stratum/stratum.json", k: v}
+		if _, err := Load(envOf(bad)); err == nil || !strings.Contains(err.Error(), k) {
+			t.Errorf("%s=%s: %v", k, v, err)
+		}
+	}
+}

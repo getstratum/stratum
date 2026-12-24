@@ -23,7 +23,10 @@ Back up the database before you upgrade.
   a model much slower than in the hour before goes to the end of its
   routes for 10 minutes. Off for an organization in Proveedores, or on a
   gateway with `STRATUM_PROVIDER_SIGNALS=false` (chart:
-  `gateway.providerSignals`).
+  `gateway.providerSignals`). And from an outside source (migration 080):
+  `STRATUM_SIGNAL_URL` and `STRATUM_SIGNAL_TOKEN` (chart: `signalSource`),
+  polled every 5 s, or pushed to `PUT /v1/stratum/signals` on the admin
+  listener. ([The contract](architecture/provider-signals.md))
   ([Provider signals](console/providers-and-gateways.md#provider-signals-adr-0033))
 
 - **Claude on Google Cloud** (ADR-0032, no migration): two new providers,

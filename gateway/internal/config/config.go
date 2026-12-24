@@ -123,6 +123,14 @@ type Config struct {
 	IncidentsURL   string
 	IncidentsToken string
 
+	// An outside source of provider signals (proxy/external.go, ADR-0033):
+	// polled every SignalInterval at SignalURL with SignalToken as bearer;
+	// with a token it may also push to the admin listener. Both empty: none.
+	SignalURL      string
+	SignalToken    string
+	SignalInterval time.Duration
+	SignalTimeout  time.Duration
+
 	// Traces (ADR-0013), from the standard OpenTelemetry variables. An empty
 	// TracesEndpoint: no spans; the client's traceparent is still passed on
 	// to the provider unless TracePropagation is off.
@@ -219,6 +227,10 @@ func Load(getenv func(string) string) (*Config, error) {
 		RecordClient:           e.bool("STRATUM_RECORD_CLIENT", true),
 		TrustedProxies:         e.prefixes("STRATUM_TRUSTED_PROXIES"),
 		IncidentsURL:           strings.TrimRight(e.str("STRATUM_INCIDENTS_URL", ""), "/"),
+		SignalURL:              e.str("STRATUM_SIGNAL_URL", ""),
+		SignalToken:            e.str("STRATUM_SIGNAL_TOKEN", ""),
+		SignalInterval:         e.dur("STRATUM_SIGNAL_INTERVAL", 5*time.Second),
+		SignalTimeout:          e.dur("STRATUM_SIGNAL_TIMEOUT", 2*time.Second),
 		IncidentsToken:         e.str("STRATUM_INCIDENTS_TOKEN", ""),
 		DecisionToolTimeout:    e.dur("STRATUM_DECISION_TOOL_TIMEOUT", time.Second),
 
@@ -242,6 +254,17 @@ func Load(getenv func(string) string) (*Config, error) {
 		if u, err := url.Parse(c.IncidentsURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			e.fail("STRATUM_INCIDENTS_URL must be an http(s) URL (Stratum Enterprise's address)")
 		}
+	}
+	if c.SignalURL != "" {
+		if u, err := url.Parse(c.SignalURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			e.fail("STRATUM_SIGNAL_URL must be an http(s) URL")
+		}
+	}
+	if c.SignalInterval < time.Second || c.SignalInterval > 10*time.Minute {
+		e.fail("STRATUM_SIGNAL_INTERVAL must be between 1s and 10m")
+	}
+	if c.SignalTimeout < 100*time.Millisecond || c.SignalTimeout > c.SignalInterval {
+		e.fail("STRATUM_SIGNAL_TIMEOUT must be between 100ms and STRATUM_SIGNAL_INTERVAL")
 	}
 	if c.UpstreamRetries < 0 || c.UpstreamRetries > 5 {
 		e.fail("STRATUM_UPSTREAM_RETRIES must be between 0 and 5")

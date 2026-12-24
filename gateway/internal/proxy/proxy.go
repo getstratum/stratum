@@ -79,7 +79,10 @@ type Handler struct {
 	PromptCache       bool // ask providers to cache the prompt when the request does not (cache.go)
 	// Latency is the gateway's own provider signal (latency.go, ADR-0033);
 	// nil: off (STRATUM_PROVIDER_SIGNALS=false).
-	Latency       *LatencySignals
+	Latency *LatencySignals
+	// External is the outside source of provider signals (external.go);
+	// nil: none configured.
+	External      *ExternalSignals
 	UserAgent     string
 	RequestID     func(context.Context) string
 	Usage         UsageSink // optional
@@ -565,6 +568,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// With another model to go to, an error connecting is not retried
 		// here: the next route answers sooner than a retry with backoff.
 		res, att, err = h.send(ctx, rt.prov.ID, build, i+1 < len(routes))
+		if r.Context().Err() == nil { // a client that left says nothing of the provider
+			status := 0
+			if res != nil {
+				status = res.StatusCode
+			}
+			h.Latency.Outcome(rt.prov.ID, rt.model, status, err != nil, time.Now())
+		}
 		if i+1 == len(routes) || r.Context().Err() != nil || !fallsOver(res, err) {
 			break
 		}

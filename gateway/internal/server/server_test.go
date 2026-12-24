@@ -168,3 +168,20 @@ func TestAdmitTurnsAwayOverTheLimitPerSecond(t *testing.T) {
 		}
 	}
 }
+
+// An outside source's push goes to the admin listener only (ADR-0033).
+func TestAdminTakesSignals(t *testing.T) {
+	o := opts(http.NotFoundHandler(), &snapshot.Holder{})
+	got := 0
+	o.Signals = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got++; w.WriteHeader(http.StatusNoContent) })
+	w := httptest.NewRecorder()
+	Admin(o).ServeHTTP(w, httptest.NewRequest(http.MethodPut, "/v1/stratum/signals", strings.NewReader(`{}`)))
+	if w.Code != http.StatusNoContent || got != 1 {
+		t.Fatalf("admin: %d", w.Code)
+	}
+	w = httptest.NewRecorder()
+	Public(o).ServeHTTP(w, httptest.NewRequest(http.MethodPut, "/v1/stratum/signals", strings.NewReader(`{}`)))
+	if got != 1 {
+		t.Fatal("the public listener took a push")
+	}
+}

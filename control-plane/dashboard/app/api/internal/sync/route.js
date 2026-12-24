@@ -77,11 +77,10 @@ async function handleSync(request) {
     request.headers.get('x-stratum-resources')).catch(err =>
     console.error('[sync] heartbeat update failed:', err)
   )
-  // The replica's own provider signals, for Proveedores (migration 079).
-  const reported = request.headers.get('x-stratum-signals')
-  if (reported) {
-    recordReported(getDb(), instance, reported).catch(err => console.error('[sync] provider signals not recorded:', err))
-  }
+  // The replica's own provider signals, for Proveedores (migrations 079,
+  // 080): every sync, so one it no longer reports ends.
+  recordReported(getDb(), instance, request.headers.get('x-stratum-signals'))
+    .catch(err => console.error('[sync] provider signals not recorded:', err))
 
   return NextResponse.json(body)
 }

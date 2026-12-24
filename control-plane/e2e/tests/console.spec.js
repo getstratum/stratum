@@ -780,6 +780,59 @@ test('providers: a signal takes a configuration out of the routes until it ends,
   }
 })
 
+test('providers: an outside source takes a configuration out of the routes at once, without the console, and Proveedores shows it (ADR-0033)', async () => {
+  test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
+  const MOCK = env('STRATUM_E2E_MOCK_URL', 'http://127.0.0.1:8080')
+  const answer = (body) => fetch(`${MOCK}/signal-source/answer`, { method: 'PUT', body: JSON.stringify(body) })
+  const [provider, model] = MODEL.split(/\/(.*)/s)
+  const main = (await api('GET', '/api/internal/providers')).body.providers.find((p) => p.provider === provider && p.enabled && !p.routes_only)
+  const add = await api('POST', '/api/internal/providers', { provider, display_name: `${RUN} externa`, base_url: main.base_url, api_key: 'mock', add: true, routes_only: true })
+  expect(add.status).toBe(201)
+  created.providerIds.push(add.body.id)
+  const route = `${RUN}-externa`
+  expect((await api('POST', '/api/model-aliases', { name: route, targets: [{ provider, model, config: main.id }, { provider, model, config: add.body.id }] })).status).toBe(201)
+  const key = (await api('POST', '/api/agents', { name: `${RUN}-externa`, teamId: ((await api('GET', '/api/teams')).body ?? []).find((t) => t.name === TEAM).id })).body.apiKey
+  created.agentNames.push(`${RUN}-externa`)
+  const routedTo = async () => {
+    const res = await fetch(`${GATEWAY}/v1/chat/completions`, {
+      method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: `stratum/${route}`, max_tokens: 8, messages: [{ role: 'user', content: 'ping' }] }),
+      signal: AbortSignal.timeout(30_000),
+    })
+    await res.arrayBuffer()
+    return res.status
+  }
+  const lastConfig = async () => {
+    const rows = ((await api('GET', '/api/logs?limit=20')).body ?? []).filter((x) => x.agent_name === `${RUN}-externa` && x.status_code === 200)
+    return rows[0] ? `${rows[0].provider_config_id}|${(rows[0].labels ?? []).includes('routed_signal')}` : ''
+  }
+  try {
+    await eventually(routedTo, 200, SYNC_MS, 'the route answers')
+    await eventually(lastConfig, `${main.id}|false`, SYNC_MS, 'the first configuration answers')
+    // The source says the first is out: within a poll (1 s here), not a sync.
+    const out = { signals: [{ id: 'e2e-1', config: main.id, state: 'out', ttl_s: 600, reason: 'predicted SLA breach (e2e)' }] }
+    const set = await answer(out)
+    expect(set.status).toBe(204)
+    await eventually(async () => { await routedTo(); return lastConfig() }, `${add.body.id}|true`, 10_000, 'the outside source moves the route')
+    // The gateway polled with its token.
+    expect((await answer(out)).headers.get('x-last-authorization')).toBe('Bearer e2e-signals')
+    // Reported at the next sync, Proveedores shows it with the replica.
+    await eventually(async () => ((await api('GET', '/api/provider-signals')).body.signals ?? [])
+      .some((s) => s.source === 'external' && s.active && s.provider_config_id === main.id), true, SYNC_MS * 2, 'the console has it on record')
+    await page.goto('/providers')
+    await expect(page.getByTestId('provider-signal').filter({ hasText: 'predicted SLA breach (e2e)' }).first()).toContainText('fuente externa')
+    // The source clears it: back to the route's order.
+    await answer({ signals: [] })
+    await eventually(async () => { await routedTo(); return lastConfig() }, `${main.id}|false`, 10_000, 'the route goes back to its order')
+    // And the console's record ends it at the next sync that no longer has it.
+    await eventually(async () => ((await api('GET', '/api/provider-signals')).body.signals ?? [])
+      .some((s) => s.source === 'external' && s.active), false, SYNC_MS * 2, 'the record ends it')
+  } finally {
+    await answer({ signals: [] })
+    expect((await api('DELETE', `/api/model-aliases/${route}`)).status).toBe(200)
+  }
+})
+
 test('policies: a default model, which gateways mark and send model-less requests to (H-09)', async () => {
   test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
   const route = `${RUN}-chat`

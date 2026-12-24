@@ -28,6 +28,7 @@ type Options struct {
 	TaskOutcome    http.Handler // POST /v1/stratum/tasks/{task} (ADR-0019); optional
 	Incidents      http.Handler // POST /v1/stratum/incidents (ADR-0021); optional
 	MCP            http.Handler // /mcp/{server} (ADR-0016); optional
+	Signals        http.Handler // admin: PUT /v1/stratum/signals, an outside source's push (ADR-0033); optional
 	Health         *health.Health
 	Metrics        *metrics.Metrics
 	Log            *slog.Logger
@@ -81,6 +82,9 @@ func Admin(o Options) http.Handler {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 		o.Metrics.WriteTo(w, time.Now())
 	})
+	if o.Signals != nil {
+		mux.Handle("PUT /v1/stratum/signals", o.Signals)
+	}
 	return recoverer(o.Log, mux)
 }
 

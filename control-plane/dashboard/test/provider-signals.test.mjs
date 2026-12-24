@@ -151,6 +151,9 @@ test('a gateway reports its own signals: only what reads as one', () => {
     `s=lat-0a1b2c3d-1|pc_x|m|avoid|${until - 3600}|r`, `s=lat-0a1b2c3d-1|pc_x|m|avoid|${until + 3 * 3600}|r`, 'host=a b', '',
   ]) assert.deepEqual(parseReported(bad, now).signals, [], bad)
   assert.deepEqual(parseReported('x'.repeat(9000), now), { host: null, signals: [] })
+  // From an outside source (migration 080): out too, a day at most.
+  const ext = parseReported(`host=gw-1;s=ext-p1|pc_x||out|${until + 20 * 3600}|SLA at risk|external;s=ext-p2|pc_x||out|${until + 30 * 3600}|x|external;s=lat-0a1b2c3d-3|pc_x||out|${until}|x|latency`, now)
+  assert.deepEqual(ext.signals.map(x => [x.id, x.state, x.source]), [['ext-p1', 'out', 'external']])
 })
 
 test('signals by latency: kept as the record, never synced back; the organization turns them off', { skip }, async () => {
@@ -166,6 +169,10 @@ test('signals by latency: kept as the record, never synced back; the organizatio
   assert.deepEqual([rows[0].host, rows[0].instance_id, rows[0].model, rows[0].reason], ['gw-1', inst.id, 'gpt-4o', 'p95 9500 ms'])
   assert.equal(rows[0].until.getTime(), (until + 300) * 1000)
   assert.equal((await sql(`SELECT count(*)::int AS n FROM provider_signals WHERE org_id = $1`, [B.id]))[0].n, 0)
+  // An outside source's, kept per replica.
+  await recordReported(db, inst, `host=gw-1;s=lat-0a1b2c3d-1|${oa}|gpt-4o|avoid|${until + 300}|p95 9500 ms;s=ext-p1|${oa}||out|${until}|SLA at risk|external`)
+  const ext = await sql(`SELECT state, source, reason FROM provider_signals WHERE org_id = $1 AND source = 'external'`, [A.id])
+  assert.deepEqual(ext.map(r => [r.state, r.source, r.reason]), [['out', 'external', 'SLA at risk']])
 
   const list = await call('provider-signals', 'GET', { as: A.auditor })
   const own = list.body.signals.find(x => x.source === 'latency')
@@ -194,4 +201,12 @@ test('signals by latency: kept as the record, never synced back; the organizatio
   assert.equal((await call('provider-signals', 'GET', { as: A.auditor })).body.latency_signals, false)
   const audit = await sql(`SELECT details FROM audit_log WHERE org_id = $1 AND action = 'provider_signal.settings'`, [A.id])
   assert.deepEqual(audit.map(a => a.details.latencySignals), [false])
+
+  // A sync that no longer reports them ends them: their source cleared them.
+  await recordReported(db, inst, null)
+  const left = await sql(`SELECT source, ended_by FROM provider_signals WHERE org_id = $1 AND source <> 'manual' ORDER BY source`, [A.id])
+  assert.deepEqual(left.map(r => [r.source, r.ended_by]), [['external', 'gateway'], ['latency', 'gateway']])
+  // Seen again: in force again.
+  await recordReported(db, inst, `host=gw-1;s=ext-p1|${oa}||out|${until}|SLA at risk|external`)
+  assert.deepEqual((await sql(`SELECT ended_at FROM provider_signals WHERE org_id = $1 AND source = 'external'`, [A.id])).map(r => r.ended_at), [null])
 })

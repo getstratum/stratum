@@ -73,6 +73,9 @@ func main() {
 	// Claude on Google Cloud and the metadata server (claude.go).
 	mux.HandleFunc("POST /v1/projects/", cfg.claudeOnGoogle)
 	mux.HandleFunc("GET /computeMetadata/v1/instance/service-accounts/default/token", metadataToken)
+	// An outside source of provider signals (signals.go).
+	mux.HandleFunc("POST /signal-source", signalSource)
+	mux.HandleFunc("PUT /signal-source/answer", setSignalAnswer)
 
 	srv := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {

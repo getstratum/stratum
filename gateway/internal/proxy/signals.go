@@ -23,27 +23,30 @@ import (
 // A direct request to a provider is not affected: it has nowhere else to go.
 
 // signalLookup is the signal in force for a target at now: the
-// organization's (synced) or this gateway's by latency, unless the
-// organization turned that off; "out" over "avoid". nil when there is none
-// anywhere, so a request without signals looks at nothing.
-func (h *Handler) signalLookup(snap *snapshot.Snapshot, now time.Time) func(config, model string) (snapshot.Signal, bool) {
+// organization's (synced), this gateway's by latency unless the
+// organization turned that off, and the outside source's (external.go);
+// "out" over "avoid". nil when there is none anywhere, so a request
+// without signals looks at nothing.
+func (h *Handler) signalLookup(snap *snapshot.Snapshot, now time.Time) func(config, provider, model string) (snapshot.Signal, bool) {
 	own := h.Latency != nil && !snap.LatencySignalsOff() && h.Latency.Active(now)
-	if !snap.HasSignals() && !own {
+	ext := h.External.Active(now)
+	if !snap.HasSignals() && !own && !ext {
 		return nil
 	}
-	return func(config, model string) (snapshot.Signal, bool) {
-		a, okA := snap.SignalFor(config, model, now)
-		if !own {
-			return a, okA
+	return func(config, provider, model string) (snapshot.Signal, bool) {
+		best, found := snap.SignalFor(config, model, now)
+		pick := func(s snapshot.Signal, ok bool) {
+			if ok && (!found || s.State == snapshot.SignalOut && best.State != snapshot.SignalOut) {
+				best, found = s, true
+			}
 		}
-		b, okB := h.Latency.SignalFor(config, model, now)
-		switch {
-		case !okB:
-			return a, okA
-		case !okA, b.State == snapshot.SignalOut && a.State != snapshot.SignalOut:
-			return b, true
+		if own {
+			pick(h.Latency.SignalFor(config, model, now))
 		}
-		return a, true
+		if ext {
+			pick(h.External.SignalFor(config, provider, model, now))
+		}
+		return best, found
 	}
 }
 
@@ -51,14 +54,14 @@ func (h *Handler) signalLookup(snap *snapshot.Snapshot, now time.Time) func(conf
 // ongoing says whether the request continues a conversation; it is asked
 // only when a target is to avoid. moved reports a change of order; by
 // names the signals that made it, for the log.
-func applySignals(lookup func(config, model string) (snapshot.Signal, bool), routes []route, ongoing func() bool) (next []route, moved bool, by []string) {
+func applySignals(lookup func(config, provider, model string) (snapshot.Signal, bool), routes []route, ongoing func() bool) (next []route, moved bool, by []string) {
 	if lookup == nil {
 		return routes, false, nil
 	}
 	states := make([]string, len(routes))
 	any := false
 	for i, rt := range routes {
-		if sig, ok := lookup(rt.prov.ID, rt.model); ok {
+		if sig, ok := lookup(rt.prov.ID, rt.slug, rt.model); ok {
 			states[i] = sig.State
 			by = append(by, sig.ID)
 			any = true
