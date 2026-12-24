@@ -123,6 +123,15 @@ async function signOut() {
   await page.waitForURL('**/login?signed_out=1')
 }
 
+// Ends the session from outside the console. With the console open it
+// races the page: its next call gets a 401 and sends it to
+// /login?reason=session_expired, which aborts the test's own page.goto
+// (net::ERR_ABORTED, the SSO step's flake). So the page leaves first.
+async function dropSession() {
+  await page.goto('about:blank')
+  await page.request.delete('/api/session')
+}
+
 const dialog = (name) => page.getByRole('dialog', { name })
 const nav = () => page.getByRole('navigation')
 
@@ -157,7 +166,7 @@ async function api(method, path, data) {
 
 async function cleanup() {
   // Back to the owner, whatever the last step left signed in.
-  await page.request.delete('/api/session')
+  await dropSession()
   await signIn(OWNER.email, OWNER.password)
   for (const id of created.providerIds) await api('DELETE', `/api/internal/providers?id=${id}`)
   for (const id of created.gatewayIds) await api('DELETE', `/api/internal/instances?id=${id}`)
@@ -1299,7 +1308,7 @@ const ssoUser = { email: `${RUN}-sso@acme.com`, password: `${RUN}-sso-password` 
 
 /** Signs in with SSO from a fresh page: the mock provider signs in whoever is named. */
 async function ssoSignIn(email) {
-  await page.request.delete('/api/session')
+  await dropSession()
   await page.goto('/login')
   await page.locator('input[type=email]').fill(email)
   await page.getByRole('button', { name: 'Entrar con SSO' }).click()
@@ -1341,7 +1350,7 @@ test('sso: the owner sets up the provider; people of its domain sign in with it,
 test('sso: required for the domain, the password stops working except for Owners; removed, it works again', async () => {
   test.skip(!IDP, 'no STRATUM_E2E_IDP_URL (a mock identity provider)')
   expect((await api('PUT', '/api/sso', { kind: 'oidc', issuer: IDP, clientId: 'stratum-e2e', domains: ['acme.com'], enforce: true })).status).toBe(200)
-  await page.request.delete('/api/session')
+  await dropSession()
   const refused = await page.request.post('/api/session', { data: { email: ssoUser.email, password: ssoUser.password } })
   expect(refused.status()).toBe(401)
   expect((await refused.json()).error).toBe('sso_required')
@@ -1353,10 +1362,10 @@ test('sso: required for the domain, the password stops working except for Owners
   await page.goto('/sso')
   await expect(page.getByTestId('sso-state')).toContainText('la contraseña ya no sirve')
   expect((await api('DELETE', '/api/sso')).status).toBe(200)
-  await page.request.delete('/api/session')
+  await dropSession()
   const back = await page.request.post('/api/session', { data: { email: ssoUser.email, password: ssoUser.password } })
   expect(back.status()).toBe(200)
-  await page.request.delete('/api/session')
+  await dropSession()
   await signIn(OWNER.email, OWNER.password)
 })
 
