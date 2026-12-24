@@ -13,6 +13,19 @@ Back up the database before you upgrade.
 
 ## From 1.3 to 1.4
 
+- **Fallback to the same model at another provider** (migration 081,
+  ADR-0034): with *Respaldo en otro proveedor con el mismo modelo* on in a
+  policy, a request that names a model directly, such as
+  `anthropic/claude-opus-5-5`, goes on to the same model and version at
+  another provider the organization configured and the policy allows
+  (`vertex/claude-opus-5-5`, say) when its provider fails before anything
+  reached the client. Which models are the same comes from the catalog's
+  new `same_model` (Claude at Anthropic, on Vertex AI and Anthropic
+  managed on Google Cloud). Such requests carry `routed_fallback` and
+  `X-Stratum-Routed-To`; `stratum_same_model_fallbacks_total` counts them.
+  Off by default; gateways before 1.4 ignore it.
+  ([ADR-0034](adr/0034-same-model-fallback.md))
+
 - **Provider signals** (migration 078, ADR-0033): Proveedores → *Señal*
   puts a configuration, or one of its models, at the end of the routes or
   out of them, until a time and with a reason, for an incident or a

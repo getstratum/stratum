@@ -123,6 +123,9 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
         -- ignore it.
         COALESCE(p.require_zdr, false)                   AS require_zdr,
         COALESCE(p.require_no_training, false)           AS require_no_training,
+        -- The same model at another provider (migration 081, ADR-0034);
+        -- gateways before 1.4 ignore it.
+        COALESCE(p.fallback_same_model, false)           AS fallback_same_model,
         p.allowed_providers,
         (p.id IS NULL OR COALESCE(p.revoked, false))     AS revoked
       FROM teams t
@@ -247,7 +250,8 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
       SELECT m.provider, m.model_id AS id, m.display_name AS name,
              s.kind AS own_kind, m.kind AS catalog_kind, NULL AS listed_kind,
              s.vision AS own_vision, s.tools AS own_tools, m.vision AS catalog_vision, m.tools AS catalog_tools,
-             NULL::boolean AS listed_vision, NULL::boolean AS listed_tools
+             NULL::boolean AS listed_vision, NULL::boolean AS listed_tools,
+             m.same_model, m.aliases
         FROM ai_models m
         LEFT JOIN org_model_settings s
           ON s.org_id = $1 AND s.provider = m.provider AND s.model_id = m.model_id
@@ -259,7 +263,7 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
                         AND (pc.gateway_groups IS NULL OR $2::uuid = ANY(pc.gateway_groups)))
       UNION ALL
       SELECT pm.provider, pm.model_id, NULL, s.kind, NULL, pm.kind,
-             s.vision, s.tools, NULL, NULL, pm.vision, pm.tools
+             s.vision, s.tools, NULL, NULL, pm.vision, pm.tools, NULL, NULL
         FROM provider_models pm
         LEFT JOIN org_model_settings s
           ON s.org_id = pm.org_id AND s.provider = pm.provider AND s.model_id = pm.model_id
@@ -323,11 +327,12 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
   const out = {
     current_version:      num(version),
     next_sync_in_seconds: syncIntervalS,
-    policies: policies.map(p => (inTeams(p.team_id) ? p : revokedPolicy(p.team_id, p.version))).map(({ pii_type_actions: piiTypeActions, require_zdr: requireZdr, require_no_training: requireNoTraining, ...p }) => ({
+    policies: policies.map(p => (inTeams(p.team_id) ? p : revokedPolicy(p.team_id, p.version))).map(({ pii_type_actions: piiTypeActions, require_zdr: requireZdr, require_no_training: requireNoTraining, fallback_same_model: fallbackSameModel, ...p }) => ({
       ...p,
       ...(piiTypeActions && Object.keys(piiTypeActions).length ? { pii_type_actions: piiTypeActions } : {}),
       ...(requireZdr ? { require_zdr: true } : {}),
       ...(requireNoTraining ? { require_no_training: true } : {}),
+      ...(fallbackSameModel ? { fallback_same_model: true } : {}),
       version:             num(p.version),
       monthly_token_quota: num(p.monthly_token_quota),
       monthly_budget_usd:  num(p.monthly_budget_usd),
@@ -374,7 +379,12 @@ export async function buildSyncResponse(client, { orgId, sinceVersion, syncInter
         own: { vision: m.own_vision, tools: m.own_tools }, catalog: { vision: m.catalog_vision, tools: m.catalog_tools },
         listed: { vision: m.listed_vision, tools: m.listed_tools }, id: m.id, kind,
       }))
-      return { provider: m.provider, id: m.id, ...(m.name ? { name: m.name } : {}), kind, ...(caps.length ? { capabilities: caps } : {}) }
+      return {
+        provider: m.provider, id: m.id, ...(m.name ? { name: m.name } : {}), kind, ...(caps.length ? { capabilities: caps } : {}),
+        // The catalog's key for the same model and version at several
+        // providers (ADR-0034), with the names a request may use for it.
+        ...(m.same_model ? { same_model: m.same_model, ...(m.aliases?.length ? { aliases: m.aliases } : {}) } : {}),
+      }
     }),
     model_aliases: aliases.map(a => ({
       name: a.name,

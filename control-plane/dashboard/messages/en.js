@@ -2393,4 +2393,7 @@ export default {
   "Señal automática por latencia": "Automatic signal by latency",
   "Cada gateway pone al final de sus rutas, por 10 minutos, un modelo que en los últimos 5 minutos tarda más del doble que en la hora anterior, y al menos 3 segundos más.": "Each gateway puts at the end of its routes, for 10 minutes, a model that in the last 5 minutes takes more than twice as long as in the hour before, and at least 3 seconds more.",
   "fuente externa, gateway {host}": "outside source, gateway {host}",
+  "Respaldo en otro proveedor con el mismo modelo": "Fallback to the same model at another provider",
+  "Si un proveedor falla antes de responder, el pedido va al mismo modelo y versión en otro proveedor configurado que esta política permite, según el catálogo (por ejemplo, Claude en Anthropic y en Google Cloud). Gateways 1.4 o posterior.": "If a provider fails before answering, the request goes to the same model and version at another configured provider this policy allows, as the catalog says (Claude at Anthropic and on Google Cloud, for example). Gateways 1.4 or later.",
+  "Con respaldo en otro proveedor con el mismo modelo": "With fallback to the same model at another provider",
 }

@@ -15,6 +15,7 @@ const FIELDS = tr({
   allowed_providers: M('Proveedores'),
   require_zdr: M('Solo proveedores sin retención de datos (ZDR)'),
   require_no_training: M('Solo proveedores sin entrenamiento'),
+  fallback_same_model: M('Respaldo en otro proveedor con el mismo modelo'),
   default_model: M('Modelo predeterminado'),
   max_tokens_per_request: M('Máx. tokens por pedido'),
   monthly_token_quota: M('Cuota mensual de tokens'),

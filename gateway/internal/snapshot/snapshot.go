@@ -69,6 +69,9 @@ type Policy struct {
 	// so; see policy.CheckDataTerms.
 	RequireZDR        bool
 	RequireNoTraining bool
+	// FallbackSameModel: a direct request goes on to the same model at
+	// another provider when its own fails before the first byte (ADR-0034).
+	FallbackSameModel bool
 	Revoked           bool
 }
 
@@ -122,11 +125,13 @@ type Snapshot struct {
 
 	keysByHash      map[string]Key
 	policiesByTeam  map[string]Policy
-	providersBySlug map[string][]Provider // the configs that serve requests to the provider by name
-	providersByID   map[string]Provider   // every enabled config, route-only ones too
-	people          map[string]string     // person id → team id; active people only
-	emails          map[string]string     // person id → email, for Google service accounts (ADR-0026)
-	models          []WireModel           // the organization's, sorted by provider and id
+	providersBySlug map[string][]Provider    // the configs that serve requests to the provider by name
+	providersByID   map[string]Provider      // every enabled config, route-only ones too
+	people          map[string]string        // person id → team id; active people only
+	emails          map[string]string        // person id → email, for Google service accounts (ADR-0026)
+	models          []WireModel              // the organization's, sorted by provider and id
+	sameKey         map[string]string        // "provider/model or alias" → the catalog's same_model (ADR-0034)
+	sameModels      map[string][]AliasTarget // same_model → its models, one per provider, by provider
 	aliases         map[string][]AliasTarget
 	signals         map[string][]Signal // by provider config (ADR-0033)
 	latencyOff      bool                // the organization turned off the signal by latency
@@ -261,6 +266,7 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 		return strings.Compare(a.Provider+"/"+a.ID, b.Provider+"/"+b.ID)
 	})
 	s.models = slices.CompactFunc(s.models, func(a, b WireModel) bool { return a.Provider == b.Provider && a.ID == b.ID })
+	s.indexSameModels()
 
 	s.mcp = make(map[string]MCPServer, len(st.MCP))
 	for _, m := range st.MCP {
@@ -378,6 +384,7 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 			DLPAction:          normalizeAction(p.DLPAction),
 			RequireZDR:         p.RequireZDR,
 			RequireNoTraining:  p.RequireNoTraining,
+			FallbackSameModel:  p.FallbackSameModel,
 			Revoked:            p.Revoked,
 		}
 		if p.MonthlyTokenQuota != nil {
@@ -453,6 +460,58 @@ func (s *Snapshot) Person(id string) (teamID string, ok bool) {
 func (s *Snapshot) PersonEmail(id string) (string, bool) {
 	e, ok := s.emails[id]
 	return e, ok
+}
+
+// indexSameModels groups the models the catalog says are the same model
+// and version (same_model), keeping groups of two providers or more: one
+// model per provider, the first by id.
+func (s *Snapshot) indexSameModels() {
+	groups := map[string][]AliasTarget{}
+	names := map[string][]string{}
+	for _, m := range s.models {
+		key := strings.TrimSpace(m.SameModel)
+		if key == "" || slices.ContainsFunc(groups[key], func(t AliasTarget) bool { return t.Provider == m.Provider }) {
+			continue
+		}
+		groups[key] = append(groups[key], AliasTarget{Provider: m.Provider, Model: m.ID})
+		for _, n := range append([]string{m.ID}, m.Aliases...) {
+			if n = strings.TrimSpace(n); n != "" {
+				names[key] = append(names[key], m.Provider+"/"+n)
+			}
+		}
+	}
+	for key, g := range groups {
+		if len(g) < 2 {
+			continue
+		}
+		if s.sameModels == nil {
+			s.sameModels, s.sameKey = map[string][]AliasTarget{}, map[string]string{}
+		}
+		slices.SortFunc(g, func(a, b AliasTarget) int { return strings.Compare(a.Provider, b.Provider) })
+		s.sameModels[key] = g
+		for _, n := range names[key] {
+			if _, taken := s.sameKey[n]; !taken {
+				s.sameKey[n] = key
+			}
+		}
+	}
+}
+
+// SameModel returns the same model and version at the organization's other
+// providers (ADR-0034), by the catalog's same_model, for a model the
+// request names by its id or an alias. Nil when the catalog gives none.
+func (s *Snapshot) SameModel(provider, model string) []AliasTarget {
+	key, ok := s.sameKey[strings.ToLower(provider)+"/"+model]
+	if !ok {
+		return nil
+	}
+	var out []AliasTarget
+	for _, t := range s.sameModels[key] {
+		if t.Provider != strings.ToLower(provider) {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // Models returns the models the organization can use, sorted. Nil when the

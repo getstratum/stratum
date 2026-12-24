@@ -94,6 +94,11 @@ export function parseFeed(feed) {
     }
     if (m.retired !== undefined && typeof m.retired !== 'boolean') throw new FeedError(`${at}: retired must be true or false`)
     if (m.kind !== undefined && m.kind !== null && !isKind(m.kind)) throw new FeedError(`${at}: kind must be one of ${KINDS.join(', ')}`)
+    // The same model and version at several providers (ADR-0034): a key
+    // the Catalogador gives each, never a "similar" model.
+    if (m.same_model !== undefined && m.same_model !== null && (typeof m.same_model !== 'string' || !MODEL_RE.test(m.same_model))) {
+      throw new FeedError(`${at}: same_model must be a model ID or null`)
+    }
     for (const c of ['vision', 'tools']) {
       if (m[c] !== undefined && m[c] !== null && typeof m[c] !== 'boolean') throw new FeedError(`${at}: ${c} must be true, false or null`)
     }
@@ -109,6 +114,7 @@ export function parseFeed(feed) {
       kind: m.kind ?? null,
       vision: m.vision ?? null,
       tools: m.tools ?? null,
+      sameModel: m.same_model ?? null,
       perImage: unitPrice(m.per_image, 'per_image', at),
       perAudioMinute: unitPrice(m.per_audio_minute, 'per_audio_minute', at),
       cacheWrite: cachePrice(m.cache_write_per_mtok, 'cache_write_per_mtok', at),
@@ -143,14 +149,14 @@ export async function applyFeed(db, parsed, { source }) {
                                   cost_per_1k_input_tokens, cost_per_1k_output_tokens,
                                   deprecated_on, is_active, kind, vision, tools, cost_per_image, cost_per_audio_minute,
                                   cost_per_1k_cache_write_tokens, cost_per_1k_cache_read_tokens,
-                                  source, updated_at)
+                                  same_model, source, updated_at)
       SELECT f.provider, f.id, f.name, ARRAY(SELECT jsonb_array_elements_text(f.aliases)),
              f.input / 1000.0, f.output / 1000.0, f.deprecated_on::date, f.active, f.kind, f.vision, f.tools,
-             f.per_image, f.per_audio_minute, f.cache_write / 1000.0, f.cache_read / 1000.0, 'feed', now()
+             f.per_image, f.per_audio_minute, f.cache_write / 1000.0, f.cache_read / 1000.0, f.same_model, 'feed', now()
         FROM unnest($1::text[], $2::text[], $3::text[], $4::jsonb[], $5::numeric[], $6::numeric[], $7::text[], $8::boolean[], $9::text[],
-                    $10::boolean[], $11::boolean[], $12::numeric[], $13::numeric[], $14::numeric[], $15::numeric[])
+                    $10::boolean[], $11::boolean[], $12::numeric[], $13::numeric[], $14::numeric[], $15::numeric[], $16::text[])
              AS f(provider, id, name, aliases, input, output, deprecated_on, active, kind, vision, tools, per_image, per_audio_minute,
-                  cache_write, cache_read)
+                  cache_write, cache_read, same_model)
       ON CONFLICT (provider, model_id) DO UPDATE
          SET display_name = EXCLUDED.display_name, aliases = EXCLUDED.aliases,
              cost_per_1k_input_tokens = EXCLUDED.cost_per_1k_input_tokens,
@@ -160,18 +166,19 @@ export async function applyFeed(db, parsed, { source }) {
              cost_per_image = EXCLUDED.cost_per_image, cost_per_audio_minute = EXCLUDED.cost_per_audio_minute,
              cost_per_1k_cache_write_tokens = EXCLUDED.cost_per_1k_cache_write_tokens,
              cost_per_1k_cache_read_tokens = EXCLUDED.cost_per_1k_cache_read_tokens,
+             same_model = EXCLUDED.same_model,
              source = 'feed', updated_at = now()
        WHERE (a.display_name, a.aliases, a.cost_per_1k_input_tokens, a.cost_per_1k_output_tokens,
               a.deprecated_on, a.is_active, a.kind, a.vision, a.tools, a.cost_per_image, a.cost_per_audio_minute,
-              a.cost_per_1k_cache_write_tokens, a.cost_per_1k_cache_read_tokens)
+              a.cost_per_1k_cache_write_tokens, a.cost_per_1k_cache_read_tokens, a.same_model)
              IS DISTINCT FROM
              (EXCLUDED.display_name, EXCLUDED.aliases, EXCLUDED.cost_per_1k_input_tokens,
               EXCLUDED.cost_per_1k_output_tokens, EXCLUDED.deprecated_on, EXCLUDED.is_active, EXCLUDED.kind,
               EXCLUDED.vision, EXCLUDED.tools, EXCLUDED.cost_per_image, EXCLUDED.cost_per_audio_minute,
-              EXCLUDED.cost_per_1k_cache_write_tokens, EXCLUDED.cost_per_1k_cache_read_tokens)`,
+              EXCLUDED.cost_per_1k_cache_write_tokens, EXCLUDED.cost_per_1k_cache_read_tokens, EXCLUDED.same_model)`,
       [col('provider'), col('id'), col('name'), parsed.models.map(m => JSON.stringify(m.aliases)),
        col('input'), col('output'), col('deprecatedOn'), col('active'), col('kind'), col('vision'), col('tools'),
-       col('perImage'), col('perAudioMinute'), col('cacheWrite'), col('cacheRead')])
+       col('perImage'), col('perAudioMinute'), col('cacheWrite'), col('cacheRead'), col('sameModel')])
     await client.query(`
       UPDATE model_catalog_state
          SET source = $1, feed_updated = $2, models = $3, changed = $4,
