@@ -112,6 +112,7 @@ test('feed: anything malformed rejects the whole feed', () => {
     [feed([model('a', { deprecated_on: '18/10/2026' })]), 'deprecation date'],
     [feed([model('a', { retired: 'yes' })]), 'retired flag'],
     [feed([model('a', { cache_read_per_mtok: -0.1 })]), 'negative cache price'],
+    [feed([model('a', { same_model: 'has space' })]), 'same_model'],
   ]
   for (const [f, why] of bad) assert.throws(() => parseFeed(f), /./, why)
 })
@@ -272,4 +273,41 @@ test('models: kinds, from the catalog, the provider, the ID or the organization;
 
   await call('models', 'PATCH', { as: A.owner, body: { provider: P, model_id: 'k-chat', kind: null } })
   assert.deepEqual((await kinds())['k-chat'], ['chat', null, 'chat'], 'back to what the catalog says')
+})
+
+test('models: the same model at several providers (same_model, ADR-0034) reaches gateways, and a policy falls back to it', { skip }, async () => {
+  const P2 = `${P}-b`
+  // The repository's catalog: Claude at Anthropic, Vertex AI and Anthropic managed share keys.
+  const repo = parseFeed(JSON.parse(readFileSync(new URL('../../../catalog/models.json', import.meta.url), 'utf8')))
+  const opus = repo.models.filter(m => m.sameModel === 'claude-opus-5-5').map(m => m.provider).sort()
+  assert.deepEqual(opus, ['anthropic', 'anthropic-gcp', 'vertex'])
+
+  await applyFeed(db, parseFeed(feed([model('same-1', { same_model: 'same-1', aliases: ['same'] }), { ...model('same-1@x', { same_model: 'same-1' }), provider: P2 }])), { source: 'test' })
+  assert.deepEqual((await sql('SELECT provider, same_model FROM ai_models WHERE model_id LIKE $1 ORDER BY 1', ['same-1%'])).map(r => [r.provider, r.same_model]),
+    [[P, 'same-1'], [P2, 'same-1']])
+  for (const prov of [P, P2]) {
+    await sql(`INSERT INTO provider_configs (id, org_id, provider, display_name, api_key_encrypted, enabled)
+               VALUES ($1, $2, $3, 'S', 'iv:ct', true)`, [`pc_${randomUUID()}`, A.id, prov])
+  }
+
+  // A policy turns it on; anything but true or false is refused.
+  assert.equal((await call('policies', 'POST', { as: A.owner, body: { name: 'fb-bad', fallbackSameModel: 'yes' } })).status, 400)
+  const made = await call('policies', 'POST', { as: A.owner, body: { name: 'fb', allowAllModels: true, fallbackSameModel: true } })
+  assert.deepEqual([made.status, made.body.fallback_same_model], [201, true])
+  await sql(`INSERT INTO teams (org_id, name, policy_id) VALUES ($1, 'Respaldo', $2)`, [A.id, made.body.id])
+
+  const out = await sync(A.id)
+  const sent = out.models.filter(m => m.id.startsWith('same-1')).map(m => [m.provider, m.id, m.same_model, m.aliases ?? null])
+  assert.deepEqual(sent, [[P, 'same-1', 'same-1', ['same']], [P2, 'same-1@x', 'same-1', null]])
+  assert.ok(out.models.filter(m => m.provider === P && !m.same_model).every(m => m.aliases === undefined), 'aliases only with same_model')
+  const pol = out.policies.find(p => p.id === made.body.id)
+  assert.equal(pol.fallback_same_model, true)
+  assert.ok(out.policies.filter(p => p.id !== made.body.id).every(p => p.fallback_same_model === undefined), 'only when on')
+
+  const { PATCH } = await import('../app/api/policies/[id]/route.js')
+  const res = await PATCH(new NextRequest(`http://console.test/api/policies/${made.body.id}`, {
+    method: 'PATCH', headers: { cookie: `stratum_session=${A.owner}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ fallbackSameModel: false }),
+  }), { params: Promise.resolve({ id: made.body.id }) })
+  assert.equal((await res.json()).fallback_same_model, false)
 })

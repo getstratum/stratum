@@ -81,6 +81,9 @@ type Metrics struct {
 
 	// Model aliases (ADR-0015): requests sent on to an alias's next model.
 	AliasFallbacks atomic.Int64
+	// The same model at another provider (ADR-0034): direct requests sent
+	// on to it after their provider failed.
+	SameModelFallbacks atomic.Int64
 
 	// External guardrails (ADR-0024): what they were asked, what they
 	// flagged, and the times they did not answer.
@@ -217,6 +220,7 @@ func (m *Metrics) WriteTo(w io.Writer, now time.Time) {
 	counter(&b, "stratum_guardrail_flagged_total", "Times an external guardrail flagged a request or an answer.", m.GuardrailFlagged.Load())
 	counter(&b, "stratum_guardrail_errors_total", "Times an external guardrail did not answer in time or answered wrong.", m.GuardrailErrors.Load())
 	counter(&b, "stratum_alias_fallbacks_total", "Requests sent on to a model alias's next model after the one before failed (ADR-0015).", m.AliasFallbacks.Load())
+	counter(&b, "stratum_same_model_fallbacks_total", "Direct requests sent on to the same model at another provider after theirs failed (ADR-0034).", m.SameModelFallbacks.Load())
 
 	if t := m.Traces; t != nil {
 		counter(&b, "stratum_trace_spans_exported_total", "Spans the OpenTelemetry collector took.", t.Exported.Load())

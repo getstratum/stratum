@@ -6867,6 +6867,13 @@
             ],
             "description": "Only providers the organization marked as not training on its data. Gateways from 1.4 refuse any other with 403 provider_may_train."
           },
+          "fallback_same_model": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "When a provider fails before anything reached the client, a direct request goes on to the same model and version at another configured provider the policy allows, from the catalog's same_model (ADR-0034). Gateways from 1.4."
+          },
           "max_tokens_per_request": {
             "type": [
               "integer",
@@ -7107,6 +7114,10 @@
           "require_no_training": {
             "type": "boolean",
             "description": "Only providers the organization marked as not training on its data. Gateways from 1.4 refuse any other with 403 provider_may_train."
+          },
+          "fallback_same_model": {
+            "type": "boolean",
+            "description": "When a provider fails before anything reached the client, a direct request goes on to the same model and version at another configured provider the policy allows, from the catalog's same_model (ADR-0034). Gateways from 1.4."
           },
           "max_tokens_per_request": {
             "type": [

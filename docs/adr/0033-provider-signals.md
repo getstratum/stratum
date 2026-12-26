@@ -25,7 +25,8 @@ that predicts a provider will break its SLA.
    entrenamiento» included. It never adds a provider. With every target
    out, the route keeps its own order: a signal never leaves a route
    without service. A request to a provider by name is not affected; it
-   has nowhere else to go.
+   has nowhere else to go, unless its policy falls back to the same model
+   at another provider (ADR-0034).
 3. **Conversations keep their place.** `avoid` applies to new
    conversations. A request that already carries an answer of the model (an
    assistant turn, or Responses' `previous_response_id`) stays on its

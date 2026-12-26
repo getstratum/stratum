@@ -24,6 +24,7 @@ may use, and how many tokens per month.
 |---|---|---|
 | Allowed providers and models | Policy | yes, on every request |
 | What providers must promise (*Qué deben prometer los proveedores*) | Policy | from 1.4, on every request: with *Solo proveedores sin retención de datos (ZDR)* or *Solo proveedores sin entrenamiento*, a provider not marked so in Proveedores is refused (403 `provider_not_zdr` or `provider_may_train`), a route skips it, and `GET /v1/models` leaves its models out |
+| Fallback (*Respaldo en otro proveedor con el mismo modelo*) | Policy | from 1.4: when a provider fails before anything reached the client, a request that names a model directly goes on to the same model and version at another configured provider this policy allows, as the catalog says ([ADR-0034](../adr/0034-same-model-fallback.md)) |
 | Monthly token quota | Policy, per team | yes: past 100 % the team's requests are refused until the next month (`quota_exceeded`, 429; ADR-0004). Empty (null, or 0): no quota |
 | Monthly budget (US$) | Policy, or the team's own | when the policy says so (*Cortar los pedidos al llegar al presupuesto*): past 100 % the team's requests are refused until the next month (`budget_exceeded`, 429). Otherwise a reference the console compares spending against |
 | Max tokens per request | Policy | yes: a request that asks for more output tokens is lowered to the limit, and one that asks for none gets it (`X-Stratum-Max-Tokens` in the response says so). Empty: no limit |

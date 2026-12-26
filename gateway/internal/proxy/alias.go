@@ -299,3 +299,35 @@ func completionsPath(p string) bool {
 	p = strings.TrimSuffix(p, "/")
 	return strings.HasSuffix(p, "chat/completions") || strings.HasSuffix(p, "/completions") || p == "completions" || p == "v1/completions"
 }
+
+// sameModelRoutes: the same model and version as provider/model at the
+// organization's other providers, by the catalog's same_model (ADR-0034),
+// that the request may go to: the policy allows the model and the
+// provider's terms (ZDR, no training), the provider takes the request's
+// API format and has a base URL. One per provider, by provider, at most
+// MaxAliasTargets-1 so the request is never tried on more than a route's.
+func sameModelRoutes(snap *snapshot.Snapshot, pol snapshot.Policy, slug, model, upstreamPath string, anthropicFormat bool) []route {
+	var out []route
+	for _, t := range snap.SameModel(slug, model) {
+		if len(out)+1 >= snapshot.MaxAliasTargets {
+			break
+		}
+		kind := provider.KindOf(t.Provider)
+		if anthropicFormat && kind != provider.KindAnthropic || !anthropicFormat && provider.MessagesOnly(t.Provider) {
+			continue
+		}
+		if policy.Check(pol, true, t.Provider, t.Model) != nil {
+			continue
+		}
+		prov, ok := snap.Provider(t.Provider)
+		if !ok || policy.CheckDataTerms(pol, prov) != nil {
+			continue
+		}
+		base, ok := provider.BaseURL(prov)
+		if !ok {
+			continue
+		}
+		out = append(out, route{slug: t.Provider, model: t.Model, prov: prov, base: base, kind: wireKind(t.Provider, upstreamPath), path: upstreamPath})
+	}
+	return out
+}

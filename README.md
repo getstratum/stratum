@@ -248,7 +248,11 @@ reached the client; never after a timeout or a connection that broke once
 the request was sent, since the provider may have run it. The response says
 which model answered in `X-Stratum-Routed-To`, the usage record is that
 model's, and a request that went past the first carries the label
-`routed_fallback` (`stratum_alias_fallbacks_total` counts them). Changing
+`routed_fallback` (`stratum_alias_fallbacks_total` counts them). A policy
+can do the same for requests that name a model directly: with *Respaldo en
+otro proveedor con el mismo modelo*, the same model and version at another
+provider, as the catalog's `same_model` says, waits behind it
+([ADR-0034](docs/adr/0034-same-model-fallback.md)). Changing
 the models of a route changes them for every application at the next sync.
 A route's model can name one configuration of its provider, so a route
 can go from one Azure OpenAI region or OpenAI account to another; a

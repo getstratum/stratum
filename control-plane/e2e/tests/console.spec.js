@@ -992,6 +992,23 @@ test('policies: only providers that keep no data; refused until the provider is 
   }
 })
 
+test('policies: fallback to the same model at another provider, turned on in the policy dialog (ADR-0034)', async () => {
+  const team = ((await api('GET', '/api/teams')).body ?? []).find((t) => t.name === TEAM)
+  try {
+    await page.goto('/policy')
+    const card = page.locator('div.bg-card').filter({ has: page.getByText(team.policy_name, { exact: true }) }).first()
+    await expect(card.getByTestId('policy-fallback-summary')).toHaveCount(0)
+    await card.getByRole('button', { name: 'Editar' }).click()
+    const d = dialog('Editar política')
+    await d.getByTestId('policy-fallback').check()
+    await d.getByRole('button', { name: 'Guardar cambios' }).click()
+    await expect(card.getByTestId('policy-fallback-summary')).toContainText('Con respaldo en otro proveedor con el mismo modelo')
+    expect(((await api('GET', '/api/policies')).body ?? []).find((p) => p.id === team.policy_id).fallback_same_model).toBe(true)
+  } finally {
+    expect((await api('PATCH', `/api/policies/${team.policy_id}`, { fallbackSameModel: false })).status).toBe(200)
+  }
+})
+
 test('gateways: what the gateway itself adds, in Server-Timing, Requests and Gateways (migration 075)', async () => {
   test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
   const team = ((await api('GET', '/api/teams')).body ?? []).find((t) => t.name === TEAM)

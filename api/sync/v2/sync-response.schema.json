@@ -185,6 +185,7 @@
         },
         "require_zdr": { "type": "boolean", "description": "Only providers the organization marked as keeping no data (zero data retention; migration 074). Gateways from 1.4 refuse any other with 403 provider_not_zdr, and a route skips it. Absent: any provider. Gateways before 1.4 ignore it." },
         "require_no_training": { "type": "boolean", "description": "Only providers the organization marked as not training on its data (migration 074). Gateways from 1.4 refuse any other with 403 provider_may_train. Absent: any provider. Gateways before 1.4 ignore it." },
+        "fallback_same_model": { "type": "boolean", "description": "When a provider fails before anything reached the client, a direct request goes on to the same model and version at another provider (models[].same_model) the policy allows, in the request's API format (migration 081, ADR-0034). Absent: no fallback. Gateways before 1.4 ignore it." },
         "revoked": { "type": "boolean", "description": "True disables the whole team." }
       }
     },
@@ -225,7 +226,9 @@
           "items": { "type": "string", "enum": ["tools", "vision"] },
           "uniqueItems": true,
           "description": "What a chat model can do besides text: call tools, read images. Left out when neither. Gateways pass it on in GET /v1/models. Control planes before 0.8 do not send it."
-        }
+        },
+        "same_model": { "type": "string", "minLength": 1, "description": "The catalog's key for one model and version that several providers serve (ADR-0034): models that share it are the same weights. Absent when the catalog gives none. Control planes before 1.4 do not send it." },
+        "aliases": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Other names a request may use for the model, sent with same_model." }
       }
     },
     "mcpServer": {

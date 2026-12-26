@@ -25,7 +25,9 @@ does not list (most of the 75 catalog providers added in 0.2.0 have none).
    and per model its provider, ID, name, aliases, list prices per million
    tokens, a retirement date, a retired flag and, from 0.6, its kind (left
    out for chat models); from 1.0, optionally the prompt cache's prices per
-   million tokens (`cache_write_per_mtok`, `cache_read_per_mtok`). From 1.0
+   million tokens (`cache_write_per_mtok`, `cache_read_per_mtok`); from 1.4,
+   optionally `same_model`, the key shared by the same model and version at
+   several providers (ADR-0034). From 1.0
    it is kept by the Catalogador of stratum-ops, with a check of seconds
    for a change to the catalog alone (`.github/workflows/catalog.yml`).
    `STRATUM_MODEL_CATALOG_URL` points elsewhere (https) or turns it off;

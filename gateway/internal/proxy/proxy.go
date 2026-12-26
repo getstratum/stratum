@@ -165,6 +165,7 @@ type record struct {
 	alias      string         // the model alias the request named (ADR-0015)
 	provConfig string         // the provider config it went to (migration 077)
 	fallbacks  int            // how many of the alias's models failed before the one that answered
+	sameModel  bool           // a direct request with the same model at other providers behind (ADR-0034)
 
 	// For the trace (ADR-0013).
 	span, parent     trace.SpanContext
@@ -429,6 +430,26 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		routes = []route{{slug: slug, model: model, prov: prov, base: base, kind: wireKind(slug, upstreamPath), path: upstreamPath}}
+
+		// ── The same model at another provider (ADR-0034) ───────────────
+		// With the policy's fallback on, the catalog's same model and
+		// version at the organization's other providers wait behind, as a
+		// route's next targets do. Not for /proxy/{provider}/..., which
+		// names its provider and speaks its API, nor for Azure's
+		// deployments or forms.
+		if polFound && pol.FallbackSameModel && !explicit && rec.form == nil && provider.KindOf(slug) != provider.KindAzure {
+			if more := sameModelRoutes(snap, pol, slug, model, upstreamPath, anthropicFormat); len(more) > 0 {
+				routes = append(routes, more...)
+				rec.sameModel = true
+				// Provider signals reorder them as they do a route's.
+				var moved bool
+				var by []string
+				if routes, moved, by = applySignals(h.signalLookup(snap, time.Now()), routes, func() bool { return ongoingConversation(body) }); moved {
+					rec.labels = mergeLabels(rec.labels, []string{"routed_signal"})
+					h.Log.Info("request moved to the same model at another provider by provider signals", "signals", by, "first", routes[0].slug+"/"+routes[0].model)
+				}
+			}
+		}
 	}
 	first := &routes[0]
 	rec.provider, rec.model, rec.providerOK = first.slug, first.model, true
@@ -589,13 +610,19 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			res.Body.Close()
 		}
 		rec.fallbacks++
-		h.Metrics.AliasFallbacks.Add(1)
+		msg := "alias falling back"
+		if rec.alias != "" {
+			h.Metrics.AliasFallbacks.Add(1)
+		} else {
+			h.Metrics.SameModelFallbacks.Add(1)
+			msg = "falling back to the same model at another provider"
+		}
 		attrs := []any{"alias", rec.alias, "from", rt.slug + "/" + rt.model, "to", next.slug + "/" + next.model, "why", why,
 			"from_config", rt.prov.ID, "to_config", next.prov.ID}
 		if err != nil && why != "paused" {
 			attrs = append(attrs, "error", err.Error())
 		}
-		h.Log.Warn("alias falling back", attrs...)
+		h.Log.Warn(msg, attrs...)
 	}
 	now := time.Now()
 	rec.upstreamMs = now.Sub(rec.upStart).Milliseconds()
@@ -606,7 +633,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rec.provConfig = rt.prov.ID
-	if rec.alias != "" {
+	// A route, or a direct request with the same model behind (ADR-0034).
+	if rec.alias != "" || rec.sameModel {
 		w.Header().Set("X-Stratum-Routed-To", rt.slug+"/"+rt.model)
 		if rec.fallbacks > 0 {
 			rec.labels = mergeLabels(rec.labels, []string{"routed_fallback"})
@@ -1048,6 +1076,8 @@ func (h *Handler) finish(r *http.Request, rec *record) {
 	}
 	if rec.alias != "" {
 		attrs = append(attrs, "alias", rec.alias, "fallbacks", rec.fallbacks)
+	} else if rec.fallbacks > 0 {
+		attrs = append(attrs, "fallbacks", rec.fallbacks)
 	}
 	if rec.span.Valid() {
 		attrs = append(attrs, "trace_id", rec.span.TraceHex())

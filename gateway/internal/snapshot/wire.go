@@ -237,6 +237,11 @@ type WireModel struct {
 	// Capabilities: what a chat model can do besides text, "tools" and
 	// "vision" (it reads images). Control planes before 0.8 do not send them.
 	Capabilities []string `json:"capabilities,omitempty"`
+	// SameModel: the catalog's key for one model and version that several
+	// providers serve (ADR-0034), and Aliases, the other names a request
+	// may use for it. Control planes before 1.4 send neither.
+	SameModel string   `json:"same_model,omitempty"`
+	Aliases   []string `json:"aliases,omitempty"`
 }
 
 // WirePerson is one entry of the people directory: an id the control plane
@@ -309,6 +314,10 @@ type WirePolicy struct {
 	// it. Absent before 1.4: any provider.
 	RequireZDR        bool `json:"require_zdr,omitempty"`
 	RequireNoTraining bool `json:"require_no_training,omitempty"`
+	// FallbackSameModel: when a provider fails before anything reached the
+	// client, a direct request goes on to the same model at another
+	// provider (ADR-0034). Absent before 1.4: no fallback.
+	FallbackSameModel bool `json:"fallback_same_model,omitempty"`
 	Revoked           bool `json:"revoked"`
 }
 

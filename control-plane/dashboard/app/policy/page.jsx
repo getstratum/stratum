@@ -121,6 +121,7 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
     piiTypeActions:            policy?.pii_type_actions               ?? {},
     requireZdr:          policy?.require_zdr             ?? false,
     requireNoTraining:   policy?.require_no_training     ?? false,
+    fallbackSameModel:   policy?.fallback_same_model     ?? false,
     guardrails:          policy?.guardrails              ?? [],
   })
   const [saving, setSaving] = useState(false)
@@ -268,6 +269,18 @@ function PolicyModal({ policy, allModels, aliases, mcpServers, guardrails, confi
             )
           })}
         </fieldset>
+
+        {/* The same model at another provider, from the catalog (ADR-0034) */}
+        <label className="flex items-start gap-2.5 text-sm text-default">
+          <input type="checkbox" className="accent-accent-text mt-0.5" checked={form.fallbackSameModel} data-testid="policy-fallback"
+                 onChange={e => set('fallbackSameModel', e.target.checked)} />
+          <span>
+            {L('Respaldo en otro proveedor con el mismo modelo')}
+            <span className="block text-xs text-muted mt-0.5">
+              {L('Si un proveedor falla antes de responder, el pedido va al mismo modelo y versión en otro proveedor configurado que esta política permite, según el catálogo (por ejemplo, Claude en Anthropic y en Google Cloud). Gateways 1.4 o posterior.')}
+            </span>
+          </span>
+        </label>
 
         {/* Models */}
         <Field label={L('Modelos')}>
@@ -672,6 +685,9 @@ export default function PolicyPage() {
                       {policy.require_no_training && <span className="text-xs border border-border rounded px-2 py-0.5 text-default">{L('Sin entrenamiento')}</span>}
                     </div>
                   </div>
+                )}
+                {policy.fallback_same_model && (
+                  <div className="text-xs text-default" data-testid="policy-fallback-summary">{L('Con respaldo en otro proveedor con el mismo modelo')}</div>
                 )}
                 <DefaultModel policy={policy} />
                 <div data-testid="policy-sensitive-summary">
