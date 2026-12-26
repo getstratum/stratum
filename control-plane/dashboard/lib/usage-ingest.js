@@ -193,7 +193,8 @@ export async function ingest(db, instance, records) {
        impact_water_ml_min, impact_water_ml_max, impact_pe_kj_min, impact_pe_kj_max,
        impact_adpe_mg_min, impact_adpe_mg_max, impact_zone, impact_method, alias, images, audio_seconds, task, agent_version,
        tokens_cache_write, tokens_cache_read, client_ip, user_agent,
-       policy_id, policy_version, config_version, decision_versions, overhead_us, provider_config_id)
+       policy_id, policy_version, config_version, decision_versions, overhead_us, provider_config_id,
+       cache_saved_usd, cache_extra_usd)
      SELECT r.id, r.ts, $1::uuid, tm.id, u.id, a.id, r.provider, r.model,
             r.tokens_in, r.tokens_out,
             -- No price for a request that used tokens: NULL, "sin precio",
@@ -232,7 +233,16 @@ export async function ingest(db, instance, records) {
             NULLIF(r.images, 0), NULLIF(r.audio_seconds, 0), r.task, r.agent_version,
             NULLIF(r.cache_write, 0), NULLIF(r.cache_read, 0), r.client_ip::inet, r.user_agent,
             r.policy_id::uuid, r.policy_version, r.config_version, string_to_array(r.decision_versions, E'\\n'),
-            r.overhead_us, r.provider_config
+            r.overhead_us, r.provider_config,
+            -- What the prompt cache saved and cost on top (migration 082),
+            -- against the same tokens at the input price, at the prices of
+            -- the cost above; NULL without cache tokens or a price.
+            CASE WHEN COALESCE(r.cache_read, 0) = 0 OR m.cost_per_1k_input_tokens IS NULL OR m.cost_per_1k_output_tokens IS NULL THEN NULL
+                 ELSE round(r.cache_read * (m.cost_per_1k_input_tokens - COALESCE(m.cost_per_1k_cache_read_tokens,
+                        m.cost_per_1k_input_tokens * CASE WHEN r.provider = 'anthropic' OR r.model ILIKE 'claude%' THEN 0.1 ELSE 1 END)) / 1000.0, 6) END,
+            CASE WHEN COALESCE(r.cache_write, 0) = 0 OR m.cost_per_1k_input_tokens IS NULL OR m.cost_per_1k_output_tokens IS NULL THEN NULL
+                 ELSE round(r.cache_write * (COALESCE(m.cost_per_1k_cache_write_tokens,
+                        m.cost_per_1k_input_tokens * CASE WHEN r.provider = 'anthropic' OR r.model ILIKE 'claude%' THEN 1.25 ELSE 1 END) - m.cost_per_1k_input_tokens) / 1000.0, 6) END
        FROM r
        LEFT JOIN teams tm  ON tm.id::text = r.team_id AND tm.org_id = $1::uuid
        -- The person: the one a delegating key acted for, else the key's owner.

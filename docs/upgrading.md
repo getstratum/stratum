@@ -11,6 +11,16 @@ every pod), by `make up` with Docker Compose, or by you with the
 ([chart README](../deploy/helm/stratum-control-plane/README.md#migrations)).
 Back up the database before you upgrade.
 
+## From 1.4 to 1.5
+
+- **What the prompt cache saved** (migration 082, additive): each request
+  records what its cache reads saved and its cache writes cost on top
+  (`request_logs.cache_saved_usd`, `cache_extra_usd`), and Consumo shows
+  the net per group and in total, with a **Políticas** dimension
+  ([Consumption](console/usage.md)). The API v1 adds `by=policy`, the
+  filter `policy` and `cache` in each row and the totals. Requests
+  recorded before the migration have no savings; nothing to configure.
+
 ## From 1.3 to 1.4
 
 - **Fallback to the same model at another provider** (migration 081,

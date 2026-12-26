@@ -468,6 +468,33 @@ test('usage: more than five groups stack the rest as "Otros", in the chart and t
   }
 })
 
+test('usage: what the prompt cache saved, per policy, and a negative net in amber (migration 082)', async () => {
+  // The real tab by policy, then an answer with cache figures: the mock
+  // provider reports no cached tokens.
+  await page.goto('/usage?by=policy')
+  await expect(page.getByRole('button', { name: 'Políticas', pressed: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Por política' })).toBeVisible()
+  const zero = { requests: 0, errors: 0, blocked: 0, tokens_in: 0, tokens_out: 0, cost: 0, unpriced: 0,
+    impact: { gwp_g: null, energy_wh: null, water_ml: null, missing: 0 }, p50_ms: null, p95_ms: null }
+  const cache = (saved, extra) => ({ read_tokens: saved ? 50000 : 0, write_tokens: extra ? 90000 : 0, saved, extra, net: saved - extra })
+  const rows = [
+    { ...zero, key: '11111111-1111-4111-8111-111111111111', label: 'Política viva', requests: 2, cost: 0.02, cache: cache(0.3, 0.05) },
+    { ...zero, key: '22222222-2222-4222-8222-222222222222', label: 'Política borrada', requests: 1, cost: 0.01, cache: cache(0, 0.2) },
+  ]
+  await page.route('**/api/consumption?*', route => route.fulfill({ json: { by: 'policy', totals: { ...zero, requests: 3, cost: 0.03, cache: cache(0.3, 0.25) }, rows, days: [] } }))
+  try {
+    await page.reload()
+    await expect(page.getByText('Ahorro por caché', { exact: true })).toBeVisible()
+    await expect(page.getByText(/US\$ 0[,.]30 ahorrados al leer/)).toBeVisible()
+    const nets = page.getByTestId('usage-cache-net')
+    await expect(nets.nth(0)).toHaveText(/US\$ 0[,.]25/)
+    await expect(nets.nth(1)).toHaveText(/− US\$ 0[,.]20/)
+    await expect(nets.nth(1)).toHaveClass(/text-warn/)
+  } finally {
+    await page.unroute('**/api/consumption?*')
+  }
+})
+
 test('gateway groups: an agent in another group is refused by the gateways of General (ADR-0030)', async () => {
   test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
   const groupName = `${RUN}-criticas`
