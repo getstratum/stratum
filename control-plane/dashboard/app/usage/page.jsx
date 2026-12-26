@@ -19,6 +19,8 @@ const DIMS = tr([
   { id: 'agent',    label: M('Agentes'),     one: M('Agente') },
   { id: 'app',      label: M('Aplicaciones'), one: M('Aplicación') },
   { id: 'user',     label: M('Personas'),    one: M('Persona') },
+  // The policy that decided each request (gateways 1.4, migration 073).
+  { id: 'policy',   label: M('Políticas'),   one: M('Política') },
   { id: 'model',    label: M('Modelos'),     one: M('Modelo') },
   { id: 'provider', label: M('Proveedores'), one: M('Proveedor') },
   { id: 'label',    label: M('Etiquetas'),   one: M('Etiqueta') },
@@ -27,7 +29,7 @@ const DIMS = tr([
 ])
 const dimOf = id => DIMS.find(d => d.id === id)
 // Clicking a row narrows to it and groups by the next useful dimension.
-const NEXT = { team: 'agent', agent: 'model', app: 'user', user: 'model', model: 'agent', provider: 'model', label: 'user', mcp: 'agent' }
+const NEXT = { team: 'agent', agent: 'model', app: 'user', user: 'model', policy: 'team', model: 'agent', provider: 'model', label: 'user', mcp: 'agent' }
 // Within a tool, models and providers are empty (and the other way round).
 const APART = { mcp: ['model', 'provider'], model: ['mcp'], provider: ['mcp'] }
 
@@ -74,6 +76,12 @@ function tokens(v) {
   if (n >= 1e3) return `${nf(n / 1e3, 1)} k`
   return nf(n)
 }
+// The cache's net can be negative: writes that cost more than reads saved.
+const signedUsd = v => (Number(v ?? 0) < 0 ? `− ${usd(-Number(v))}` : usd(v))
+// From a console before 1.5 (or a test's answer) a row may have none.
+const NO_CACHE = { read_tokens: 0, write_tokens: 0, saved: 0, extra: 0, net: 0 }
+const cacheOf = r => r?.cache ?? NO_CACHE
+const usedCache = c => c.read_tokens + c.write_tokens > 0
 const ms = v => (v == null ? '—' : v >= 1000 ? `${nf(v / 1000, 1)} s` : `${nf(v)} ms`)
 const pct = (a, b) => (b ? `${nf((a / b) * 100, a / b < 0.1 ? 1 : 0)} %` : '—')
 const metricText = (metric, v) => (metric === 'cost' ? usd(v) : metric === 'tokens' ? tokens(v) : metric === 'co2' ? co2(v) : nf(v))
@@ -214,7 +222,7 @@ export default function UsagePage() {
               </button>
             </p>
           ) : (
-            <p className="text-sm text-muted">{L('Por equipo, agente, aplicación, persona, modelo, proveedor, etiqueta o herramienta MCP. Haz clic en una fila para ver su detalle.')}</p>
+            <p className="text-sm text-muted">{L('Por equipo, agente, aplicación, persona, política, modelo, proveedor, etiqueta o herramienta MCP. Haz clic en una fila para ver su detalle.')}</p>
           )}
         </div>
         <div className="flex flex-wrap items-end gap-3">
@@ -255,6 +263,12 @@ export default function UsagePage() {
             note={L('{errors} con error · {blocked} rechazados por política', { errors: pct(t.errors, t.requests), blocked: nf(t.blocked) })}
             tone={t.requests && t.errors / t.requests > 0.05 ? 'warn' : undefined} />
           {!tools && <Tile label={L('Tokens')} value={tokens(t.tokens_in + t.tokens_out)} note={L('{tokens_in} de entrada · {tokens_out} de salida', { tokens_in: tokens(t.tokens_in), tokens_out: tokens(t.tokens_out) })} />}
+          {!tools && <Tile label={L('Ahorro por caché')}
+            value={usedCache(cacheOf(t)) ? signedUsd(cacheOf(t).net) : L('Sin caché')}
+            note={usedCache(cacheOf(t))
+              ? L('{saved} ahorrados al leer · {extra} de más al escribir', { saved: usd(cacheOf(t).saved), extra: usd(cacheOf(t).extra) })
+              : L('Ningún request del período usó la caché del proveedor')}
+            tone={cacheOf(t).net < 0 ? 'warn' : undefined} />}
           <Tile label={L('Latencia p95')} value={ms(t.p95_ms)} note={L('p50 {p50_ms} · de los requests que llegaron al proveedor', { p50_ms: ms(t.p50_ms) })} />
           {!tools && <Tile label={L('Emisiones estimadas')}
             value={t.impact.gwp_g ? `${co2(middle(t.impact.gwp_g))} CO2e` : L('Sin dato')}
@@ -327,6 +341,7 @@ export default function UsagePage() {
                   <th className="px-3 py-2.5 font-semibold text-right">{L('Rechazados')}</th>
                   {!tools && <th className="px-3 py-2.5 font-semibold text-right">{L('Tokens ent. / sal.')}</th>}
                   {!tools && <th className="px-3 py-2.5 font-semibold text-right">{L('Costo')}</th>}
+                  {!tools && <th className="px-3 py-2.5 font-semibold text-right">{L('Caché (neto)')}</th>}
                   {!tools && <th className="px-3 py-2.5 font-semibold text-right">{L('CO2e est.')}</th>}
                   <th className="px-3 py-2.5 font-semibold text-right">{L('p50 / p95')}</th>
                   <th className="px-5 py-2.5 font-semibold">{L('Último uso')}</th>
@@ -360,6 +375,10 @@ export default function UsagePage() {
                           <span className="block text-xs text-warn">{L('+ {unpriced} sin precio', { unpriced: nf(r.unpriced) })}</span>
                         )}
                       </td>}
+                      {!tools && <td className={`px-3 py-2.5 text-right whitespace-nowrap ${cacheOf(r).net < 0 ? 'text-warn font-semibold' : ''}`} data-testid="usage-cache-net"
+                        title={usedCache(cacheOf(r)) ? L('{saved} ahorrados al leer · {extra} de más al escribir', { saved: usd(cacheOf(r).saved), extra: usd(cacheOf(r).extra) }) : undefined}>
+                        {usedCache(cacheOf(r)) ? signedUsd(cacheOf(r).net) : <span className="text-muted">—</span>}
+                      </td>}
                       {!tools && <td className="px-3 py-2.5 text-right whitespace-nowrap"><Emissions impact={r.impact} /></td>}
                       <td className="px-3 py-2.5 text-right whitespace-nowrap">{ms(r.p50_ms)} / {ms(r.p95_ms)}</td>
                       <td className="px-5 py-2.5 text-muted whitespace-nowrap">{ago(r.last_at)}</td>
@@ -382,6 +401,9 @@ export default function UsagePage() {
       </p>
       <p className="text-[13px] text-muted max-w-3xl leading-relaxed">
         {L('Costo estimado = tokens que informa el proveedor × precio de lista del catálogo vigente al registrar el request. No reemplaza la factura: no incluye impuestos, créditos ni descuentos. Con error: respuestas 4xx y 5xx, incluidos los rechazos por política (modelo o proveedor no permitido, cuota, datos sensibles).')}
+      </p>
+      <p className="text-[13px] text-muted max-w-3xl leading-relaxed">
+        {L('Ahorro por caché: lo que costaron de menos los tokens leídos de la caché del proveedor, menos lo que costaron de más los que se escribieron en ella, contra los mismos tokens al precio de entrada. El gateway pide la caché en cada request; un neto negativo es un grupo cuyos prompts largos casi no se repiten. Con los precios del momento de cada request; los anteriores a la versión 1.4 de la consola no lo tienen.')}
       </p>
       <p className="text-[13px] text-muted max-w-3xl leading-relaxed">
         {L('Emisiones, energía y agua son estimaciones con el método de EcoLogits, a partir del modelo, los tokens de salida y la duración de cada request. Muestran el valor medio; el rango (al pasar el mouse) viene de que los modelos cerrados no publican su tamaño. No incluyen el entrenamiento de los modelos, la red ni los dispositivos. Un modelo sin estimación (propio o local) figura como «sin dato» y lo marca un asterisco, nunca como cero.')}{' '}

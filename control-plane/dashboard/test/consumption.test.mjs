@@ -235,3 +235,36 @@ test('consumption: an application acting for people is apart from agents; Aplica
   const mgr = await of({ orgId: D.id, scope: 'team', teamId: D.mkt }, 'app')
   assert.deepEqual(mgr.rows.map(r => [r.label, r.requests, r.people]), [['portal', 1, 1]])
 })
+
+test('consumption: the prompt cache\'s net per group, and by policy, with a deleted one\'s last name (migration 082)', { skip }, async () => {
+  const C = await org()
+  const [keep] = await sql(`INSERT INTO policies (org_id, name) VALUES ($1, 'Política viva') RETURNING id`, [C.id])
+  const [gone] = await sql(`INSERT INTO policies (org_id, name) VALUES ($1, 'Política borrada') RETURNING id`, [C.id])
+  await sql('UPDATE teams SET policy_id = $1 WHERE id = $2', [keep.id, C.eng])
+  const put = (team, policy, saved, extra, read, write) => sql(`
+    INSERT INTO request_logs (id, created_at, org_id, team_id, provider, model_id, tokens_input, tokens_output, cost_usd,
+                              status_code, latency_ms, provider_ms, policy_id, tokens_cache_read, tokens_cache_write, cache_saved_usd, cache_extra_usd)
+    VALUES (gen_random_uuid(), '2026-10-10T12:00:00Z', $1, $2, 'anthropic', 'claude-haiku-4-5', 1000, 10, 0.01, 200, 300, 290, $3, $4, $5, $6, $7)`,
+    [C.id, team, policy, read, write, saved, extra])
+  await put(C.eng, keep.id, 0.30, null, 50000, null) // read often
+  await put(C.eng, keep.id, null, 0.05, null, 40000)
+  await put(C.mkt, gone.id, null, 0.20, null, 90000) // written, never read again
+  await put(C.mkt, null, null, null, null, null) // through an older gateway: no policy, no cache
+  await sql('DELETE FROM policies WHERE id = $1', [gone.id])
+
+  const session = { orgId: C.id, scope: 'org' }
+  const byTeam = await consumption(db, session, { from: FROM, to: TO, by: 'team', filter: null })
+  assert.deepEqual(byTeam.totals.cache, { read_tokens: 50000, write_tokens: 130000, saved: 0.3, extra: 0.25, net: 0.05 })
+  const nets = Object.fromEntries(byTeam.rows.map(r => [r.label, r.cache.net]))
+  assert.deepEqual(nets, { Ingeniería: 0.25, Marketing: -0.2 })
+
+  const byPolicy = await consumption(db, session, { from: FROM, to: TO, by: 'policy', filter: null })
+  assert.deepEqual(byPolicy.rows.map(r => [r.label, r.requests, r.cache.net]).sort(),
+    [['Política borrada', 1, -0.2], ['Política viva', 2, 0.25]])
+  assert.equal(byPolicy.totals.requests, 3, 'requests without a policy are not in this dimension')
+
+  // A team manager: their team's policy by its name, never another's.
+  const manager = await consumption(db, { orgId: C.id, scope: 'team', teamId: C.eng }, { from: FROM, to: TO, by: 'policy', filter: null })
+  assert.deepEqual(manager.rows.map(r => r.label), ['Política viva'])
+  assert.deepEqual(parseQuery(new URLSearchParams({ by: 'policy', policy: keep.id })), { by: 'policy', filter: { kind: 'policy', value: keep.id } })
+})

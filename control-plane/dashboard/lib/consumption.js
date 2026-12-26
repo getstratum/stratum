@@ -1,6 +1,6 @@
 /**
  * lib/consumption.js — consumption grouped by one dimension (team, agent,
- * application, person, model, provider or label), from request_logs, for
+ * application, person, policy, model, provider or label), from request_logs, for
  * the Consumo page.
  *
  * Agents and applications are both agents' keys, apart by how a request
@@ -23,6 +23,15 @@
  * (UTC days) carries requests, tokens and cost per group. Everything is
  * limited to what the session may read (lib/usage.js logsScope).
  *
+ * The prompt cache (migration 082): what reads saved and what writes cost
+ * on top, against the same tokens at the input price, priced when each
+ * request was recorded. The net is what the cache the gateway asks for
+ * (always on, 1.4) is worth to each group: negative where prefixes are
+ * written and rarely read again.
+ *
+ * Policies are the version's policy each request was decided by
+ * (migration 073): requests through gateways before 1.4 have none.
+ *
  * The estimated environmental impact (migration 032, lib/impacts) adds up
  * as ranges: emissions, energy and water, low and high ends apart, over the
  * requests that have an estimate; `missing` counts the requests with output
@@ -34,7 +43,7 @@ import { badRequest, isUuid } from './route.js'
 import { logsScope } from './usage.js'
 import { L } from './i18n.js'
 
-export const DIMENSIONS = ['team', 'agent', 'app', 'user', 'model', 'provider', 'label', 'mcp']
+export const DIMENSIONS = ['team', 'agent', 'app', 'user', 'policy', 'model', 'provider', 'label', 'mcp']
 
 // Reasons a gateway refuses a request because of the team's policy or quota,
 // or the organization's state or plan, not because something failed.
@@ -50,6 +59,7 @@ const KEY = {
   agent:    `r.agent_id::text`,
   app:      `r.agent_id::text`,
   user:     `r.user_id::text`,
+  policy:   `r.policy_id::text`,
   // Refused before a provider was chosen: no provider (NULL, "Sin asignar").
   model:    `NULLIF(r.provider, '') || '/' || r.model_id`,
   provider: `NULLIF(r.provider, '')`,
@@ -73,11 +83,12 @@ const PRESENT = {
   agent: 'r.agent_id IS NOT NULL AND r.user_id IS NULL',
   app: 'r.agent_id IS NOT NULL AND r.user_id IS NOT NULL',
   user: 'r.user_id IS NOT NULL',
+  policy: 'r.policy_id IS NOT NULL',
   model: `r.provider IS DISTINCT FROM 'mcp'`, provider: `r.provider IS DISTINCT FROM 'mcp'`,
   label: 'cardinality(r.labels) > 0',
   mcp: `r.provider = 'mcp'`,
 }
-const IDS = ['team', 'agent', 'app', 'user'] // uuid keys, with names
+const IDS = ['team', 'agent', 'app', 'user', 'policy'] // uuid keys, with names
 
 /**
  * Validated ?by and the optional drill-down filter (one of ?team ?agent
@@ -128,6 +139,10 @@ const AGGREGATES = `
   percentile_cont(0.5)  WITHIN GROUP (ORDER BY r.latency_ms) FILTER (WHERE r.provider_ms > 0) AS p50_ms,
   percentile_cont(0.95) WITHIN GROUP (ORDER BY r.latency_ms) FILTER (WHERE r.provider_ms > 0) AS p95_ms,
   MAX(r.created_at)                                            AS last_at,
+  COALESCE(SUM(r.tokens_cache_read), 0)                        AS cache_read,
+  COALESCE(SUM(r.tokens_cache_write), 0)                       AS cache_write,
+  COALESCE(SUM(r.cache_saved_usd), 0)                          AS cache_saved,
+  COALESCE(SUM(r.cache_extra_usd), 0)                          AS cache_extra,
   SUM(r.impact_gwp_g_min)                                      AS gwp_min,
   SUM(r.impact_gwp_g_max)                                      AS gwp_max,
   SUM(r.impact_energy_wh_min)                                  AS energy_min,
@@ -157,6 +172,13 @@ const shape = r => ({
   p50_ms: r.p50_ms == null ? null : Math.round(num(r.p50_ms)),
   p95_ms: r.p95_ms == null ? null : Math.round(num(r.p95_ms)),
   last_at: r.last_at ?? null,
+  // The prompt cache: tokens, what reads saved, what writes cost on top,
+  // and the net (US$).
+  cache: {
+    read_tokens: num(r.cache_read), write_tokens: num(r.cache_write),
+    saved: num(r.cache_saved), extra: num(r.cache_extra),
+    net: Math.round((num(r.cache_saved) - num(r.cache_extra)) * 1e6) / 1e6,
+  },
   ...(r.people == null ? {} : { people: num(r.people) }),
   // null ranges: nothing in the group has an estimate.
   impact: {
@@ -178,6 +200,7 @@ const shape = r => ({
  */
 async function labels(db, session, kind, keys) {
   if (!keys.length) return new Map()
+  if (kind === 'policy') return policyNames(db, session, keys)
   const table = { team: 'teams', agent: 'agents', app: 'agents', user: 'users' }[kind]
   if (!table) return new Map(keys.map(k => [k, k]))
   const name = kind === 'user' ? `COALESCE(NULLIF(name, ''), email)` : 'name'
@@ -190,6 +213,27 @@ async function labels(db, session, kind, keys) {
   const { rows } = await db.query(
     `SELECT id::text AS id, ${name} AS label FROM ${table} WHERE org_id = $1 AND id::text = ANY($2)${scope}`, params)
   return new Map(rows.map(r => [r.id, r.label]))
+}
+
+/**
+ * Policies' names: the policy's, or for one deleted since, the name of its
+ * last version (policy_versions keeps them). A team manager sees the name
+ * of their team's policy only.
+ */
+async function policyNames(db, session, keys) {
+  const params = [session.orgId, keys]
+  let scope = ''
+  if (session.scope === 'team') {
+    params.push(session.teamId)
+    scope = ' AND k.id IN (SELECT policy_id::text FROM teams WHERE id = $3 AND org_id = $1)'
+  }
+  const { rows } = await db.query(`
+    SELECT k.id, COALESCE(p.name, (SELECT v.content->>'name' FROM policy_versions v
+                                    WHERE v.org_id = $1 AND v.policy_id::text = k.id ORDER BY v.version DESC LIMIT 1)) AS label
+      FROM unnest($2::text[]) AS k(id)
+      LEFT JOIN policies p ON p.id::text = k.id AND p.org_id = $1
+     WHERE TRUE${scope}`, params)
+  return new Map(rows.filter(r => r.label).map(r => [r.id, r.label]))
 }
 
 export async function consumption(db, session, { from, to, by, filter }) {

@@ -3698,6 +3698,7 @@
                 "agent",
                 "app",
                 "user",
+                "policy",
                 "model",
                 "provider",
                 "label",
@@ -3769,6 +3770,15 @@
               "format": "uuid"
             },
             "description": "Only this person."
+          },
+          {
+            "name": "policy",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only the requests this policy decided (gateways from 1.4)."
           },
           {
             "name": "model",
@@ -8092,6 +8102,17 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "cache": {
+            "type": "object",
+            "description": "The provider's prompt cache (migration 082): tokens read from and written to it, what reads saved and what writes cost on top in US$, against the same tokens at the input price, and the net. Requests recorded before console 1.4 count no savings.",
+            "properties": {
+              "read_tokens": { "type": "integer" },
+              "write_tokens": { "type": "integer" },
+              "saved": { "type": "number" },
+              "extra": { "type": "number" },
+              "net": { "type": "number" }
+            }
           },
           "impact": {
             "type": "object"

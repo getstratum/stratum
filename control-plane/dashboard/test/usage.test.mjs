@@ -179,16 +179,20 @@ test('usage: the prompt cache is input, priced apart: Anthropic\'s multipliers, 
     // More cache than input: bounded, not trusted.
     const odd = record(A, { provider: 'anthropic', model: 'claude-cache-test', tokens_in: 100, tokens_out: 0, tokens_cache_write: 80, tokens_cache_read: 500 })
     assert.equal((await post(A.token, { records: [write, read, oai, odd] })).body.accepted, 4)
-    const row = async r => (await sql('SELECT tokens_input, cost_usd, tokens_cache_write, tokens_cache_read FROM request_logs WHERE id = $1', [r.id]))[0]
+    const row = async r => (await sql('SELECT tokens_input, cost_usd, tokens_cache_write, tokens_cache_read, cache_saved_usd, cache_extra_usd FROM request_logs WHERE id = $1', [r.id]))[0]
     const w = await row(write)
     assert.equal(w.tokens_input, 87012)
     assert.equal(w.tokens_cache_write, 87000)
     assert.equal(w.tokens_cache_read, null)
     assert.equal(Number(w.cost_usd), 0.330786) // 12 × 0.003 + 87000 × 0.00375 + 300 × 0.015, per 1k
+    // What the cache cost on top and saved (migration 082): 87000 × (0.00375 - 0.003), per 1k.
+    assert.deepEqual([w.cache_saved_usd, Number(w.cache_extra_usd)], [null, 0.06525])
     const r = await row(read)
     assert.equal(r.tokens_cache_read, 40000)
     assert.equal(Number(r.cost_usd), 0.01215) // 5 × 0.003 + 40000 × 0.0003 + 9 × 0.015, per 1k
+    assert.deepEqual([Number(r.cache_saved_usd), r.cache_extra_usd], [0.108, null]) // 40000 × (0.003 - 0.0003), per 1k
     assert.equal(Number((await row(oai)).cost_usd), 0.004152) // 2048 × 0.002 + 7 × 0.008, per 1k: as before
+    assert.equal(Number((await row(oai)).cache_saved_usd), 0) // no cache price: nothing saved
     const o = await row(odd)
     assert.deepEqual([o.tokens_cache_write, o.tokens_cache_read], [80, 20])
 
@@ -198,6 +202,7 @@ test('usage: the prompt cache is input, priced apart: Anthropic\'s multipliers, 
     const own = record(A, { tokens_in: 2048, tokens_out: 7, tokens_cache_read: 1920 })
     await post(A.token, { records: [own] })
     assert.equal(Number((await row(own)).cost_usd), 0.002232) // 128 × 0.002 + 1920 × 0.001 + 7 × 0.008, per 1k
+    assert.equal(Number((await row(own)).cache_saved_usd), 0.00192) // 1920 × (0.002 - 0.001), per 1k
   } finally {
     await sql(`DELETE FROM org_model_settings WHERE org_id = $1 AND model_id = 'usage-test-model'`, [A.id])
     await sql(`DELETE FROM request_logs WHERE model_id = 'claude-cache-test'`)

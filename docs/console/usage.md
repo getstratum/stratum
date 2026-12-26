@@ -1,12 +1,12 @@
 # Consumption
 
 **Consumo** shows what gateways reported (ADR-0009), grouped by one
-dimension: team, agent, application, person, model, provider, label or MCP
-tool.
+dimension: team, agent, application, person, policy, model, provider,
+label or MCP tool.
 
 - **Totals:** estimated cost, requests (share with an error, and how many a
-  policy refused), tokens in and out, p50/p95 latency, and estimated
-  emissions (see below).
+  policy refused), tokens in and out, the prompt cache's net (below),
+  p50/p95 latency, and estimated emissions (see below).
 - **Per day:** cost, requests or tokens, stacked for the five largest groups;
   the rest add up as "Otros". Days are UTC.
 - **Table:** the same numbers per group, with the last request. A row opens
@@ -32,6 +32,22 @@ tool.
   showed among models as `mcp/<server>/<tool>`); teams, agents, people and
   labels count them as requests. The API v1 groups them with `by=mcp` and
   narrows to one with `mcp=<server>/<tool>`.
+- **Policies** (from 1.5): the policy that decided each request, the
+  version gateways from 1.4 report with it (migration 073). A policy
+  deleted since keeps the name of its last version. Requests through older
+  gateways have no policy and are not in this dimension. A row opens its
+  teams. A team manager sees their team's policy only.
+- **Prompt cache** (from 1.5, migration 082): gateways ask the provider
+  for its prompt cache on every request (1.4). A cached prefix read costs
+  about a tenth of the input price; one written costs more (Anthropic:
+  1.25 × the input). *Ahorro por caché* is, per group and in total, what
+  reads saved minus what writes cost on top, against the same tokens at
+  the input price, priced when each request was recorded with the same
+  prices as its cost. A negative net (in amber) is a team, agent or policy
+  whose long prompts rarely come back within the cache's lifetime: look at
+  its agents' prompts, or turn the cache off for its gateways
+  (`STRATUM_PROMPT_CACHE=false`). Requests recorded before the migration
+  have none; a model with no price has none either.
 - **Labels:** what applications put on their requests with the
   `X-Stratum-Labels` header (a chat portal, the topic of each message; an
   agent, the feature that made the call). A request with two labels counts
@@ -40,10 +56,12 @@ tool.
 - **Who sees what:** the same as the rest of the usage views. A team manager
   sees their team only.
 
-API: `GET /api/v1/usage?by=team|agent|app|user|model|provider|label` with
-the period (`from`/`to` or `period`) and at most one filter (`team`, `agent`,
-`app`, `user`, `model` as `provider/model`, `provider`, `label`). Rows by
-`app` carry `people`. Permission `usage.read`.
+API: `GET /api/v1/usage?by=team|agent|app|user|policy|model|provider|label|mcp`
+with the period (`from`/`to` or `period`) and at most one filter (`team`,
+`agent`, `app`, `user`, `policy`, `model` as `provider/model`, `provider`,
+`label`, `mcp`). Rows by `app` carry `people`; every row and the totals
+carry `cache` (`read_tokens`, `write_tokens`, `saved`, `extra`, `net`).
+Permission `usage.read`.
 
 Since 0.4, `agent` (as `by` or as the filter) is an agent's own work only;
 what a key that acts for people did for them is under `app`. A script that
