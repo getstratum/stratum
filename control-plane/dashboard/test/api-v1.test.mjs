@@ -170,7 +170,7 @@ test('scripts/openapi-breaking.mjs tells a compatible change from a breaking one
   assert.match(run((h) => { S(h).Team.properties.name.type = ['string', 'null'] }), /name: may now be null/)
   assert.match(run((h) => { S(h).Team.required = ['id'] }), /name: no longer always there/)
   assert.match(run((h) => { S(h).TeamCreate.required.push('department') }), /POST \/teams body\.department: now required/)
-  assert.match(run((h) => { S(h).AlertCreate.properties.alert_type.enum.pop() }), /no longer accepts "model_retiring"/)
+  assert.match(run((h) => { S(h).AlertCreate.properties.alert_type.enum.pop() }), /no longer accepts "gateway_capacity"/)
   assert.match(run((h) => { delete h.paths['/teams'].post }), /POST \/teams: removed/)
   assert.match(run((h) => { h.paths['/teams'].get.parameters.push({ name: 'x', in: 'query', required: true, schema: { type: 'string' } }) }), /query:x: new and required/)
 })

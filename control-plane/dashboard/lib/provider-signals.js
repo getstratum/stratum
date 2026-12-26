@@ -124,6 +124,8 @@ export async function recordReported(db, instance, header) {
          FROM provider_configs pc WHERE pc.id = $2 AND pc.org_id = $1
        ON CONFLICT (org_id, external_id) WHERE external_id IS NOT NULL
        DO UPDATE SET until = GREATEST(provider_signals.until, EXCLUDED.until), reason = EXCLUDED.reason, state = EXCLUDED.state,
+                     -- Back after it ended: a new start, which Alertas tells (migration 083).
+                     starts_at = CASE WHEN provider_signals.ended_at IS NOT NULL THEN now() ELSE provider_signals.starts_at END,
                      ended_at = NULL, ended_by = NULL`,
       [instance.org_id, s.config, s.model, s.state, s.reason, s.until, instance.id, host, key, s.source])
   }

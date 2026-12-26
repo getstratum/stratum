@@ -9,7 +9,10 @@ import { L } from './i18n.js'
 // default_model: when the team's default model stops working as set
 // (lib/default-model-notices.js); model_retiring: when a model the team
 // uses retires (lib/retiring-models.js). Their threshold is not used.
-const TYPES = new Set(['budget', 'quota', 'policy_violation', 'default_model', 'model_retiring'])
+// provider_signal and gateway_capacity are the organization's, not a
+// team's (lib/ops-alerts.js, migration 083).
+export const ORG_TYPES = new Set(['provider_signal', 'gateway_capacity'])
+const TYPES = new Set(['budget', 'quota', 'policy_violation', 'default_model', 'model_retiring', ...ORG_TYPES])
 const CHANNELS = new Set(['email', 'slack'])
 const EMAIL_RE = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/
 
