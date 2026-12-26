@@ -1,5 +1,57 @@
 # Changelog
 
+## [1.4.0](https://github.com/getstratum/stratum/compare/v1.3.0...v1.4.0) (2026-12-26)
+
+
+### Features
+
+* a route between two configurations of one provider; Anthropic in OpenAI-format routes ([#270](https://github.com/getstratum/stratum/issues/270)) ([e8e4d31](https://github.com/getstratum/stratum/commit/e8e4d318c82516ae02f4be452ade4ec86156cfbe))
+* Claude on Google Cloud, Vertex AI and the Anthropic-managed API (ADR-0032) ([#271](https://github.com/getstratum/stratum/issues/271)) ([da5d06c](https://github.com/getstratum/stratum/commit/da5d06ce11a5794da6b20a83bc2a03face483031))
+* **console:** a service token's missing permission, shown and added where it is ([#249](https://github.com/getstratum/stratum/issues/249)) ([24e0954](https://github.com/getstratum/stratum/commit/24e09545af6ef1a7cb84a87b9bacec99bf7d31b4))
+* **console:** an action per kind of personal data in policies ([#238](https://github.com/getstratum/stratum/issues/238)) ([f3937f2](https://github.com/getstratum/stratum/commit/f3937f2d75053e8cf3244f6ed265aebc907c98f6))
+* **console:** colors as tokens, one place for a theme or a brand ([#240](https://github.com/getstratum/stratum/issues/240)) ([78084a5](https://github.com/getstratum/stratum/commit/78084a55b7ffdb30bc0356ccbb09bc4a422e957f))
+* **console:** connectors, packages of MCP servers per provider kept current by a feed ([#236](https://github.com/getstratum/stratum/issues/236)) ([78ad666](https://github.com/getstratum/stratum/commit/78ad66624ff36254ebf698e24d955e54b2a41e33))
+* **console:** gateway groups, and several configurations of one provider ([#244](https://github.com/getstratum/stratum/issues/244)) ([3e5c7c4](https://github.com/getstratum/stratum/commit/3e5c7c4b0b56073faae399a92c0bbbb43ae936d4))
+* **console:** SSO can ask for each person's data, and an MCP server can use each person's own account ([#232](https://github.com/getstratum/stratum/issues/232)) ([9159732](https://github.com/getstratum/stratum/commit/91597328636e98a130026bcf5908528c217862f0))
+* **console:** the new look, light and dark (rediseño) ([#241](https://github.com/getstratum/stratum/issues/241)) ([d5ef741](https://github.com/getstratum/stratum/commit/d5ef74145b3cdf70854eb2d4ca20144917f178b0))
+* **console:** the organization's brand (Marca), for the console and its apps ([#245](https://github.com/getstratum/stratum/issues/245)) ([1b5225c](https://github.com/getstratum/stratum/commit/1b5225c2b5325255e2d713213454329434172592))
+* **gateway:** an action per kind of personal data (pii_types) ([#237](https://github.com/getstratum/stratum/issues/237)) ([3eb8259](https://github.com/getstratum/stratum/commit/3eb82591a424ec5c82d81206943e4288e3679319))
+* **gateway:** ask providers to cache the prompt when the request does not ([#259](https://github.com/getstratum/stratum/issues/259)) ([4b66dc7](https://github.com/getstratum/stratum/commit/4b66dc7ccccef6ac73f3c861be33b29634a7ff3d))
+* **gateway:** fall back to the same model at another provider (ADR-0034) ([#278](https://github.com/getstratum/stratum/issues/278)) ([c30a61e](https://github.com/getstratum/stratum/commit/c30a61e9588c6e66d5cc286224514ecd27551e9a))
+* **gateway:** its own provider signal, a route's slow model goes last (ADR-0033) ([#273](https://github.com/getstratum/stratum/issues/273)) ([be90a8d](https://github.com/getstratum/stratum/commit/be90a8d9dd286cc5e5ad355d6aa435598f839f64))
+* **gateway:** MCP servers whose credential is each person's own account ([#233](https://github.com/getstratum/stratum/issues/233)) ([3f9acb6](https://github.com/getstratum/stratum/commit/3f9acb601b1baa0f306425c627360303b5ab5069))
+* **gateway:** mutual TLS to the control plane, for gateways outside its network ([#243](https://github.com/getstratum/stratum/issues/243)) ([d205187](https://github.com/getstratum/stratum/commit/d20518727dbc92e27ed6bc0d4c2b6391effa8d9f))
+* **gateway:** provider signals from an outside source, near real time (ADR-0033) ([#276](https://github.com/getstratum/stratum/issues/276)) ([5ee3f33](https://github.com/getstratum/stratum/commit/5ee3f33758e15c74b52b94fe4dfb78dbc14b8aec))
+* provider signals, a route's order changed ahead of a failure (ADR-0033) ([#272](https://github.com/getstratum/stratum/issues/272)) ([837bbc6](https://github.com/getstratum/stratum/commit/837bbc656f92a0bdb5dc88df159a762ffd6c42d3))
+* the gateway's capacity, measured; its limits and minimum, shown ([#261](https://github.com/getstratum/stratum/issues/261)) ([1bfac6d](https://github.com/getstratum/stratum/commit/1bfac6d80f5e5a5e54fbfe875b47607fd14267ca))
+* what a provider promises about the data, and policies that require it ([#255](https://github.com/getstratum/stratum/issues/255)) ([dbbf260](https://github.com/getstratum/stratum/commit/dbbf260fd9b463ab9528f8dc6563840275342814))
+* what the gateway itself adds to a request, measured and shown ([#260](https://github.com/getstratum/stratum/issues/260)) ([82ae30a](https://github.com/getstratum/stratum/commit/82ae30aa9ff59ee814f0d9ec17bbed059a45a123))
+* which rules decided each request (policy, configuration and decision services' versions) ([#252](https://github.com/getstratum/stratum/issues/252)) ([b3f0509](https://github.com/getstratum/stratum/commit/b3f0509369e3552cf2b81eea0dbe2837d716d7d0))
+
+
+### Bug Fixes
+
+* **console:** a brand's logo with transparent margins showed tiny ([#248](https://github.com/getstratum/stratum/issues/248)) ([9c41700](https://github.com/getstratum/stratum/commit/9c417000b874ac455088c20b1d24a58560e34ffd))
+* **console:** Consumo breaks with more than five groups ([#247](https://github.com/getstratum/stratum/issues/247)) ([8f3cc59](https://github.com/getstratum/stratum/commit/8f3cc59c45df4bf32d1b4224cb577838bf35c9b9))
+* **deps:** 1 actualización de dependencias ([c107f77](https://github.com/getstratum/stratum/commit/c107f772ae305ab6a3c0f2c3417741f6d7c19093))
+* **deps:** 1 actualización de dependencias ([a6e0eb5](https://github.com/getstratum/stratum/commit/a6e0eb5e0fdcd63ceed81606f5d2afcf91e0bde4))
+* **deps:** 2 actualizaciones de dependencias ([#251](https://github.com/getstratum/stratum/issues/251)) ([6f30b6b](https://github.com/getstratum/stratum/commit/6f30b6ba82762a2809a458233efa3fa7650ffef7))
+* **deps:** 2 actualizaciones de dependencias ([#268](https://github.com/getstratum/stratum/issues/268)) ([e581947](https://github.com/getstratum/stratum/commit/e581947e9cbeab14ca7308e0e7298e90f0bbc6e3))
+* **deps:** 3 actualizaciones de dependencias ([b37d0aa](https://github.com/getstratum/stratum/commit/b37d0aab3ca22e321fbb6a137b76aabbdf984e53))
+* **deps:** 3 actualizaciones de dependencias ([5b1c788](https://github.com/getstratum/stratum/commit/5b1c78804745b5d21585aa2c596e775188b11800))
+* **deps:** 4 actualizaciones de dependencias ([00dc604](https://github.com/getstratum/stratum/commit/00dc604e861cccd87f8fdd275ecdf0694007dac0))
+* **deps:** 4 actualizaciones de dependencias ([78be9a3](https://github.com/getstratum/stratum/commit/78be9a312c0ef2a795f764d9cdff19bd9863a35d))
+* **deps:** 5 actualizaciones de dependencias ([b71ea6e](https://github.com/getstratum/stratum/commit/b71ea6ef306438f08abb097360c60385211b59f2))
+* **gateway:** an MCP server refusing a session or its tool list is recorded ([#235](https://github.com/getstratum/stratum/issues/235)) ([3a8f152](https://github.com/getstratum/stratum/commit/3a8f1524c234ed775cab5570c7151e9211914cef))
+* **gateway:** read per-kind personal data actions as the console sends them ([#256](https://github.com/getstratum/stratum/issues/256)) ([efc5c4d](https://github.com/getstratum/stratum/commit/efc5c4d504757fed3f04adafefcaafd396216d6b))
+
+
+### Performance Improvements
+
+* **gateway:** a repeated message is not scanned again; the bench runs twice ([#264](https://github.com/getstratum/stratum/issues/264)) ([80ab43b](https://github.com/getstratum/stratum/commit/80ab43b6e747d353339d3051449effebcc9ae6a0))
+* **gateway:** long requests are not rebuilt; PII and DLP walk the bytes ([#265](https://github.com/getstratum/stratum/issues/265)) ([bb1042e](https://github.com/getstratum/stratum/commit/bb1042e05ea748cbd41aa082fd32b12e7812abee))
+* **gateway:** PII and DLP scan only what could match, in one pass ([#263](https://github.com/getstratum/stratum/issues/263)) ([3d9e772](https://github.com/getstratum/stratum/commit/3d9e7720166b4bad26a513d2718a2161c2e8578d))
+
 ## [1.3.0](https://github.com/getstratum/stratum/compare/v1.2.0...v1.3.0) (2026-12-10)
 
 
