@@ -57,3 +57,28 @@ helm install stratum oci://ghcr.io/getstratum/charts/stratum -n stratum \
 ```
 
 `DATABASE_URL` through the proxy: `postgresql://stratum:<password>@127.0.0.1:5432/stratum?sslmode=disable`.
+
+## Claude on Vertex AI with no key
+
+A Claude on Google Cloud configuration with no key (ADR-0032) makes the
+gateways ask the GKE metadata server for their own token. The gateway
+chart already runs them as a Kubernetes service account of their own; give
+it a fixed name and the Vertex AI role:
+
+```sh
+helm upgrade stratum ... --set gateway.serviceAccount.name=stratum-gateway
+
+# Workload Identity Federation for GKE: the role straight to the Kubernetes
+# service account (PROJECT_NUMBER, not the ID; namespace stratum).
+gcloud projects add-iam-policy-binding my-project --role roles/aiplatform.user \
+  --member "principal://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/my-project.svc.id.goog/subject/ns/stratum/sa/stratum-gateway"
+```
+
+Or, with a Google service account it impersonates:
+`--set gateway.serviceAccount.annotations.iam\.gke\.io/gcp-service-account=stratum-gateway@my-project.iam.gserviceaccount.com`,
+`roles/aiplatform.user` to that account, and `roles/iam.workloadIdentityUser`
+on it for `serviceAccount:my-project.svc.id.goog[stratum/stratum-gateway]`.
+The project with Vertex AI can be another one: the role goes there. For
+the Anthropic-managed API, `roles/claude.user`. A gateway that cannot get
+a token sends nothing and says so in its log (`502
+provider_credential_failed`).
