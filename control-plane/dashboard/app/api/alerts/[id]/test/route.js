@@ -18,7 +18,7 @@ export const POST = route('alerts.manage', async (req, { session, db, params }) 
            t.name AS team_name, p.monthly_token_quota AS quota,
            COALESCE(t.monthly_budget_usd, p.monthly_budget_usd) AS budget
       FROM alerts a
-      JOIN teams t ON t.id = a.team_id AND t.org_id = a.org_id
+      LEFT JOIN teams t ON t.id = a.team_id AND t.org_id = a.org_id
       LEFT JOIN policies p ON p.id = t.policy_id
      WHERE a.id = $1 AND a.org_id = $2`, [id, session.orgId])
   if (!alert || (session.scope === 'team' && alert.team_id !== session.teamId)) throw notFound(L('Alerta no encontrada.'))
@@ -29,10 +29,16 @@ export const POST = route('alerts.manage', async (req, { session, db, params }) 
   if (!rowCount) throw new HttpError(429, 'too_many_requests', L('Ya se envió una prueba hace menos de un minuto.'))
 
   const cfg = alertConfig()
-  const usage = (await teamUsage(db, [alert.team_id])).get(alert.team_id)
-  const { used, limit } = measure(alert, usage)
+  const usage = alert.team_id ? (await teamUsage(db, [alert.team_id])).get(alert.team_id) : null
+  const { used, limit } = alert.team_id ? measure(alert, usage) : { used: 0, limit: 0 }
   // In its recipient's language, like the real one.
-  const message = withLocale(await recipientLocale(db, session.orgId, alert.destination), () => alert.alert_type === 'default_model'
+  const message = withLocale(await recipientLocale(db, session.orgId, alert.destination), () => alert.alert_type === 'provider_signal'
+    ? { subject: L('[Stratum] Prueba de la alerta de señales de proveedor'),
+        text: L('Esta es una prueba: esta alerta avisa cuando una señal de proveedor lleva una configuración al final de las rutas o fuera de ellas, a mano, por latencia o desde la fuente externa.') }
+    : alert.alert_type === 'gateway_capacity'
+    ? { subject: L('[Stratum] Prueba de la alerta de capacidad de los gateways'),
+        text: L('Esta es una prueba: esta alerta avisa cuando un gateway rechaza pedidos por capacidad o atiende más del 80 % de lo que puede, como mucho cada seis horas por gateway.') }
+    : alert.alert_type === 'default_model'
     ? { subject: L('[Stratum] Prueba de la alerta de {team_name}', { team_name: alert.team_name }),
         text: L('Esta es una prueba de la alerta de {team_name}: avisa cuando el modelo predeterminado de su política no se puede usar o está usando su segundo modelo, y cuando vuelve a funcionar.', { team_name: alert.team_name }) }
     : buildMessage(alert, { used, limit: limit ?? 0, pct: limit ? (used / limit) * 100 : 0 },

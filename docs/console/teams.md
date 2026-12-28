@@ -143,6 +143,23 @@ incoming webhook.
   email when the policy's default model stops working as set ([Default
   model](providers-and-gateways.md#default-model)), for example to a Slack
   channel.
+- **Señal de proveedor** and **Capacidad de los gateways** (from 1.5,
+  migration 083) are the whole organization's, with no team: only who
+  manages alerts for the whole organization (Owner, Admin) sets them, and
+  team managers do not see them. They have no threshold.
+  - *Señal de proveedor*: a [provider signal](providers-and-gateways.md)
+    started taking a configuration, or one of its models, to the end of the
+    routes or out of them: by hand, by latency or from the outside source.
+    Once per signal and start (a latency signal that ends and comes back is
+    told again); signals more than an hour old when the alert first looks
+    are not news.
+  - *Capacidad de los gateways*: a gateway turned requests away for
+    capacity, or takes more than 80 % of its capacity (*Uso y capacidad* in
+    Gateways says 70 %; the PrometheusRule's `StratumGatewayNearCapacity`,
+    80 %). At most every six hours per gateway and state, and only for
+    gateways that synced in the last 15 minutes.
+  Nobody gets them unasked: unlike the default model and retiring models,
+  they go only to the alerts set up for them.
 
 Sending, configured on the control plane:
 

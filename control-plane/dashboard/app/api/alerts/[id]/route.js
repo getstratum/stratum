@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic'
 import { route, readJson, json, badRequest, notFound, idParam } from '../../../../lib/route.js'
 import { audit } from '../../../../lib/audit.js'
-import { alertFields, checkDestination } from '../../../../lib/alerts.js'
+import { alertFields, checkDestination, ORG_TYPES } from '../../../../lib/alerts.js'
 import { L } from '../../../../lib/i18n.js'
 
 async function loadAlert(db, session, params) {
@@ -17,6 +17,10 @@ export const PATCH = route('alerts.manage', async (req, { session, db, params })
   const alert = await loadAlert(db, session, params)
   const body = await readJson(req)
   const f = alertFields(body)
+  // A team's alert stays a team's, and the organization's stays its own.
+  if (f.alertType !== undefined && ORG_TYPES.has(f.alertType) !== (alert.team_id === null)) {
+    throw badRequest(L('Este tipo de alerta es de otro alcance: crea una alerta nueva.'))
+  }
   if (f.channel !== undefined || f.destination !== undefined) {
     checkDestination(f.channel ?? alert.channel, f.destination ?? alert.destination)
   }

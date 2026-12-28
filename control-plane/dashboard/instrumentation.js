@@ -99,6 +99,7 @@ export async function register() {
   const { evaluateAlerts, alertConfig } = await import('./lib/alert-delivery.js')
   const { evaluateDefaults } = await import('./lib/default-model-notices.js')
   const { evaluateRetiring } = await import('./lib/retiring-models.js')
+  const { evaluateOps } = await import('./lib/ops-alerts.js')
   let retiringAt = 0 // models that retire: at most once an hour
   const { intervalS } = alertConfig()
   if (intervalS > 0) {
@@ -113,6 +114,8 @@ export async function register() {
         // Policies whose default model stopped working as set (H-09).
         const notices = await evaluateDefaults(getDb())
         if (notices.length) console.log(`[default-model] ${notices.length} notices`)
+        // Provider signals and gateways near their capacity (migration 083).
+        for (const r of await evaluateOps(getDb())) console.log(`[ops-alerts] org ${r.orgId}: ${r.kind} ${r.key} (${r.sent} sent)`)
         if (Date.now() - retiringAt >= 60 * 60 * 1000) {
           retiringAt = Date.now()
           for (const r of await evaluateRetiring(getDb())) console.log(`[retiring] org ${r.orgId}: ${r.models.join(', ')} (${r.sent} sent)`)
