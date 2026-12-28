@@ -5,10 +5,12 @@ package provider
 import (
 	"context"
 	"errors"
+	"github.com/getstratum/stratum/gateway/internal/awscred"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/getstratum/stratum/gateway/internal/gsa"
 	"github.com/getstratum/stratum/gateway/internal/snapshot"
@@ -44,7 +46,7 @@ var defaultBaseURLs = map[string]string{
 // change (Target, Authorize, Adapt).
 func KindOf(slug string) Kind {
 	switch slug {
-	case "anthropic", "vertex", "anthropic-gcp":
+	case "anthropic", "vertex", "anthropic-gcp", "bedrock":
 		return KindAnthropic
 	case "azure":
 		return KindAzure
@@ -56,7 +58,7 @@ func KindOf(slug string) Kind {
 // MessagesOnly: providers that take only Anthropic's Messages API, with no
 // OpenAI SDK compatibility endpoint for the gateway to send OpenAI's format
 // to (wireKind): Claude on Google Cloud.
-func MessagesOnly(slug string) bool { return snapshot.GoogleCloud(slug) }
+func MessagesOnly(slug string) bool { return snapshot.GoogleCloud(slug) || snapshot.Bedrock(slug) }
 
 // BaseURL returns the configured base URL or the provider's default. Vertex
 // AI's host follows its location (ADR-0032): the global endpoint, a
@@ -70,6 +72,10 @@ func BaseURL(p snapshot.Provider) (string, bool) {
 		return "https://" + vertexHost(extra(p, "location", "global")), true
 	case "anthropic-gcp":
 		return "https://claude.googleapis.com", true
+	case "bedrock":
+		// Claude in Amazon Bedrock (ADR-0035): Anthropic's Messages API under
+		// /anthropic of the region's bedrock-mantle endpoint.
+		return "https://bedrock-mantle." + BedrockRegion(p) + ".api.aws/anthropic", true
 	}
 	u, ok := defaultBaseURLs[p.Slug]
 	return u, ok
@@ -84,6 +90,10 @@ func vertexHost(location string) string {
 	}
 	return location + "-aiplatform.googleapis.com"
 }
+
+// BedrockRegion: the AWS region of a Bedrock configuration, us-east-1 if
+// it names none.
+func BedrockRegion(p snapshot.Provider) string { return extra(p, "region", "us-east-1") }
 
 // extra is a text field of the provider's extra_config, or def.
 func extra(p snapshot.Provider, name, def string) string {
@@ -114,6 +124,16 @@ func (e *PathError) Error() string { return e.Message }
 //   - anthropic-gcp: the Claude API's paths under the project's workspace,
 //     ".../workspaces/{workspace}/invoke/v1/messages".
 func Target(p snapshot.Provider, base, path, model string, stream bool, rawQuery string) (string, error) {
+	if snapshot.Bedrock(p.Slug) {
+		// bedrock-mantle has the Messages API and token counting; no
+		// batches, Files API or model list (ADR-0035).
+		switch strings.TrimSuffix(strings.TrimPrefix(path, "/"), "/") {
+		case "v1/messages", "v1/messages/count_tokens":
+			return TargetURL(p, base, path, rawQuery), nil
+		}
+		return "", &PathError{Status: http.StatusNotFound, Code: "unsupported_path",
+			Message: "Claude in Amazon Bedrock serves only /v1/messages and /v1/messages/count_tokens"}
+	}
 	if !snapshot.GoogleCloud(p.Slug) {
 		return TargetURL(p, base, path, rawQuery), nil
 	}
@@ -188,6 +208,9 @@ func (e *CredentialError) Unwrap() error { return e.Err }
 // key's service account or, with no key, of the workload the gateway runs as
 // (the metadata server: GKE Workload Identity, Cloud Run, Compute Engine).
 func Authorize(ctx context.Context, h http.Header, p snapshot.Provider) error {
+	if snapshot.Bedrock(p.Slug) {
+		return authorizeBedrock(h, p)
+	}
 	if !snapshot.GoogleCloud(p.Slug) {
 		SetAuth(h, p)
 		return nil
@@ -212,6 +235,48 @@ func Authorize(ctx context.Context, h http.Header, p snapshot.Provider) error {
 	} else if h.Get("anthropic-version") == "" {
 		h.Set("anthropic-version", "2023-06-01")
 	}
+	return nil
+}
+
+// authorizeBedrock: a Bedrock API key goes as x-api-key, as Anthropic's
+// does; an access key, or none, is a SigV4 signature, which Sign adds once
+// the request is final.
+func authorizeBedrock(h http.Header, p snapshot.Provider) error {
+	if p.AWSErr != "" {
+		return &CredentialError{errors.New("provider bedrock: its access key: " + p.AWSErr)}
+	}
+	if p.AWS == nil && strings.TrimSpace(p.APIKey) != "" {
+		SetAuth(h, p)
+		return nil
+	}
+	h.Del("x-api-key")
+	if h.Get("anthropic-version") == "" {
+		h.Set("anthropic-version", "2023-06-01")
+	}
+	return nil
+}
+
+// BedrockService is the SigV4 service name of bedrock-mantle.
+const BedrockService = "bedrock-mantle"
+
+// Sign signs a request to Claude in Amazon Bedrock with SigV4 when its
+// configuration has an access key, or no credential (the gateway's own AWS
+// identity, awscred.Default); with a Bedrock API key, or for any other
+// provider, it does nothing. body is what req sends.
+func Sign(ctx context.Context, req *http.Request, body []byte, p snapshot.Provider) error {
+	if !snapshot.Bedrock(p.Slug) || (p.AWS == nil && strings.TrimSpace(p.APIKey) != "") {
+		return nil
+	}
+	var c awscred.Creds
+	if p.AWS != nil {
+		c = *p.AWS
+	} else {
+		var err error
+		if c, err = awscred.Default.Get(ctx); err != nil {
+			return &CredentialError{err}
+		}
+	}
+	awscred.Sign(req, body, c, BedrockRegion(p), BedrockService, time.Now())
 	return nil
 }
 

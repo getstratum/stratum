@@ -11,7 +11,7 @@ const PROVIDER_FILTER = [
   ['anthropic', 'Anthropic'], ['openai', 'OpenAI'], ['gemini', 'Google Gemini'], ['mistral', 'Mistral'],
   ['groq', 'Groq'], ['deepseek', 'DeepSeek'], ['openrouter', 'OpenRouter'], ['xai', 'xAI'],
   ['together', 'Together AI'], ['azure', 'Azure OpenAI'], ['vertex', 'Claude (Vertex AI)'],
-  ['anthropic-gcp', 'Claude (Google Cloud)'], ['ollama', 'Ollama'],
+  ['anthropic-gcp', 'Claude (Google Cloud)'], ['bedrock', 'Claude (Amazon Bedrock)'], ['ollama', 'Ollama'],
 ].map(([slug, label]) => ({ slug, label }))
 
 const STATUS_OPTIONS = tr([

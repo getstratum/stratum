@@ -772,6 +772,45 @@ test('providers: Claude on Vertex AI with no key, the gateway on its Google Clou
   }
 })
 
+test('providers: Claude in Amazon Bedrock with an IAM access key, signed by the gateway (ADR-0035)', async () => {
+  test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
+  // In Proveedores: the region and an access key as JSON (the mock checks
+  // the SigV4 signature's shape and the body's hash), the mock's address.
+  const label = `${RUN} Bedrock`
+  await page.goto('/providers')
+  await page.getByRole('button', { name: 'Agregar proveedor' }).click()
+  const d = dialog('Agregar proveedor')
+  await d.getByLabel('Buscar proveedor').fill('bedrock')
+  await d.getByRole('button').filter({ has: page.getByText('Claude en Amazon Bedrock', { exact: true }) }).click()
+  await d.getByLabel('Nombre visible').fill(label)
+  await d.getByTestId('provider-aws-region').fill('eu-west-1')
+  await d.getByTestId('provider-aws-key').fill('{"access_key_id": "AKIAE2EEXAMPLE000000", "secret_access_key": "e2e/secret+EXAMPLE"}')
+  await d.getByLabel(/^URL base/).fill('http://127.0.0.1:8080/anthropic')
+  await d.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.locator('tr').filter({ hasText: label })).toBeVisible()
+  const br = (await api('GET', '/api/internal/providers')).body.providers.find((p) => p.display_name === label)
+  created.providerIds.push(br.id)
+  expect(br.extra_config).toEqual({ region: 'eu-west-1' })
+  expect(br.api_key_hint).toBe('AKIAE2EEXAMPLE000000')
+
+  const agent = `${RUN}-bedrock`
+  const key = (await api('POST', '/api/agents', { name: agent, teamId: ((await api('GET', '/api/teams')).body ?? []).find((t) => t.name === TEAM).id })).body.apiKey
+  created.agentNames.push(agent)
+  const messages = (extra = {}) => fetch(`${GATEWAY}/v1/messages`, {
+    method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({ model: 'bedrock/anthropic.claude-opus-5-5', max_tokens: 16, messages: [{ role: 'user', content: 'hola' }], ...extra }),
+    signal: AbortSignal.timeout(30_000),
+  })
+  await eventually(async () => (await messages()).status, 200, SYNC_MS, 'Claude in Amazon Bedrock')
+  const streamed = await messages({ stream: true })
+  expect(streamed.status).toBe(200)
+  expect(await streamed.text()).toContain('Hola')
+  await eventually(async () => {
+    const rows = ((await api('GET', '/api/logs?limit=50')).body ?? []).filter((x) => x.agent_name === agent && x.status_code === 200)
+    return rows.length >= 2 && rows.every((x) => x.provider === 'bedrock' && x.provider_config_id === br.id && x.tokens_input === 12)
+  }, true, SYNC_MS, 'Requests shows Claude in Amazon Bedrock')
+})
+
 test('providers: a signal takes a configuration out of the routes until it ends, and Requests says so (ADR-0033)', async () => {
   test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
   const [provider, model] = MODEL.split(/\/(.*)/s)

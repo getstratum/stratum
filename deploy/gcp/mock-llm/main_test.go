@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -118,5 +120,38 @@ func TestToolCalls(t *testing.T) {
 	config{}.chat(w, req)
 	if !strings.Contains(w.Body.String(), `"name":"verify__hora"`) || !strings.Contains(w.Body.String(), `"finish_reason":"tool_calls"`) || !strings.HasSuffix(w.Body.String(), "data: [DONE]\n\n") {
 		t.Fatalf("stream: %s", w.Body.String())
+	}
+}
+
+// Claude in Amazon Bedrock: a signature for bedrock-mantle over this body,
+// or a Bedrock API key; nothing else.
+func TestClaudeOnBedrock(t *testing.T) {
+	body := `{"model":"anthropic.claude-opus-5-5","max_tokens":5,"messages":[]}`
+	sum := sha256.Sum256([]byte(body))
+	try := func(h map[string]string, b string) int {
+		r := httptest.NewRequest("POST", "/anthropic/v1/messages", strings.NewReader(b))
+		for k, v := range h {
+			r.Header.Set(k, v)
+		}
+		w := httptest.NewRecorder()
+		config{}.claudeOnBedrock(w, r)
+		return w.Code
+	}
+	signed := map[string]string{"Authorization": "AWS4-HMAC-SHA256 Credential=AKIA/20261228/us-east-1/bedrock-mantle/aws4_request, SignedHeaders=host, Signature=x",
+		"X-Amz-Date": "20261228T000000Z", "X-Amz-Content-Sha256": hex.EncodeToString(sum[:])}
+	if c := try(signed, body); c != 200 {
+		t.Errorf("signed: %d", c)
+	}
+	if c := try(signed, strings.Replace(body, "5,", "6,", 1)); c != 403 {
+		t.Errorf("another body: %d", c)
+	}
+	if c := try(map[string]string{"X-Api-Key": "ABSK"}, body); c != 200 {
+		t.Errorf("api key: %d", c)
+	}
+	if c := try(nil, body); c != 403 {
+		t.Errorf("nothing: %d", c)
+	}
+	if c := try(map[string]string{"X-Api-Key": "ABSK"}, `{"model":"claude-opus-5-5"}`); c != 400 {
+		t.Errorf("not a Bedrock ID: %d", c)
 	}
 }

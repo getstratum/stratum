@@ -32,6 +32,9 @@ import (
 //     providers may refuse an unknown field, so only these two.
 //   - Not through Anthropic's OpenAI SDK compatibility endpoint (an OpenAI
 //     format request to Anthropic): it is not documented there.
+//   - Not to Claude in Amazon Bedrock (ADR-0035): Bedrock documents prompt
+//     caching with breakpoints, not the top-level cache_control, which it
+//     could refuse; an application's own breakpoints pass as they are.
 
 // promptCacheLabel marks in Requests the requests the gateway asked to cache.
 const promptCacheLabel = "prompt_cache_auto"
@@ -42,7 +45,7 @@ const promptCacheLabel = "prompt_cache_auto"
 func askPromptCache(body map[string]any, raw []byte, rt *route, rec *record) string {
 	path := strings.Trim(rt.path, "/")
 	switch {
-	case rt.kind == provider.KindAnthropic && path == "v1/messages":
+	case rt.kind == provider.KindAnthropic && path == "v1/messages" && rt.slug != "bedrock":
 		// Any cache_control in the request, even inside a text: the
 		// application handles caching itself, or might; leave it alone.
 		if bytes.Contains(raw, []byte(`"cache_control"`)) {

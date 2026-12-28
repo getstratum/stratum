@@ -23,7 +23,7 @@ export const METHOD = `ecologits-${VERSION}`
 // so it takes OpenAI's figures, and Claude on Google Cloud Anthropic's. A
 // router names the lab in the model ID.
 const PROVIDER_MAP = {
-  openai: 'openai', azure: 'openai', anthropic: 'anthropic', vertex: 'anthropic', 'anthropic-gcp': 'anthropic', gemini: 'google_genai',
+  openai: 'openai', azure: 'openai', anthropic: 'anthropic', vertex: 'anthropic', 'anthropic-gcp': 'anthropic', bedrock: 'anthropic', gemini: 'google_genai',
   mistral: 'mistralai', cohere: 'cohere',
 }
 const LAB_PREFIX = {

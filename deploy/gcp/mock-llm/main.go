@@ -72,6 +72,7 @@ func main() {
 	mux.HandleFunc("POST /v1/audio/transcriptions", transcriptions)
 	// Claude on Google Cloud and the metadata server (claude.go).
 	mux.HandleFunc("POST /v1/projects/", cfg.claudeOnGoogle)
+	mux.HandleFunc("POST /anthropic/v1/messages", cfg.claudeOnBedrock)
 	mux.HandleFunc("GET /computeMetadata/v1/instance/service-accounts/default/token", metadataToken)
 	// An outside source of provider signals (signals.go).
 	mux.HandleFunc("POST /signal-source", signalSource)

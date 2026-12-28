@@ -193,6 +193,45 @@ test('providers: Claude on Google Cloud, with a service account key or with none
   for (const id of [vx.body.id, ag.body.id]) await call('internal/providers', 'DELETE', { as: B.owner, query: `?id=${id}` })
 })
 
+test('providers: Claude in Amazon Bedrock, with an access key, a Bedrock API key or nothing (ADR-0035)', { skip }, async () => {
+  for (const [body, why] of [
+    [{ provider: 'bedrock', extra_config: { region: 'Virginia' } }, 'region'],
+    [{ provider: 'bedrock', api_key: '{"access_key_id":"AKIA1234567890ABCDEF"}' }, 'no secret'],
+    [{ provider: 'bedrock', api_key: '{not json' }, 'not JSON'],
+    [{ provider: 'bedrock', api_key: 'two words' }, 'an API key has no spaces'],
+    [{ provider: 'bedrock', base_url: 'http://bedrock.internal' }, 'https only'],
+  ]) assert.equal((await call('internal/providers', 'POST', { as: B.owner, body })).status, 400, why)
+
+  const access = { access_key_id: 'AKIA1234567890ABCDEF', secret_access_key: 'wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY', extra: 'x' }
+  const ak = await call('internal/providers', 'POST', { as: B.owner,
+    body: { provider: 'bedrock', api_key: JSON.stringify(access), extra_config: { region: 'eu-west-1', ignored: 1 } } })
+  assert.equal(ak.status, 201, JSON.stringify(ak.body))
+  assert.equal(ak.body.api_key_hint, 'AKIA1234567890ABCDEF', 'the key ID, never the secret')
+  assert.deepEqual(ak.body.extra_config, { region: 'eu-west-1' })
+  assert.equal(ak.body.default_base_url, 'https://bedrock-mantle.eu-west-1.api.aws/anthropic')
+  const presets = (await call('internal/providers', 'GET', { as: B.owner })).body.presets
+  assert.equal(presets.find(p => p.id === 'bedrock').aws, true)
+
+  const client = await db.connect()
+  try {
+    const s = await buildSyncResponse(client, { orgId: B.id, sinceVersion: 0, syncIntervalS: 30, decrypt: decryptSecret, warn: () => {} })
+    const sent = s.provider_configs.find(p => p.provider === 'bedrock')
+    assert.deepEqual(JSON.parse(sent.api_key), { access_key_id: access.access_key_id, secret_access_key: access.secret_access_key })
+    assert.deepEqual(sent.extra_config, { region: 'eu-west-1' })
+  } finally {
+    client.release()
+  }
+  // A Bedrock API key; then none: the gateways' own AWS identity; the region changes.
+  const api = await call('internal/providers', 'PATCH', { as: B.owner, query: `?id=${ak.body.id}`, body: { api_key: 'ABSKQmVkcm9ja0FQSUtleS1leGFtcGxl' } })
+  assert.equal(api.status, 200, JSON.stringify(api.body))
+  assert.equal(api.body.api_key_hint, '…cGxl')
+  const none = await call('internal/providers', 'PATCH', { as: B.owner, query: `?id=${ak.body.id}`, body: { api_key: '', extra_config: { region: 'us-west-2' } } })
+  assert.equal(none.status, 200, JSON.stringify(none.body))
+  assert.equal(none.body.api_key_hint, null)
+  assert.equal(none.body.default_base_url, 'https://bedrock-mantle.us-west-2.api.aws/anthropic')
+  await call('internal/providers', 'DELETE', { as: B.owner, query: `?id=${ak.body.id}` })
+})
+
 test('providers: edit, disable, replace the key, revoke; scoped to the organization', { skip }, async () => {
   const { body: pc } = await call('internal/providers', 'POST', { as: A.owner, body: { provider: 'mistral', api_key: 'mistral-key-0000aaaa' } })
   const q = `?id=${pc.id}`

@@ -13,6 +13,12 @@
  * credential is a service account's JSON key, or none: then gateways use
  * the token of the workload they run as on Google Cloud.
  *
+ * Claude in Amazon Bedrock (ADR-0035), "bedrock", takes the same API at
+ * the region's bedrock-mantle endpoint. Its credential is a Bedrock API
+ * key, an IAM access key as JSON (signed with SigV4), or none: then
+ * gateways sign with the AWS identity they run as (task or pod role, IAM
+ * role for their service account).
+ *
  * Custom providers are any OpenAI-compatible endpoint (vLLM, Ollama,
  * LiteLLM, an internal service), named "custom-<name>".
  *
@@ -27,6 +33,7 @@ import { CATALOG } from './provider-catalog.js'
 import { kindHint } from './model-kind.js'
 import { capabilityHints } from './model-capabilities.js'
 import { L } from './i18n.js'
+import { secretHint } from './secrets.js'
 
 // base:     the gateway's default address (null: the configuration must give one)
 // models:   path that lists models, for the connection test (null: no test)
@@ -35,6 +42,7 @@ import { L } from './i18n.js'
 // free:     the provider offers a free tier (as listed by the catalog; it changes)
 // docs:     where to get a key
 // google:   Claude on Google Cloud: a service account key, or none (ADR-0032)
+// aws:      Claude in Amazon Bedrock: a Bedrock API key, an access key, or none (ADR-0035)
 export const PRESETS = {
   anthropic:  { label: 'Anthropic',     protocol: 'anthropic', base: 'https://api.anthropic.com',                                models: '/v1/models?limit=1000', key: true, category: 'lab',       free: false, docs: 'https://console.anthropic.com/settings/keys' },
   openai:     { label: 'OpenAI',        protocol: 'openai',    base: 'https://api.openai.com',                                   models: '/v1/models', key: true,  category: 'lab',       free: false, docs: 'https://platform.openai.com/api-keys' },
@@ -49,6 +57,7 @@ export const PRESETS = {
   // The gateway builds the address from extra_config (project, location,
   // workspace); a base URL is only for a private endpoint.
   vertex:          { label: 'Claude en Google Cloud (Vertex AI)', protocol: 'anthropic', base: 'https://aiplatform.googleapis.com', models: null, key: false, google: true, category: 'cloud', free: false, docs: 'https://console.cloud.google.com/iam-admin/serviceaccounts' },
+  bedrock:         { label: 'Claude en Amazon Bedrock', protocol: 'anthropic', base: 'https://bedrock-mantle.us-east-1.api.aws/anthropic', models: null, key: false, aws: true, category: 'cloud', free: false, docs: 'https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html' },
   'anthropic-gcp': { label: 'Claude en Google Cloud (Anthropic)', protocol: 'anthropic', base: 'https://claude.googleapis.com',     models: null, key: false, google: true, category: 'cloud', free: false, docs: 'https://console.cloud.google.com/iam-admin/serviceaccounts' },
   ollama:     { label: 'Ollama',        protocol: 'openai',    base: null,                                                       models: null,         key: false, category: 'self',      free: false, docs: null },
 }
@@ -85,8 +94,9 @@ export function providerName(value) {
  * A base URL in a request, validated, or null (use the provider's default).
  * Presets talk to the public internet, so only https; Ollama and custom
  * endpoints may be internal plain-HTTP addresses (gateways call them, the
- * control plane does not). STRATUM_GOOGLE_CLOUD_ALLOW_HTTP=true lets Claude
- * on Google Cloud have one too: only for tests against a mock (the
+ * control plane does not). STRATUM_CLOUD_ALLOW_HTTP=true (or its older
+ * name, STRATUM_GOOGLE_CLOUD_ALLOW_HTTP) lets Claude on Google Cloud and in
+ * Amazon Bedrock have one too: only for tests against a mock (the
  * end-to-end test's).
  */
 export function baseUrl(value, info, env = process.env) {
@@ -101,7 +111,8 @@ export function baseUrl(value, info, env = process.env) {
   } catch {
     throw badRequest(L('URL base inválida.'))
   }
-  const internalOk = info.custom || info.base === null || (info.google && env.STRATUM_GOOGLE_CLOUD_ALLOW_HTTP === 'true')
+  const cloudHttp = env.STRATUM_CLOUD_ALLOW_HTTP === 'true' || env.STRATUM_GOOGLE_CLOUD_ALLOW_HTTP === 'true'
+  const internalOk = info.custom || info.base === null || ((info.google || info.aws) && cloudHttp)
   if (u.protocol !== 'https:' && !(internalOk && u.protocol === 'http:')) {
     throw badRequest(internalOk ? L('La URL base tiene que ser http(s).') : L('La URL base tiene que ser https.'))
   }
@@ -114,14 +125,53 @@ export function baseUrl(value, info, env = process.env) {
 const GCP_PROJECT_RE = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/
 const GCP_LOCATION_RE = /^[a-z][a-z0-9-]{0,30}[a-z0-9]$/
 const WORKSPACE_RE = /^[A-Za-z0-9_-]{1,100}$/
+const AWS_REGION_RE = /^[a-z]{2}(-gov|-iso[a-z]?)?-[a-z]+-\d{1,2}$/
+
+/** The address gateways use when a configuration has none. Bedrock's depends on its region. */
+export function defaultBase(provider, extra) {
+  if (provider === 'bedrock') return `https://bedrock-mantle.${extra?.region || 'us-east-1'}.api.aws/anthropic`
+  return describe(provider)?.base ?? null
+}
+
+/**
+ * A Bedrock credential (ADR-0035): an IAM access key as JSON, kept as
+ * {access_key_id, secret_access_key[, session_token]}, or a Bedrock API key.
+ * Returns what is stored and what the list shows of it.
+ */
+export function awsCredential(value) {
+  if (typeof value !== 'string' || !value.trim() || value.length > 8192) throw badRequest(L('Credencial de AWS inválida.'))
+  const text = value.trim()
+  if (!text.startsWith('{')) {
+    if (/\s/.test(text) || text.length > 4096) throw badRequest(L('API key de Bedrock inválida.'))
+    return { stored: text, hint: secretHint(text) }
+  }
+  let k
+  try { k = JSON.parse(text) } catch { throw badRequest(L('La clave de acceso no es un JSON válido.')) }
+  const id = typeof k?.access_key_id === 'string' ? k.access_key_id.trim() : ''
+  const secret = typeof k?.secret_access_key === 'string' ? k.secret_access_key.trim() : ''
+  if (!/^[A-Z0-9]{16,128}$/.test(id) || !secret) {
+    throw badRequest(L('La clave de acceso necesita access_key_id y secret_access_key.'))
+  }
+  const token = typeof k.session_token === 'string' ? k.session_token.trim() : ''
+  return {
+    stored: JSON.stringify({ access_key_id: id, secret_access_key: secret, ...(token ? { session_token: token } : {}) }),
+    hint: id,
+  }
+}
 
 /**
  * Azure needs the API version; Claude on Google Cloud, the project and
  * where (ADR-0032): Vertex AI's location ("global" by default, "us", "eu"
- * or a region), the Anthropic-managed API's workspace. Nothing else is
- * accepted in extra_config.
+ * or a region), the Anthropic-managed API's workspace; Claude in Amazon
+ * Bedrock, its AWS region (us-east-1 by default, ADR-0035). Nothing else
+ * is accepted in extra_config.
  */
 export function extraConfig(value, provider) {
+  if (provider === 'bedrock') {
+    const region = typeof value?.region === 'string' && value.region.trim() ? value.region.trim() : 'us-east-1'
+    if (!AWS_REGION_RE.test(region)) throw badRequest(L('Región de AWS inválida (por ejemplo, us-east-1 o eu-west-1).'))
+    return { region }
+  }
   if (provider === 'vertex' || provider === 'anthropic-gcp') {
     const project = typeof value?.project_id === 'string' ? value.project_id.trim() : ''
     if (!GCP_PROJECT_RE.test(project)) throw badRequest(L('Falta el ID del proyecto de Google Cloud (por ejemplo, mi-proyecto-123).'))
