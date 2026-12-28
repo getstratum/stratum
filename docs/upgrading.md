@@ -13,6 +13,14 @@ Back up the database before you upgrade.
 
 ## From 1.4 to 1.5
 
+- **Gateway groups in Consumo and the API v1:** Consumo adds up usage by
+  gateway group (`by=gateway_group`, filter `gateway_group`). A new
+  permission, `agents.group` (Owner, Admin; a service token scope), changes
+  an agent's group: the console asks for it where it asked for
+  `gateways.manage`, which Owners and Admins hold too, so nothing changes
+  for people. A service token needs it besides `keys.manage` to send
+  `gateway_group_id` in `POST` or `PATCH /api/v1/agents`.
+
 - **Alerts for provider signals and gateway capacity** (migration 083,
   additive): two organization-wide alert types in Alertas, *Señal de
   proveedor* and *Capacidad de los gateways*

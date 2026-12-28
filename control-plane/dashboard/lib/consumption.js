@@ -29,6 +29,9 @@
  * (always on, 1.4) is worth to each group: negative where prefixes are
  * written and rarely read again.
  *
+ * Gateway groups are the group of the gateway that served each request, as
+ * it is now (ADR-0030); requests recorded without their gateway are out.
+ *
  * Policies are the version's policy each request was decided by
  * (migration 073): requests through gateways before 1.4 have none.
  *
@@ -42,8 +45,9 @@
 import { badRequest, isUuid } from './route.js'
 import { logsScope } from './usage.js'
 import { L } from './i18n.js'
+import { GENERAL } from './gateway-groups.js'
 
-export const DIMENSIONS = ['team', 'agent', 'app', 'user', 'policy', 'model', 'provider', 'label', 'mcp']
+export const DIMENSIONS = ['team', 'agent', 'app', 'user', 'policy', 'gateway_group', 'model', 'provider', 'label', 'mcp']
 
 // Reasons a gateway refuses a request because of the team's policy or quota,
 // or the organization's state or plan, not because something failed.
@@ -60,6 +64,9 @@ const KEY = {
   app:      `r.agent_id::text`,
   user:     `r.user_id::text`,
   policy:   `r.policy_id::text`,
+  // The group of the gateway that served it, as it is now (ADR-0030), as
+  // Requests filters it: General for a gateway with none.
+  gateway_group: `COALESCE((SELECT gi.gateway_group_id FROM data_plane_instances gi WHERE gi.id = r.instance_id AND gi.org_id = r.org_id), '${GENERAL}'::uuid)::text`,
   // Refused before a provider was chosen: no provider (NULL, "Sin asignar").
   model:    `NULLIF(r.provider, '') || '/' || r.model_id`,
   provider: `NULLIF(r.provider, '')`,
@@ -84,11 +91,12 @@ const PRESENT = {
   app: 'r.agent_id IS NOT NULL AND r.user_id IS NOT NULL',
   user: 'r.user_id IS NOT NULL',
   policy: 'r.policy_id IS NOT NULL',
+  gateway_group: 'r.instance_id IS NOT NULL',
   model: `r.provider IS DISTINCT FROM 'mcp'`, provider: `r.provider IS DISTINCT FROM 'mcp'`,
   label: 'cardinality(r.labels) > 0',
   mcp: `r.provider = 'mcp'`,
 }
-const IDS = ['team', 'agent', 'app', 'user', 'policy'] // uuid keys, with names
+const IDS = ['team', 'agent', 'app', 'user', 'policy', 'gateway_group'] // uuid keys, with names
 
 /**
  * Validated ?by and the optional drill-down filter (one of ?team ?agent
@@ -201,6 +209,10 @@ const shape = r => ({
 async function labels(db, session, kind, keys) {
   if (!keys.length) return new Map()
   if (kind === 'policy') return policyNames(db, session, keys)
+  if (kind === 'gateway_group') {
+    const { rows } = await db.query(`SELECT id::text AS id, name AS label FROM gateway_groups WHERE org_id = $1 AND id::text = ANY($2)`, [session.orgId, keys])
+    return new Map([[GENERAL, L('General')], ...rows.map(r => [r.id, r.label])])
+  }
   const table = { team: 'teams', agent: 'agents', app: 'agents', user: 'users' }[kind]
   if (!table) return new Map(keys.map(k => [k, k]))
   const name = kind === 'user' ? `COALESCE(NULLIF(name, ''), email)` : 'name'

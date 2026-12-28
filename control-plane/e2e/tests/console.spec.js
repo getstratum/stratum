@@ -495,6 +495,14 @@ test('usage: what the prompt cache saved, per policy, and a negative net in ambe
   }
 })
 
+test('usage: by gateway group, General for gateways without one (ADR-0030)', async () => {
+  await page.goto('/usage?by=gateway_group')
+  await expect(page.getByRole('button', { name: 'Grupos de gateways', pressed: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Por grupo de gateways' })).toBeVisible()
+  // The e2e gateway is in General and has served requests by now.
+  await expect(page.getByRole('row').filter({ hasText: 'General' }).first()).toBeVisible()
+})
+
 test('alerts: provider signals, for the whole organization, with no team (migration 083)', async () => {
   const dest = `${RUN}-ops@example.com`
   await page.goto('/alerts')

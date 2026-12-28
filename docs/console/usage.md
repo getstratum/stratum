@@ -1,8 +1,8 @@
 # Consumption
 
 **Consumo** shows what gateways reported (ADR-0009), grouped by one
-dimension: team, agent, application, person, policy, model, provider,
-label or MCP tool.
+dimension: team, agent, application, person, policy, gateway group, model,
+provider, label or MCP tool.
 
 - **Totals:** estimated cost, requests (share with an error, and how many a
   policy refused), tokens in and out, the prompt cache's net (below),
@@ -37,6 +37,10 @@ label or MCP tool.
   deleted since keeps the name of its last version. Requests through older
   gateways have no policy and are not in this dimension. A row opens its
   teams. A team manager sees their team's policy only.
+- **Gateway groups** (from 1.5): the group of the gateway that served each
+  request, as the gateway is now (moving a gateway moves its history), as
+  Requests filters it; General for gateways without one. Requests recorded
+  without their gateway are not in this dimension.
 - **Prompt cache** (from 1.5, migration 082): gateways ask the provider
   for its prompt cache on every request (1.4). A cached prefix read costs
   about a tenth of the input price; one written costs more (Anthropic:
@@ -56,10 +60,10 @@ label or MCP tool.
 - **Who sees what:** the same as the rest of the usage views. A team manager
   sees their team only.
 
-API: `GET /api/v1/usage?by=team|agent|app|user|policy|model|provider|label|mcp`
+API: `GET /api/v1/usage?by=team|agent|app|user|policy|gateway_group|model|provider|label|mcp`
 with the period (`from`/`to` or `period`) and at most one filter (`team`,
-`agent`, `app`, `user`, `policy`, `model` as `provider/model`, `provider`,
-`label`, `mcp`). Rows by `app` carry `people`; every row and the totals
+`agent`, `app`, `user`, `policy`, `gateway_group`, `model` as
+`provider/model`, `provider`, `label`, `mcp`). Rows by `app` carry `people`; every row and the totals
 carry `cache` (`read_tokens`, `write_tokens`, `saved`, `extra`, `net`).
 Permission `usage.read`.
 

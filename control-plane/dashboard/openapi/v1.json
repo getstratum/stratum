@@ -3699,6 +3699,7 @@
                 "app",
                 "user",
                 "policy",
+                "gateway_group",
                 "model",
                 "provider",
                 "label",
@@ -3770,6 +3771,15 @@
               "format": "uuid"
             },
             "description": "Only this person."
+          },
+          {
+            "name": "gateway_group",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only the requests served by gateways of this group, as it is now; the nil UUID is General."
           },
           {
             "name": "policy",
@@ -5387,6 +5397,14 @@
       "AgentCreate": {
         "type": "object",
         "properties": {
+          "gateway_group_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The gateway group its key goes to (ADR-0030); null or the nil UUID is General. Needs the scope agents.group besides keys.manage."
+          },
           "name": {
             "type": "string",
             "maxLength": 255
@@ -5425,6 +5443,14 @@
       "AgentUpdate": {
         "type": "object",
         "properties": {
+          "gateway_group_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The gateway group its key goes to (ADR-0030); null or the nil UUID is General. Needs the scope agents.group besides keys.manage."
+          },
           "name": {
             "type": "string",
             "maxLength": 255
@@ -10693,6 +10719,7 @@
           "clientCredentials": {
             "tokenUrl": "/api/oidc/token",
             "scopes": {
+              "agents.group": "Change an agent's gateway group (with keys.manage)",
               "alerts.manage": "Create and change alerts",
               "alerts.read": "View alerts",
               "apps.read": "View applications",
