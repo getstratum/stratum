@@ -28,4 +28,33 @@ helm install stratum oci://ghcr.io/getstratum/charts/stratum -n stratum --create
 
 Then point `consola.` and `gateway.` at the ALB (Route 53 alias).
 
+## Claude in Amazon Bedrock with no keys
+
+A Claude in Amazon Bedrock configuration with no credential (ADR-0035)
+makes the gateways sign with the IAM role they run as. The gateway chart
+already runs them as a Kubernetes service account of their own; give it a
+fixed name, and the role either way:
+
+```sh
+helm upgrade stratum ... --set gateway.serviceAccount.name=stratum-gateway
+
+# EKS Pod Identity (the agent add-on installed): no annotation.
+aws eks create-pod-identity-association --cluster-name my-cluster \
+  --namespace stratum --service-account stratum-gateway \
+  --role-arn arn:aws:iam::123456789012:role/stratum-gateway
+
+# Or IAM roles for service accounts (an OIDC provider for the cluster):
+helm upgrade stratum ... --set-string 'gateway.serviceAccount.annotations.eks\.amazonaws\.com/role-arn=arn:aws:iam::123456789012:role/stratum-gateway'
+```
+
+The role needs `bedrock-mantle:CreateInference` (and access to the models
+in Bedrock), and a trust policy for `pods.eks.amazonaws.com` (Pod
+Identity) or for the cluster's OIDC provider and
+`system:serviceaccount:stratum:stratum-gateway` (IRSA). EKS injects the
+environment the gateway reads (`AWS_CONTAINER_CREDENTIALS_FULL_URI` or
+`AWS_WEB_IDENTITY_TOKEN_FILE` and `AWS_ROLE_ARN`); the gateway's
+NetworkPolicy leaves its way out open, so it reaches the Pod Identity agent
+and STS. A gateway with no identity sends nothing and says so in its log
+(`502 provider_credential_failed`).
+
 Not yet installed on EKS by the project: rendered in CI.

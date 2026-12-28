@@ -102,7 +102,8 @@ account's JSON key with the role Agent Platform User
 never the key. **With no key**, gateways use the service account they run
 as on Google Cloud (GKE Workload Identity, Cloud Run, Compute Engine), from
 the metadata server: give that account the role, and nothing secret is
-stored. *Editar* → *Quitar la clave* switches a configuration to it.
+stored. *Editar* → *Quitar la clave* switches a configuration to it. On
+GKE, see [Claude on Vertex AI with no key](../deploy/gke.md#claude-on-vertex-ai-with-no-key).
 
 - They take only Messages requests: `/v1/chat/completions` to them is
   `400 provider_format_mismatch`, and a route leaves them out of such a
@@ -143,7 +144,8 @@ serves.
     `AWS_ROLE_ARN`), EKS Pod Identity or an ECS task role, or
     `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in their environment.
     Nothing secret is stored in Stratum. *Editar* → *Quitar la credencial*
-    switches a configuration to it.
+    switches a configuration to it. On EKS, see
+    [Claude in Amazon Bedrock with no keys](../deploy/eks.md#claude-in-amazon-bedrock-with-no-keys).
 
   The identity needs `bedrock-mantle:CreateInference` (and
   `bedrock-mantle:CallWithBearerToken` for an API key), and access to the
