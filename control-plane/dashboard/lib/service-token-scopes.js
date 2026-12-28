@@ -3,7 +3,7 @@
  * so scripts/stratum-admin.mjs reads them without the route helpers.
  */
 export const SCOPES = [
-  'users.read', 'users.manage', 'keys.manage',
+  'users.read', 'users.manage', 'keys.manage', 'agents.group',
   'teams.read', 'teams.manage', 'teams.budget',
   'policies.read', 'policies.manage',
   'alerts.read', 'alerts.manage',

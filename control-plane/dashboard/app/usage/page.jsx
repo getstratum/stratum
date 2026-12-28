@@ -21,6 +21,8 @@ const DIMS = tr([
   { id: 'user',     label: M('Personas'),    one: M('Persona') },
   // The policy that decided each request (gateways 1.4, migration 073).
   { id: 'policy',   label: M('Políticas'),   one: M('Política') },
+  // The group of the gateway that served each request (ADR-0030).
+  { id: 'gateway_group', label: M('Grupos de gateways'), one: M('Grupo de gateways') },
   { id: 'model',    label: M('Modelos'),     one: M('Modelo') },
   { id: 'provider', label: M('Proveedores'), one: M('Proveedor') },
   { id: 'label',    label: M('Etiquetas'),   one: M('Etiqueta') },
@@ -29,7 +31,7 @@ const DIMS = tr([
 ])
 const dimOf = id => DIMS.find(d => d.id === id)
 // Clicking a row narrows to it and groups by the next useful dimension.
-const NEXT = { team: 'agent', agent: 'model', app: 'user', user: 'model', policy: 'team', model: 'agent', provider: 'model', label: 'user', mcp: 'agent' }
+const NEXT = { team: 'agent', agent: 'model', app: 'user', user: 'model', policy: 'team', gateway_group: 'agent', model: 'agent', provider: 'model', label: 'user', mcp: 'agent' }
 // Within a tool, models and providers are empty (and the other way round).
 const APART = { mcp: ['model', 'provider'], model: ['mcp'], provider: ['mcp'] }
 
@@ -222,7 +224,7 @@ export default function UsagePage() {
               </button>
             </p>
           ) : (
-            <p className="text-sm text-muted">{L('Por equipo, agente, aplicación, persona, política, modelo, proveedor, etiqueta o herramienta MCP. Haz clic en una fila para ver su detalle.')}</p>
+            <p className="text-sm text-muted">{L('Por equipo, agente, aplicación, persona, política, grupo de gateways, modelo, proveedor, etiqueta o herramienta MCP. Haz clic en una fila para ver su detalle.')}</p>
           )}
         </div>
         <div className="flex flex-wrap items-end gap-3">

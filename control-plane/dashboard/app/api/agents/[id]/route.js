@@ -46,7 +46,7 @@ export const PATCH = route('keys.manage', async (req, { session, db, params }) =
   // The gateway group its key goes to (ADR-0030): whoever manages gateways.
   let group
   if (body.gatewayGroupId !== undefined) {
-    if (!holdsForOrg(session, 'gateways.manage')) throw forbidden(L('Solo Owner o Admin pueden cambiar el grupo de gateways de un agente.'))
+    if (!holdsForOrg(session, 'agents.group')) throw forbidden(L('Solo Owner o Admin pueden cambiar el grupo de gateways de un agente.'))
     group = await readGroup(db, session.orgId, body.gatewayGroupId)
     set('gateway_group_id', group)
   }

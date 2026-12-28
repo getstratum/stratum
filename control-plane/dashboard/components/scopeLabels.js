@@ -19,6 +19,7 @@ export const SCOPE_LABEL = tr({
   'webhooks.manage': M('Crear, modificar y probar webhooks'),
   'providers.read':  M('Ver proveedores (sin sus claves)'),
   'gateways.read':   M('Ver gateways'),
+  'agents.group':    M('Cambiar el grupo de gateways de un agente (con keys.manage)'),
   'apps.read':       M('Ver aplicaciones'),
   'sso.read':        M('Ver el ingreso con SSO'),
   'usage.read':      M('Ver consumo'),

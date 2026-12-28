@@ -47,6 +47,9 @@ export const PERMISSIONS = {
   'providers.manage':  { owner: 'org', admin: 'org' },
   'gateways.read':     { owner: 'org', admin: 'org', auditor: 'org' },
   'gateways.manage':   { owner: 'org', admin: 'org' },
+  // Which gateway group an agent's key goes to (ADR-0030): apart from the
+  // rest of gateways.manage (their tokens) so a service token can carry it.
+  'agents.group':      { owner: 'org', admin: 'org' },
   // Applications that sign people in with their console account (OIDC)
   'apps.read':         { owner: 'org', admin: 'org', auditor: 'org' },
   'apps.manage':       { owner: 'org', admin: 'org' },

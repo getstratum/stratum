@@ -57,7 +57,7 @@ export const POST = route('keys.manage', async (req, { session, db }) => {
   // Its gateway group (ADR-0030); General unless whoever manages gateways says.
   let group = null
   if (body.gatewayGroupId != null && body.gatewayGroupId !== '') {
-    if (!holdsForOrg(session, 'gateways.manage')) throw forbidden(L('Solo Owner o Admin pueden cambiar el grupo de gateways de un agente.'))
+    if (!holdsForOrg(session, 'agents.group')) throw forbidden(L('Solo Owner o Admin pueden cambiar el grupo de gateways de un agente.'))
     group = await readGroup(db, session.orgId, body.gatewayGroupId)
   }
 

@@ -275,7 +275,14 @@ What a gateway does not have does not exist for it: an agent of another
 group gets 401, and its provider keys never reach it. Each group's card
 says how many gateways it has syncing, its agents and its providers;
 Requests says the gateway that served each request and its group, and
-filters by group.
+filters by group; Consumo adds it up by group (from 1.5, *Grupos de
+gateways*), by the group each gateway is in now.
+
+An agent's group can also change through the API v1 (from 1.5):
+`PATCH /api/v1/agents/{id}` with `gateway_group_id` (null or the nil UUID
+for General), with a service token that has `agents.group` besides
+`keys.manage`. `agents.group` is apart from managing gateways, whose sync
+tokens stay in the console.
 
 ## Agents: deactivated ones
 

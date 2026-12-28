@@ -169,3 +169,53 @@ test('groups: made by an admin, refused to an auditor; a gateway, an agent and p
   assert.deepEqual([...new Set(audit.map(a => a.action))].sort(),
     ['gateway.disable', 'gateway.move', 'gateway.register', 'gateway_group.create', 'gateway_group.delete'])
 })
+
+test('consumption by gateway group, and an agent moved between groups by a service token with agents.group (API v1)', { skip }, async () => {
+  const B = await org()
+  const [g] = await sql(`INSERT INTO gateway_groups (org_id, name) VALUES ($1, 'Aisladas') RETURNING id`, [B.id])
+  const gwIn = `dp_${randomBytes(6).toString('hex')}`
+  const gwGeneral = `dp_${randomBytes(6).toString('hex')}`
+  await sql(`INSERT INTO data_plane_instances (id, org_id, name, sync_token_hash, gateway_group_id) VALUES ($1, $2, 'gw-a', $3, $4)`, [gwIn, B.id, randomBytes(16).toString('hex'), g.id])
+  await sql(`INSERT INTO data_plane_instances (id, org_id, name, sync_token_hash) VALUES ($1, $2, 'gw-g', $3)`, [gwGeneral, B.id, randomBytes(16).toString('hex')])
+  const put = (instance, n) => sql(`
+    INSERT INTO request_logs (id, created_at, org_id, team_id, provider, model_id, tokens_input, tokens_output, cost_usd, status_code, latency_ms, instance_id)
+    SELECT gen_random_uuid(), now() - interval '1 hour', $1, $2, 'openai', 'gpt-4o', 100, 10, 0.01, 200, 300, $3 FROM generate_series(1, $4)`,
+    [B.id, B.team, instance, n])
+  await put(gwIn, 3)
+  await put(gwGeneral, 2)
+  await put(null, 1) // recorded without its gateway: not in this dimension
+
+  const { consumption, parseQuery } = await import('../lib/consumption.js')
+  const from = new Date(Date.now() - 86_400_000)
+  const to = new Date()
+  const r = await consumption(db, { orgId: B.id, scope: 'org' }, { from, to, by: 'gateway_group', filter: null })
+  assert.deepEqual(r.rows.map(x => [x.key, x.label, x.requests]).sort(), [[GENERAL, 'General', 2], [g.id, 'Aisladas', 3]].sort())
+  assert.equal(r.totals.requests, 5)
+  const only = await consumption(db, { orgId: B.id, scope: 'org' }, { from, to, by: 'team', filter: { kind: 'gateway_group', value: g.id } })
+  assert.equal(only.totals.requests, 3)
+  assert.deepEqual(parseQuery(new URLSearchParams({ gateway_group: g.id })).filter, { kind: 'gateway_group', value: g.id })
+  assert.throws(() => parseQuery(new URLSearchParams({ gateway_group: 'Aisladas' })), /inválido/)
+
+  // A service token: keys.manage alone does not move an agent; with agents.group it does.
+  const made = await call('agents', 'POST', { as: B.admin, body: { name: 'mover-bot', teamId: B.team } })
+  assert.equal(made.status, 201, JSON.stringify(made.body))
+  const id = made.body.agent.id
+  const { createToken } = await import('../lib/service-tokens.js')
+  const keysOnly = await createToken(db, { orgId: B.id }, { name: 'keys', scopes: ['keys.manage'], days: 1 })
+  const both = await createToken(db, { orgId: B.id }, { name: 'both', scopes: ['keys.manage', 'agents.group'], days: 1 })
+  const { dispatch } = await import('../lib/api-v1/dispatch.js')
+  const move = async (token, value) => {
+    const res = await dispatch(new NextRequest(`http://console.test/api/v1/agents/${id}`, {
+      method: 'PATCH', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ gateway_group_id: value }),
+    }))
+    return { status: res.status, body: await res.json() }
+  }
+  const refused = await move(keysOnly.raw, g.id)
+  assert.equal(refused.status, 403, JSON.stringify(refused.body))
+  const moved = await move(both.raw, g.id)
+  assert.equal(moved.status, 200, JSON.stringify(moved.body))
+  assert.equal(moved.body.gateway_group_id, g.id)
+  assert.equal((await move(both.raw, GENERAL)).body.gateway_group_id, null)
+  const [{ details }] = await sql(`SELECT details FROM audit_log WHERE org_id = $1 AND action = 'agent.update' ORDER BY at DESC LIMIT 1`, [B.id])
+  assert.equal(details.gatewayGroupId, null)
+})
