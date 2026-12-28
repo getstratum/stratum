@@ -29,7 +29,7 @@
 import { route, readJson, json, badRequest, notFound, conflict, HttpError } from '@/lib/route'
 import { audit } from '@/lib/audit'
 import { encryptSecret, secretHint } from '@/lib/secrets'
-import { describe, providerName, baseUrl, extraConfig, testable, PROVIDERS } from '@/lib/providers'
+import { describe, providerName, baseUrl, extraConfig, testable, PROVIDERS, defaultBase, awsCredential } from '@/lib/providers'
 import { googleKey } from '@/lib/mcp'
 import { randomBytes } from 'crypto'
 import { syncIntervalS } from '@/lib/sync-interval'
@@ -59,12 +59,15 @@ function credential(value, info, { required }) {
   }
   // Claude on Google Cloud: a service account's JSON key (ADR-0032).
   if (info.google) return googleKey(value).json
+  // Claude in Amazon Bedrock: an access key as JSON, or a Bedrock API key (ADR-0035).
+  if (info.aws) return awsCredential(value).stored
   if (typeof value !== 'string' || value.trim().length > 4096) throw badRequest(L('API key inválida.'))
   return value.trim()
 }
 
-/** What the list shows of a credential: a service account's email, or the key's end. */
+/** What the list shows of a credential: a service account's email, an access key's ID, or the key's end. */
 function hintOf(key, info) {
+  if (key && info.aws) return awsCredential(key).hint
   return key && info.google ? googleKey(key).clientEmail : secretHint(key)
 }
 
@@ -111,7 +114,7 @@ function withLabels(row) {
     ...row,
     provider_label: info?.label ?? row.provider,
     protocol: info?.protocol ?? 'openai',
-    default_base_url: info?.base ?? null,
+    default_base_url: defaultBase(row.provider, row.extra_config),
     testable: testable(row.provider, row.base_url),
   }
 }
@@ -127,7 +130,7 @@ export const GET = route('providers.read', async (req, { session, db }) => {
     // How long a change takes to reach gateways, at most.
     sync_interval_s: syncIntervalS(),
     presets: Object.entries(PROVIDERS).map(([id, p]) => ({
-      id, label: p.label, protocol: p.protocol, base: p.base, keyRequired: p.key, google: !!p.google,
+      id, label: p.label, protocol: p.protocol, base: p.base, keyRequired: p.key, google: !!p.google, aws: !!p.aws,
       category: p.category, free: p.free, docs: p.docs, testable: testable(id),
     })),
   })

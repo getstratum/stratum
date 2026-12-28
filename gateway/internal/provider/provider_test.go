@@ -3,8 +3,10 @@ package provider
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
+	"github.com/getstratum/stratum/gateway/internal/awscred"
 	"github.com/getstratum/stratum/gateway/internal/gsa"
 	"github.com/getstratum/stratum/gateway/internal/snapshot"
 )
@@ -138,5 +140,78 @@ func TestAuthorizeGoogleCloud(t *testing.T) {
 	h = http.Header{"X-Api-Key": {"leftover"}}
 	if err := Authorize(context.Background(), h, snapshot.Provider{Slug: "groq", APIKey: "g"}); err != nil || h.Get("Authorization") != "Bearer g" {
 		t.Fatalf("others: %v", h)
+	}
+}
+
+// Claude in Amazon Bedrock (ADR-0035): the region's bedrock-mantle
+// endpoint, Messages and token counting only; an API key as x-api-key,
+// otherwise a SigV4 signature.
+func TestBedrock(t *testing.T) {
+	p := snapshot.Provider{Slug: "bedrock", Extra: map[string]any{"region": "eu-west-1"}}
+	base, ok := BaseURL(p)
+	if !ok || base != "https://bedrock-mantle.eu-west-1.api.aws/anthropic" {
+		t.Fatalf("base %s", base)
+	}
+	if b, _ := BaseURL(snapshot.Provider{Slug: "bedrock"}); b != "https://bedrock-mantle.us-east-1.api.aws/anthropic" {
+		t.Fatalf("default region: %s", b)
+	}
+	if got, err := Target(p, base, "/v1/messages", "anthropic.claude-opus-5-5", true, "beta=true"); err != nil || got != base+"/v1/messages?beta=true" {
+		t.Fatalf("%s %v", got, err)
+	}
+	if got, _ := Target(p, base, "v1/messages/count_tokens", "m", false, ""); got != base+"/v1/messages/count_tokens" {
+		t.Fatal(got)
+	}
+	for _, path := range []string{"v1/messages/batches", "v1/files", "v1/models", "v1/chat/completions"} {
+		if _, err := Target(p, base, path, "m", false, ""); err == nil {
+			t.Errorf("%s: served", path)
+		}
+	}
+	if !MessagesOnly("bedrock") || KindOf("bedrock") != KindAnthropic {
+		t.Error("kinds")
+	}
+
+	// A Bedrock API key: as Anthropic's, and nothing to sign.
+	h := http.Header{}
+	key := snapshot.Provider{Slug: "bedrock", APIKey: "ABSKexample"}
+	if err := Authorize(context.Background(), h, key); err != nil || h.Get("x-api-key") != "ABSKexample" || h.Get("anthropic-version") == "" {
+		t.Fatalf("api key: %v %v", err, h)
+	}
+	req, _ := http.NewRequest(http.MethodPost, base+"/v1/messages", nil)
+	if err := Sign(context.Background(), req, []byte("{}"), key); err != nil || req.Header.Get("Authorization") != "" {
+		t.Fatalf("api key signed: %v", req.Header)
+	}
+
+	// An access key: no x-api-key (the client's own is dropped), signed.
+	ak := snapshot.Provider{Slug: "bedrock", APIKey: `{"access_key_id":"AKIA1","secret_access_key":"s"}`, AWS: &awscred.Creds{AccessKeyID: "AKIA1", Secret: "s"}, Extra: map[string]any{"region": "eu-west-1"}}
+	h = http.Header{"X-Api-Key": {"client"}}
+	if err := Authorize(context.Background(), h, ak); err != nil || h.Get("x-api-key") != "" {
+		t.Fatalf("access key: %v %v", err, h)
+	}
+	req, _ = http.NewRequest(http.MethodPost, base+"/v1/messages", nil)
+	if err := Sign(context.Background(), req, []byte("{}"), ak); err != nil ||
+		!strings.HasPrefix(req.Header.Get("Authorization"), "AWS4-HMAC-SHA256 Credential=AKIA1/") ||
+		!strings.Contains(req.Header.Get("Authorization"), "/eu-west-1/bedrock-mantle/aws4_request") {
+		t.Fatalf("signed: %v %v", err, req.Header)
+	}
+
+	// An access key that could not be read; no credential and no identity.
+	if err := Authorize(context.Background(), http.Header{}, snapshot.Provider{Slug: "bedrock", AWSErr: "not JSON"}); err == nil {
+		t.Fatal("bad access key")
+	} else if _, ok := err.(*CredentialError); !ok {
+		t.Fatalf("%T", err)
+	}
+	old := awscred.Default
+	awscred.Default = &awscred.Chain{Getenv: func(string) string { return "" }}
+	defer func() { awscred.Default = old }()
+	req, _ = http.NewRequest(http.MethodPost, base+"/v1/messages", nil)
+	if err := Sign(context.Background(), req, nil, snapshot.Provider{Slug: "bedrock"}); err == nil {
+		t.Fatal("no identity")
+	} else if _, ok := err.(*CredentialError); !ok {
+		t.Fatalf("%T", err)
+	}
+	// Other providers: nothing.
+	req, _ = http.NewRequest(http.MethodPost, "https://api.anthropic.com/v1/messages", nil)
+	if Sign(context.Background(), req, nil, snapshot.Provider{Slug: "anthropic"}) != nil || req.Header.Get("Authorization") != "" {
+		t.Fatal("anthropic signed")
 	}
 }

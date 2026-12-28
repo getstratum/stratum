@@ -277,10 +277,10 @@ test('models: kinds, from the catalog, the provider, the ID or the organization;
 
 test('models: the same model at several providers (same_model, ADR-0034) reaches gateways, and a policy falls back to it', { skip }, async () => {
   const P2 = `${P}-b`
-  // The repository's catalog: Claude at Anthropic, Vertex AI and Anthropic managed share keys.
+  // The repository's catalog: Claude at Anthropic, Vertex AI, Anthropic managed and Bedrock share keys.
   const repo = parseFeed(JSON.parse(readFileSync(new URL('../../../catalog/models.json', import.meta.url), 'utf8')))
   const opus = repo.models.filter(m => m.sameModel === 'claude-opus-5-5').map(m => m.provider).sort()
-  assert.deepEqual(opus, ['anthropic', 'anthropic-gcp', 'vertex'])
+  assert.deepEqual(opus, ['anthropic', 'anthropic-gcp', 'bedrock', 'vertex'])
 
   await applyFeed(db, parseFeed(feed([model('same-1', { same_model: 'same-1', aliases: ['same'] }), { ...model('same-1@x', { same_model: 'same-1' }), provider: P2 }])), { source: 'test' })
   assert.deepEqual((await sql('SELECT provider, same_model FROM ai_models WHERE model_id LIKE $1 ORDER BY 1', ['same-1%'])).map(r => [r.provider, r.same_model]),

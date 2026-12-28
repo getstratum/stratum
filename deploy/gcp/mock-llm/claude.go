@@ -1,8 +1,11 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -62,6 +65,42 @@ func (c config) claudeOnGoogle(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	c.answerClaude(w, r, model, stream, "Hola desde Claude en Google Cloud.")
+}
+
+// claudeOnBedrock is Claude in Amazon Bedrock's bedrock-mantle endpoint
+// (ADR-0035): Anthropic's Messages API under /anthropic, signed with SigV4
+// for bedrock-mantle (the mock checks the shape and the body's hash, not
+// the signature) or with a Bedrock API key in x-api-key.
+func (c config) claudeOnBedrock(w http.ResponseWriter, r *http.Request) {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 10<<20))
+	if err != nil {
+		googleError(w, http.StatusBadRequest, "body too large")
+		return
+	}
+	auth := r.Header.Get("Authorization")
+	sum := sha256.Sum256(raw)
+	signed := strings.HasPrefix(auth, "AWS4-HMAC-SHA256 Credential=") && strings.Contains(auth, "/bedrock-mantle/aws4_request") &&
+		r.Header.Get("X-Amz-Date") != "" && r.Header.Get("X-Amz-Content-Sha256") == hex.EncodeToString(sum[:])
+	if !signed && r.Header.Get("X-Api-Key") == "" {
+		googleError(w, http.StatusForbidden, "missing SigV4 signature or Bedrock API key")
+		return
+	}
+	var body map[string]any
+	if err := json.Unmarshal(raw, &body); err != nil {
+		googleError(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	model, _ := body["model"].(string)
+	if !strings.HasPrefix(model, "anthropic.") {
+		googleError(w, http.StatusBadRequest, "Bedrock model IDs start with anthropic.")
+		return
+	}
+	c.answerClaude(w, r, model, body["stream"] == true, "Hola desde Claude en Amazon Bedrock.")
+}
+
+// answerClaude answers in Anthropic's Messages format, at once or streamed.
+func (c config) answerClaude(w http.ResponseWriter, r *http.Request, model string, stream bool, text string) {
 	if !sleep(r.Context(), c.latency) {
 		return
 	}
@@ -70,7 +109,7 @@ func (c config) claudeOnGoogle(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"id": id, "type": "message", "role": "assistant", "model": model, "stop_reason": "end_turn",
-			"content": []any{map[string]any{"type": "text", "text": "Hola desde Claude en Google Cloud."}},
+			"content": []any{map[string]any{"type": "text", "text": text}},
 			"usage":   map[string]int{"input_tokens": 12, "output_tokens": 8},
 		})
 		return

@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/getstratum/stratum/gateway/internal/awscred"
 	"github.com/getstratum/stratum/gateway/internal/ghapp"
 	"github.com/getstratum/stratum/gateway/internal/gsa"
 	"github.com/getstratum/stratum/gateway/internal/guardrail"
@@ -108,7 +109,17 @@ type Provider struct {
 	// GoogleErr says why the key could not be read.
 	Google    *gsa.Account
 	GoogleErr string
+	// Claude in Amazon Bedrock (ADR-0035): an access key stored as JSON
+	// (APIKey), read once per snapshot, signed with SigV4; nil with a
+	// Bedrock API key (sent as is) or with none (the gateway's own AWS
+	// identity). AWSErr says why the access key could not be read.
+	AWS    *awscred.Creds
+	AWSErr string
 }
+
+// Bedrock: Claude in Amazon Bedrock, through the Messages API of its
+// bedrock-mantle endpoint (ADR-0035).
+func Bedrock(slug string) bool { return slug == "bedrock" }
 
 // GoogleCloudScope is what a token for Claude on Google Cloud asks for.
 const GoogleCloudScope = "https://www.googleapis.com/auth/cloud-platform"
@@ -420,6 +431,13 @@ func Build(st *State, syncedAt time.Time) *Snapshot {
 		}
 		if pc.BaseURL != nil {
 			p.BaseURL = strings.TrimRight(*pc.BaseURL, "/")
+		}
+		if Bedrock(p.Slug) && strings.HasPrefix(strings.TrimSpace(p.APIKey), "{") {
+			if c, err := awscred.ParseKey(p.APIKey); err != nil {
+				p.AWSErr = err.Error()
+			} else {
+				p.AWS = c
+			}
 		}
 		if GoogleCloud(p.Slug) && strings.TrimSpace(p.APIKey) != "" {
 			if acc, err := gsa.New(p.APIKey, []string{GoogleCloudScope}); err != nil {

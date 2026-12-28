@@ -584,6 +584,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if err := provider.Authorize(ctx, ureq.Header, rt.prov); err != nil {
 				return nil, err
 			}
+			// Claude in Amazon Bedrock with an access key or the gateway's
+			// own AWS identity: a SigV4 signature over the final request
+			// (ADR-0035). Signed on every attempt: it carries the time.
+			if err := provider.Sign(ctx, ureq, rt.final, rt.prov); err != nil {
+				return nil, err
+			}
 			return ureq, nil
 		}
 		// With another model to go to, an error connecting is not retried

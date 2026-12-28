@@ -12,6 +12,30 @@ const API = '/api/internal/providers'
 
 // ── Claude on Google Cloud (ADR-0032) ──────────────────────────────────────
 const GOOGLE = new Set(['vertex', 'anthropic-gcp'])
+const AWS = new Set(['bedrock'])
+
+/** Claude in Amazon Bedrock: its AWS region (ADR-0035). */
+function AwsFields({ form, set }) {
+  return (
+    <Field label={L('Región de AWS')} hint={L('Donde quedan los datos, por ejemplo us-east-1 o eu-west-1. Los modelos disponibles cambian según la región.')}>
+      <Input value={form.region} onChange={e => set('region', e.target.value)} placeholder="us-east-1" data-testid="provider-aws-region" />
+    </Field>
+  )
+}
+
+/** A Bedrock API key, an IAM access key as JSON, or none: the gateways' own AWS identity. */
+function AwsKey({ value, onChange, label, current }) {
+  const hint = current
+    ? L('Actual: {api_key_hint}. Vacío = no cambia. Una API key de Bedrock o una clave de acceso de IAM en JSON.', { api_key_hint: current })
+    : L('Una API key de Bedrock, o una clave de acceso de IAM en JSON: {"access_key_id": "…", "secret_access_key": "…"}. Vacío: los gateways firman con la identidad de AWS con la que corren (rol de la tarea o del pod, rol de IAM de su cuenta de servicio), sin claves. Necesita el permiso bedrock-mantle:CreateInference.')
+  return (
+    <Field label={label} hint={hint}>
+      <textarea value={value} onChange={e => onChange(e.target.value)} rows={3} spellCheck={false} autoComplete="off"
+                data-testid="provider-aws-key" aria-label={label}
+                className="w-full bg-card border border-border rounded-md px-3 py-2 text-xs font-mono text-strong focus:outline-none focus:ring-2 focus:ring-accent-text" />
+    </Field>
+  )
+}
 
 /** extra_config of Claude on Google Cloud, from the form. */
 function googleExtra(kind, form) {
@@ -150,7 +174,7 @@ function ProviderPicker({ presets, value, onChange }) {
 // ── Add (or replace) a provider ─────────────────────────────────────────────
 function AddModal({ presets, existing, groups, onClose, onSaved }) {
   const [form, setForm] = useState({ kind: 'anthropic', customName: '', displayName: '', baseUrl: '', apiVersion: '', apiKey: '',
-    projectId: '', location: 'global', workspaceId: '' })
+    projectId: '', location: 'global', workspaceId: '', region: 'us-east-1' })
   // With gateway groups (ADR-0030), a provider may have another
   // configuration, for other groups; null: every group.
   const [where, setWhere] = useState(null)
@@ -181,6 +205,7 @@ function AddModal({ presets, existing, groups, onClose, onSaved }) {
       api_key: form.apiKey || undefined,
       ...(form.kind === 'azure' ? { extra_config: { api_version: form.apiVersion } } : {}),
       ...(GOOGLE.has(form.kind) ? { extra_config: googleExtra(form.kind, form) } : {}),
+      ...(AWS.has(form.kind) ? { extra_config: { region: form.region.trim() || 'us-east-1' } } : {}),
       ...(canAdd ? { gateway_groups: where } : {}),
       ...(adding ? { add: true } : {}),
       ...(onlyRoutes ? { routes_only: true } : {}),
@@ -212,7 +237,7 @@ function AddModal({ presets, existing, groups, onClose, onSaved }) {
             {preset.docs && (
               <p>
                 <a href={preset.docs} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">
-                  {preset.google ? L('Cuentas de servicio en Google Cloud ↗') : L('Conseguir una API key de {label} ↗', { label: preset.label })}
+                  {preset.google ? L('Cuentas de servicio en Google Cloud ↗') : preset.aws ? L('API keys de Amazon Bedrock ↗') : L('Conseguir una API key de {label} ↗', { label: preset.label })}
                 </a>
               </p>
             )}
@@ -220,6 +245,9 @@ function AddModal({ presets, existing, groups, onClose, onSaved }) {
               <p>{form.kind === 'vertex'
                 ? L('Claude en Vertex AI lo opera Google: sirve como respaldo si falla la API de Anthropic, y puede dejar los datos en EE. UU. o la UE. Solo atiende pedidos en formato de Anthropic (Messages).')
                 : L('La API de Claude que opera Anthropic, facturada por Google Cloud Marketplace. Solo atiende pedidos en formato de Anthropic (Messages).')}</p>
+            )}
+            {preset.aws && (
+              <p>{L('Claude en Amazon Bedrock lo opera AWS: sirve como respaldo si falla la API de Anthropic, con los datos en la región que elijas. Solo atiende pedidos en formato de Anthropic (Messages), sin lotes ni Files API.')}</p>
             )}
             {preset.category === 'router' && (
               <p className="text-warn bg-warn-light rounded-lg px-3 py-2">
@@ -242,6 +270,8 @@ function AddModal({ presets, existing, groups, onClose, onSaved }) {
             ? L('La resuelven los gateways, no la consola: puede ser una dirección interna de tu red.')
             : preset?.google
               ? L('Por defecto, la de Google para la ubicación. Cámbiala solo para un endpoint privado (Private Service Connect).')
+              : preset?.aws
+              ? L('Por defecto, la de Bedrock para la región. Cámbiala solo para un endpoint privado (PrivateLink).')
               : L('Por defecto {v1}. Cámbiala solo para pasar por un proxy corporativo.', { v1: preset?.base })}
         >
           <Input value={form.baseUrl} onChange={e => set('baseUrl', e.target.value)} placeholder={needsUrl ? 'http://vllm.interno:8000' : preset?.base} />
@@ -252,8 +282,11 @@ function AddModal({ presets, existing, groups, onClose, onSaved }) {
           </Field>
         )}
         {GOOGLE.has(form.kind) && <GoogleFields kind={form.kind} form={form} set={set} />}
+        {AWS.has(form.kind) && <AwsFields form={form} set={set} />}
         {GOOGLE.has(form.kind) ? (
           <GoogleKey kind={form.kind} value={form.apiKey} onChange={v => set('apiKey', v)} label={L('Clave de la cuenta de servicio (opcional)')} />
+        ) : AWS.has(form.kind) ? (
+          <AwsKey value={form.apiKey} onChange={v => set('apiKey', v)} label={L('Credencial (opcional)')} />
         ) : (
           <Field label={preset?.keyRequired === false || custom ? L('API key (opcional)') : L('API key')} hint={L('Se guarda cifrada. Después solo vas a ver sus últimos 4 caracteres.')}>
             <Input type="password" autoComplete="off" value={form.apiKey} onChange={e => set('apiKey', e.target.value)} />
@@ -312,9 +345,10 @@ function EditModal({ provider, groups, onClose, onSaved }) {
     zdr: !!provider.zdr, noTraining: !!provider.no_training, note: provider.data_terms_note ?? '',
     routesOnly: !!provider.routes_only,
     projectId: provider.extra_config?.project_id ?? '', location: provider.extra_config?.location ?? 'global',
-    workspaceId: provider.extra_config?.workspace_id ?? '', dropKey: false,
+    workspaceId: provider.extra_config?.workspace_id ?? '', region: provider.extra_config?.region ?? 'us-east-1', dropKey: false,
   })
   const google = GOOGLE.has(provider.provider)
+  const aws = AWS.has(provider.provider)
   const [error, setError]   = useState('')
   const [saving, setSaving] = useState(false)
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
@@ -330,6 +364,11 @@ function EditModal({ provider, groups, onClose, onSaved }) {
       const extra = googleExtra(provider.provider, form)
       if (Object.entries(extra).some(([k, v]) => v !== (provider.extra_config?.[k] ?? (k === 'location' ? 'global' : '')))) body.extra_config = extra
       if (form.dropKey) body.api_key = '' // the gateways' own account from now on
+    }
+    if (aws) {
+      const region = form.region.trim() || 'us-east-1'
+      if (region !== (provider.extra_config?.region ?? 'us-east-1')) body.extra_config = { region }
+      if (form.dropKey) body.api_key = '' // the gateways' own AWS identity from now on
     }
     if (form.apiKey) body.api_key = form.apiKey
     if (form.zdr !== !!provider.zdr) body.zdr = form.zdr
@@ -360,6 +399,7 @@ function EditModal({ provider, groups, onClose, onSaved }) {
           </Field>
         )}
         {google && <GoogleFields kind={provider.provider} form={form} set={set} />}
+        {aws && <AwsFields form={form} set={set} />}
         <GatewayGroupsPicker groups={groups} value={where} onChange={setWhere} />
         <label className="flex items-start gap-2.5 text-sm text-default">
           <input type="checkbox" className="accent-accent-text mt-0.5" checked={form.routesOnly} data-testid="provider-routes-only"
@@ -405,6 +445,16 @@ function EditModal({ provider, groups, onClose, onSaved }) {
               <label className="flex items-center gap-2 text-sm text-default">
                 <input type="checkbox" checked={form.dropKey} onChange={e => set('dropKey', e.target.checked)} disabled={!!form.apiKey} />
                 {L('Quitar la clave y usar la cuenta de servicio de los gateways')}
+              </label>
+            )}
+          </>
+        ) : aws ? (
+          <>
+            <AwsKey value={form.apiKey} onChange={v => set('apiKey', v)} label={L('Reemplazar la credencial')} current={provider.api_key_hint} />
+            {provider.api_key_hint && (
+              <label className="flex items-center gap-2 text-sm text-default">
+                <input type="checkbox" checked={form.dropKey} onChange={e => set('dropKey', e.target.checked)} disabled={!!form.apiKey} />
+                {L('Quitar la credencial y usar la identidad de AWS de los gateways')}
               </label>
             )}
           </>

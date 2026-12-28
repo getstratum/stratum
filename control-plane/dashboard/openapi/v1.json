@@ -7451,6 +7451,10 @@
             "type": "boolean",
             "description": "Claude on Google Cloud (vertex, anthropic-gcp): the credential is a service account's JSON key, or none for the gateways' own Google Cloud account; extra_config holds project_id and location or workspace_id."
           },
+          "aws": {
+            "type": "boolean",
+            "description": "Claude in Amazon Bedrock (bedrock): the credential is a Bedrock API key, an IAM access key as JSON, or none for the gateways' own AWS identity; extra_config holds region."
+          },
           "category": {
             "type": [
               "string",

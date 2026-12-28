@@ -13,6 +13,20 @@ Back up the database before you upgrade.
 
 ## From 1.4 to 1.5
 
+- **Claude in Amazon Bedrock** (ADR-0035, no migration): a new provider,
+  `bedrock`, at the region's bedrock-mantle endpoint, in Anthropic's
+  Messages format. Its credential is a Bedrock API key, an IAM access key
+  as JSON, or none, and then gateways sign with the AWS identity they run
+  as (EKS IAM role for the service account or Pod Identity, ECS task
+  role, the `AWS_*` environment). A route can fall back from
+  `anthropic/claude-…` to `bedrock/anthropic.claude-…`; the catalog lists
+  the Bedrock models with their `same_model`. Gateways before 1.5 do not
+  know this provider: redeploy them before adding one. In the API v1,
+  `/provider-types` adds `aws`. `STRATUM_CLOUD_ALLOW_HTTP=true` (console)
+  replaces `STRATUM_GOOGLE_CLOUD_ALLOW_HTTP`, which still works: a
+  plain-HTTP address for these providers, only for tests against a mock.
+  ([Claude in Amazon Bedrock](console/providers-and-gateways.md#claude-in-amazon-bedrock-adr-0035))
+
 - **Gateway groups in Consumo and the API v1:** Consumo adds up usage by
   gateway group (`by=gateway_group`, filter `gateway_group`). A new
   permission, `agents.group` (Owner, Admin; a service token scope), changes

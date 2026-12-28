@@ -118,6 +118,51 @@ stored. *Editar* → *Quitar la clave* switches a configuration to it.
 - The base URL is only for a private endpoint (Private Service Connect);
   by default the gateway builds Google's from the location.
 
+### Claude in Amazon Bedrock (ADR-0035)
+
+From 1.5, **Claude en Amazon Bedrock**, `bedrock/<model>`, serves Claude
+through AWS, in Anthropic's format (Messages), at the region's
+bedrock-mantle endpoint. Like Vertex AI, it is a fallback for when
+Anthropic's API fails, in a route such as `anthropic/claude-opus-5-5` →
+`bedrock/anthropic.claude-opus-5-5`, with your AWS contract and the data
+in the region you choose. Bedrock names models with a prefix,
+`anthropic.claude-opus-5-5`; the catalog lists the ones bedrock-mantle
+serves.
+
+- **Región de AWS**: `us-east-1` by default, or another where Bedrock
+  serves Claude (`eu-west-1`, `ap-northeast-1`, …). The models available
+  depend on the region.
+- **Credencial**, one of three:
+  - a **Bedrock API key** (Bedrock → API keys);
+  - an **IAM access key** as JSON,
+    `{"access_key_id": "AKIA…", "secret_access_key": "…"}`, optionally with
+    `"session_token"`; gateways sign each request with it (SigV4).
+    Proveedores shows the key's ID, never the secret;
+  - **nothing**: gateways sign with the AWS identity they run as: an EKS
+    IAM role for their service account (`AWS_WEB_IDENTITY_TOKEN_FILE`,
+    `AWS_ROLE_ARN`), EKS Pod Identity or an ECS task role, or
+    `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in their environment.
+    Nothing secret is stored in Stratum. *Editar* → *Quitar la credencial*
+    switches a configuration to it.
+
+  The identity needs `bedrock-mantle:CreateInference` (and
+  `bedrock-mantle:CallWithBearerToken` for an API key), and access to the
+  models in Bedrock.
+- It takes only Messages requests: `/v1/messages` and
+  `/v1/messages/count_tokens`. `/v1/chat/completions` to it is `400
+  provider_format_mismatch`; batches, files and the model list are `404
+  unsupported_path`. What Bedrock does not offer (URL sources, the Files
+  API, server-side tools, the MCP connector) fails there, with its error.
+- A gateway with no credential to sign with sends nothing: `502
+  provider_credential_failed`, the reason in its log. In a route, the next
+  model answers.
+- The gateway does not add the automatic prompt cache to Bedrock requests
+  (see below): an application's own `cache_control` breakpoints pass.
+- Prices: the catalog's are Anthropic's list, the global endpoint's.
+  Regional endpoints cost about 10 % more: set your price in Modelos.
+- The base URL is only for a private endpoint (PrivateLink); by default
+  the gateway builds Bedrock's from the region.
+
 ### Prompt cache
 
 Gateways from 1.4 ask the provider to cache the prompt when a request
@@ -125,7 +170,7 @@ does not ask for it itself (`STRATUM_PROMPT_CACHE`, on by default): agents
 and chats resend their instructions, tools and history on every turn,
 and a cached prefix is billed at about a tenth of the input price.
 
-- **Anthropic and Claude on Google Cloud** (Messages API): the top-level `cache_control`, Anthropic's
+- **Anthropic and Claude on Google Cloud** (Messages API; not Claude in Amazon Bedrock, which documents breakpoints only): the top-level `cache_control`, Anthropic's
   automatic caching, which keeps the breakpoint on the conversation's last
   block as it grows. Only when the request has no `cache_control` of its
   own: an application that places its breakpoints keeps them. Writing to
