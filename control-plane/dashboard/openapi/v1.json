@@ -5549,7 +5549,9 @@
               "quota",
               "policy_violation",
               "default_model",
-              "model_retiring"
+              "model_retiring",
+              "provider_signal",
+              "gateway_capacity"
             ]
           },
           "threshold_pct": {
@@ -5624,7 +5626,8 @@
         "properties": {
           "team_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "The team. Not for provider_signal and gateway_capacity, which are the organization's (migration 083) and need the permission for the whole organization."
           },
           "alert_type": {
             "type": "string",
@@ -5633,7 +5636,9 @@
               "quota",
               "policy_violation",
               "default_model",
-              "model_retiring"
+              "model_retiring",
+              "provider_signal",
+              "gateway_capacity"
             ]
           },
           "threshold_pct": {
@@ -5652,7 +5657,6 @@
           }
         },
         "required": [
-          "team_id",
           "alert_type",
           "channel",
           "destination"
@@ -5668,7 +5672,9 @@
               "quota",
               "policy_violation",
               "default_model",
-              "model_retiring"
+              "model_retiring",
+              "provider_signal",
+              "gateway_capacity"
             ]
           },
           "threshold_pct": {

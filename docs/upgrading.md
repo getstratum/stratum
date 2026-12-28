@@ -13,6 +13,13 @@ Back up the database before you upgrade.
 
 ## From 1.4 to 1.5
 
+- **Alerts for provider signals and gateway capacity** (migration 083,
+  additive): two organization-wide alert types in Alertas, *Señal de
+  proveedor* and *Capacidad de los gateways*
+  ([Teams, limits and alerts](console/teams.md)). Nothing is sent until
+  someone sets one up. In the API v1 an alert of these types has no
+  `team_id`, which `POST /api/v1/alerts` no longer requires for them.
+
 - **What the prompt cache saved** (migration 082, additive): each request
   records what its cache reads saved and its cache writes cost on top
   (`request_logs.cache_saved_usd`, `cache_extra_usd`), and Consumo shows

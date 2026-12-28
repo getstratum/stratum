@@ -11,11 +11,16 @@ const ALERT_TYPES = tr([
   { value: 'budget', label: M('Presupuesto del mes (US$)') },
   { value: 'default_model', label: M('El modelo predeterminado no funciona como está configurado') },
   { value: 'model_retiring', label: M('Un modelo que usa el equipo se retira') },
+  // The organization's, with no team (migration 083).
+  { value: 'provider_signal', label: M('Una señal de proveedor saca o manda al final de las rutas una configuración'), org: true },
+  { value: 'gateway_capacity', label: M('Un gateway rechaza pedidos o está cerca de su capacidad'), org: true },
 ])
+const ORG_TYPES = new Set(ALERT_TYPES.filter(a => a.org).map(a => a.value))
 // Alerts without a threshold: they tell about an event, not a share of the month.
-const NO_THRESHOLD = new Set(['default_model', 'model_retiring'])
+const NO_THRESHOLD = new Set(['default_model', 'model_retiring', ...ORG_TYPES])
 const TYPE_LABEL = tr({ quota: M('Cuota de tokens'), budget: M('Presupuesto'), policy_violation: M('Pedido rechazado por la política'),
-  default_model: M('Modelo predeterminado'), model_retiring: M('Modelo que se retira') })
+  default_model: M('Modelo predeterminado'), model_retiring: M('Modelo que se retira'),
+  provider_signal: M('Señal de proveedor'), gateway_capacity: M('Capacidad de los gateways') })
 
 const CHANNELS = tr([
   { value: 'email', label: M('Email') },
@@ -26,7 +31,7 @@ const CHANNEL_LABEL = { email: 'Email', slack: 'Slack' }
 const THRESHOLDS = [50, 70, 80, 90, 100]
 
 // ─── Create modal ─────────────────────────────────────────────────────────────
-function AlertModal({ teams, delivery, onSave, onClose }) {
+function AlertModal({ teams, delivery, orgWide, onSave, onClose }) {
   const [form, setForm] = useState({
     teamId:       '',
     alertType:    'quota',
@@ -38,9 +43,12 @@ function AlertModal({ teams, delivery, onSave, onClose }) {
   const [error,  setError]  = useState('')
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+  const forOrg = ORG_TYPES.has(form.alertType)
+  // Only who manages the whole organization's alerts sees its types.
+  const types = ALERT_TYPES.filter(a => orgWide || !a.org)
 
   async function submit() {
-    if (!form.teamId || !form.destination) {
+    if ((!forOrg && !form.teamId) || !form.destination) {
       setError(L('El equipo y el destino son obligatorios.'))
       return
     }
@@ -61,17 +69,23 @@ function AlertModal({ teams, delivery, onSave, onClose }) {
   return (
     <Modal title={L('Nueva alerta')} onClose={onClose}>
       <div className="space-y-4">
-        <Field label={L('Equipo')}>
-          <Select value={form.teamId} onChange={e => set('teamId', e.target.value)}>
-            <option value="">{L('Elige un equipo…')}</option>
-            {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </Select>
-        </Field>
+        {forOrg ? (
+          <Field label={L('Equipo')}>
+            <p className="text-sm text-default py-2">{L('Toda la organización')}</p>
+          </Field>
+        ) : (
+          <Field label={L('Equipo')}>
+            <Select value={form.teamId} onChange={e => set('teamId', e.target.value)}>
+              <option value="">{L('Elige un equipo…')}</option>
+              {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </Select>
+          </Field>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label={L('Avisar cuando')}>
-            <Select value={form.alertType} onChange={e => set('alertType', e.target.value)}>
-              {ALERT_TYPES.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}
+            <Select value={form.alertType} onChange={e => set('alertType', e.target.value)} data-testid="alert-type">
+              {types.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}
             </Select>
           </Field>
           {!NO_THRESHOLD.has(form.alertType) && (
@@ -108,6 +122,15 @@ function AlertModal({ teams, delivery, onSave, onClose }) {
         </Field>
 
         {/* Preview */}
+        {forOrg && form.destination && (
+          <div className="bg-raised border border-border rounded-md p-3 text-sm text-muted" data-testid="alert-preview">
+            {form.alertType === 'provider_signal'
+              ? L('Cuando una señal de proveedor lleve una configuración, o uno de sus modelos, al final de las rutas o fuera de ellas (a mano, por latencia o desde la fuente externa), avisar por')
+              : L('Cuando un gateway rechace pedidos por capacidad o atienda más del 80 % de lo que puede, avisar, como mucho cada seis horas por gateway, por')}{' '}
+            {CHANNEL_LABEL[form.channel]} {L('a')}{' '}
+            <span className="text-strong font-mono break-all">{form.destination.length > 40 ? form.destination.slice(0, 40) + '…' : form.destination}</span>.
+          </div>
+        )}
         {form.teamId && form.destination && form.alertType === 'model_retiring' && (
           <div className="bg-raised border border-border rounded-md p-3 text-sm text-muted">
             {L('Cuando un modelo que la política de')}{' '}
@@ -205,7 +228,7 @@ function AlertRow({ alert, canManage, onToggle, onDelete, onReset, onTest, testi
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 export default function AlertsPage() {
-  const { can } = usePermissions()
+  const { can, scope } = usePermissions()
   const canManage = can('alerts.manage')
   const [alerts,  setAlerts]  = useState([])
   const [teams,   setTeams]   = useState([])
@@ -337,7 +360,8 @@ export default function AlertsPage() {
           </div>
           <div className="space-y-1">
             <div className="text-strong font-medium">{L('3. El aviso')}</div>
-            {L('El control plane revisa el consumo cada')} {delivery ? Math.round(delivery.interval_s / 60) || 5 : 5} {L('minutos y avisa una vez por mes por alerta, al llegar al umbral. Probar envía un mensaje ahora. Las de modelo predeterminado avisan cuando empieza el problema, como mucho una vez por día, y cuando se resuelve.')}
+            {L('El control plane revisa el consumo cada')} {delivery ? Math.round(delivery.interval_s / 60) || 5 : 5} {L('minutos y avisa una vez por mes por alerta, al llegar al umbral. Probar envía un mensaje ahora. Las de modelo predeterminado avisan cuando empieza el problema, como mucho una vez por día, y cuando se resuelve.')}{' '}
+            {L('Las de señales de proveedor avisan una vez por señal, cuando empieza; las de capacidad, como mucho cada seis horas por gateway. Las dos son de toda la organización.')}
           </div>
         </div>
       </section>
@@ -346,6 +370,7 @@ export default function AlertsPage() {
         <AlertModal
           teams={teams}
           delivery={delivery}
+          orgWide={scope('alerts.manage') === 'org'}
           onSave={() => { setModal(false); load() }}
           onClose={() => setModal(false)}
         />
