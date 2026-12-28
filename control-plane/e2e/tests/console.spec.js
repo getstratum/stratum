@@ -495,6 +495,24 @@ test('usage: what the prompt cache saved, per policy, and a negative net in ambe
   }
 })
 
+test('alerts: provider signals, for the whole organization, with no team (migration 083)', async () => {
+  const dest = `${RUN}-ops@example.com`
+  await page.goto('/alerts')
+  await page.getByRole('button', { name: /Nueva alerta/ }).click()
+  const d = dialog('Nueva alerta')
+  await d.getByTestId('alert-type').selectOption('provider_signal')
+  await expect(d.getByText('Toda la organización')).toBeVisible()
+  await d.getByPlaceholder('finanzas@empresa.com').fill(dest)
+  await expect(d.getByTestId('alert-preview')).toContainText('fuente externa')
+  await d.getByRole('button', { name: 'Crear alerta' }).click()
+  const row = page.getByRole('row').filter({ hasText: dest })
+  await expect(row).toContainText('Toda la organización')
+  await expect(row).toContainText('Señal de proveedor')
+  const made = ((await api('GET', '/api/alerts')).body ?? []).find((a) => a.destination === dest)
+  expect([made.team_id, made.alert_type]).toEqual([null, 'provider_signal'])
+  expect((await api('DELETE', `/api/alerts/${made.id}`)).status).toBe(200)
+})
+
 test('gateway groups: an agent in another group is refused by the gateways of General (ADR-0030)', async () => {
   test.skip(!GATEWAY, 'no STRATUM_E2E_GATEWAY_URL')
   const groupName = `${RUN}-criticas`
