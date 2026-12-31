@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.0](https://github.com/getstratum/stratum/compare/v1.4.0...v1.5.0) (2026-12-31)
+
+
+### Features
+
+* **console:** alerts for provider signals and gateway capacity ([#282](https://github.com/getstratum/stratum/issues/282)) ([ea7141b](https://github.com/getstratum/stratum/commit/ea7141b226942537229ec761123c0cdc8884fc96))
+* **console:** gateway groups in Consumo, and an agent's group through the API v1 ([#285](https://github.com/getstratum/stratum/issues/285)) ([8ec2ee3](https://github.com/getstratum/stratum/commit/8ec2ee34295cf4843532928938762921586ee9ce))
+* **console:** what the prompt cache saved, per team, agent and policy ([#279](https://github.com/getstratum/stratum/issues/279)) ([c6ee1dc](https://github.com/getstratum/stratum/commit/c6ee1dce3ea988243303c7e875114610b6e2e27a))
+* **gateway:** Claude in Amazon Bedrock, with an API key, an access key or the gateway's AWS identity ([#286](https://github.com/getstratum/stratum/issues/286)) ([5f14210](https://github.com/getstratum/stratum/commit/5f14210bbd59b512380ba6ae8af32a7c91521b47))
+
+
+### Bug Fixes
+
+* **deps:** 1 actualización de dependencias ([#281](https://github.com/getstratum/stratum/issues/281)) ([e3dea7b](https://github.com/getstratum/stratum/commit/e3dea7bc65943433e4174bfc4556419157103ab1))
+* **deps:** 2 actualizaciones de dependencias ([b392ceb](https://github.com/getstratum/stratum/commit/b392cebc8e1f52ee69e97c9f96ad8b8aa074a403))
+* **deps:** 2 actualizaciones de dependencias ([#283](https://github.com/getstratum/stratum/issues/283)) ([6a72207](https://github.com/getstratum/stratum/commit/6a722077d3387b7aae3c0bac952342f0ae2dba61))
+
 ## [1.4.0](https://github.com/getstratum/stratum/compare/v1.3.0...v1.4.0) (2026-12-26)
 
 
